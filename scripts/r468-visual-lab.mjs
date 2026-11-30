@@ -1,0 +1,235 @@
+// Chromium only. The test runner patches authentication in the temporary CI checkout;
+// it never runs against production, and no personal financial data is involved.
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn, spawnSync } from 'node:child_process'
+import { chromium } from 'playwright'
+
+const root = process.cwd()
+const base = path.join(os.tmpdir(), 'dfl-finance-r468-baseline')
+const out = path.join(root, 'artifacts', 'r468-visual')
+const safe = process.env.CI === 'true' &&
+  process.env.GITHUB_ACTIONS === 'true' &&
+  process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://supabase.invalid' &&
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY === 'visual-lab-not-a-production-credential'
+assert.ok(safe, 'Visual lab requires GitHub Actions with fake Supabase only')
+fs.mkdirSync(out, { recursive: true })
+const results = []
+const failures = []
+
+function record(name, ok, detail = '') {
+  const entry = { name, ok: Boolean(ok), detail: String(detail) }
+  results.push(entry)
+  console.log('VISUAL_ASSERT ' + JSON.stringify(entry))
+  if (!ok) failures.push(name + ': ' + detail)
+}
+function run(command, args, options = {}) {
+  const r = spawnSync(command, args, { ...options, encoding: 'utf8', stdio: 'pipe', timeout: 90000 })
+  if (r.status !== 0) throw new Error(command + ' ' + args.join(' ') + '\n' + String(r.stderr || r.stdout).slice(-1400))
+}
+function patchAuth(dir) {
+  const filepath = path.join(dir, 'src/lib/hooks/useAuth.ts')
+  assert.ok(fs.existsSync(filepath), filepath)
+  const mock = [
+    "'use client'",
+    "const labUser: any = { id: '00000000-0000-4000-8000-000000000001', email: 'lab@finance.invalid',",
+    "  user_metadata: { name: 'Laboratório', full_name: 'Laboratório' },",
+    "  app_metadata: { provider: 'email' } }",
+    "export function useAuth() { return { user: labUser, loading: false } }",
+    "export function getAuthRuntimeDiagnostics() { return { initialized: true, hasSubscription: false, listenerCount: 0 } }",
+  ].join('\n') + '\n'
+  fs.writeFileSync(filepath, mock, 'utf8')
+}
+function startDev(dir, port, label) {
+  const logpath = path.join(out, label + '-server.log')
+  const log = fs.openSync(logpath, 'w')
+  const child = spawn('npm', ['run', 'dev', '--', '-p', String(port), '-H', '127.0.0.1'], {
+    cwd: dir, stdio: ['ignore', log, log], env: {
+      ...process.env,
+      NEXT_PUBLIC_SUPABASE_URL: 'https://supabase.invalid',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'visual-lab-not-a-production-credential',
+      NEXT_PUBLIC_DFL_SERVER_ORIGIN: 'https://example.invalid',
+      NEXT_TELEMETRY_DISABLED: '1',
+    },
+    detached: true,
+  })
+  return { child, log }
+}
+async function ready(port) {
+  const until = Date.now() + 110000
+  while (Date.now() < until) {
+    try {
+      const response = await fetch('http://127.0.0.1:' + port + '/login')
+      if (response.status < 500) return
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 1300))
+  }
+  throw new Error('Next dev did not become ready on port ' + port)
+}
+function stopDev(state) {
+  if (!state) return
+  try { process.kill(-state.child.pid, 'SIGTERM') } catch {}
+  try { fs.closeSync(state.log) } catch {}
+}
+async function shoot(page, file, inline = false) {
+  const loc = path.join(out, file + '.jpg')
+  const buffer = await page.screenshot({ path: loc, type: 'jpeg', quality: 49, animations: 'disabled' })
+  console.log('VISUAL_SCREENSHOT ' + file + ' bytes=' + buffer.length)
+  if (inline) {
+    const b64 = buffer.toString('base64')
+    console.log('VISUAL_IMAGE_BEGIN ' + file)
+    for (let i = 0; i < b64.length; i += 2048) console.log('VISUAL_IMAGE_CHUNK ' + b64.slice(i, i + 2048))
+    console.log('VISUAL_IMAGE_END ' + file)
+  }
+}
+async function go(page, port, route) {
+  await page.goto('http://127.0.0.1:' + port + route, { waitUntil: 'domcontentloaded', timeout: 110000 })
+  await page.locator('body').waitFor({ timeout: 15000 })
+  await page.waitForTimeout(1200)
+  const landed = new URL(page.url()).pathname
+  record('route:' + port + ':' + route, landed !== '/login', landed)
+}
+async function runVisual(browser, { version, port, assertCandidate }) {
+  for (const [width, height, scale] of [[360, 760, 1], [390, 844, 1], [412, 892, 1], [390, 844, 1.25]]) {
+    const suffix = width + (scale !== 1 ? '-125pct' : '')
+    const context = await browser.newContext({
+      viewport: { width, height }, isMobile: true, hasTouch: true,
+      deviceScaleFactor: 1, colorScheme: 'dark',
+      reducedMotion: 'reduce',
+    })
+    await context.addInitScript(({ size }) => {
+      document.documentElement.classList.add('dark')
+      document.documentElement.style.colorScheme = 'dark'
+      if (size > 1) document.documentElement.style.fontSize = Math.round(16 * size) + 'px'
+      localStorage.setItem('theme', 'dark')
+      localStorage.setItem('dfl_app_mode', 'full')
+    }, { size: scale })
+    const page = await context.newPage()
+    page.setDefaultTimeout(22000)
+    await page.route('**/*', route => {
+      const u = new URL(route.request().url())
+      if (u.protocol === 'https:' && u.hostname !== '127.0.0.1') return route.abort('blockedbyclient')
+      return route.continue()
+    })
+    page.on('pageerror', err => console.log('VISUAL_PAGEERROR ' + version + ' ' + suffix + ' ' + err.message.slice(0, 250)))
+    try {
+      await go(page, port, '/more')
+      await page.getByText('Sair do aplicativo', { exact: true }).waitFor({ timeout: 40000 })
+      const details = page.locator('[data-r463-menu="compact"] details')
+      record(version + ':more-details:' + suffix, await details.count() === 4, 'four groups')
+      for (let i = 0; i < 4; i++) {
+        if (await details.nth(i).evaluate(el => el.open)) await details.nth(i).locator('summary').click()
+      }
+      await page.locator('.app-page').evaluate(el => { el.scrollTop = el.scrollHeight })
+      await page.waitForTimeout(200)
+      const footer = await page.evaluate(() => {
+        const last = [...document.querySelectorAll('p')].find(el => el.textContent?.includes('Desenvolvido com'))
+        const navbar = document.querySelector('nav.fixed, footer.fixed, [data-bottom-nav]')
+        return {
+          signatureVisible: Boolean(last), bodyWidth: document.documentElement.scrollWidth,
+          width: innerWidth, scrollTop: document.querySelector('.app-page')?.scrollTop ?? -1,
+          bottomGap: last && navbar ? Math.round(navbar.getBoundingClientRect().top - last.getBoundingClientRect().bottom) : null,
+        }
+      })
+      record(version + ':more-no-horizontal-overflow:' + suffix, footer.bodyWidth <= footer.width + 3, JSON.stringify(footer))
+      await shoot(page, version + '-more-collapsed-' + suffix, version === 'candidate' && width === 390 && scale === 1)
+      await details.nth(2).locator('summary').click()
+      const opened = await details.nth(2).evaluate(el => el.open)
+      record(version + ':more-accordion-open:' + suffix, opened, '')
+      if (assertCandidate && width === 390 && scale === 1) {
+        await page.locator('a[href="/receipts"]').click()
+        await page.waitForTimeout(300)
+        await page.goBack({ waitUntil: 'domcontentloaded', timeout: 60000 })
+        await page.waitForTimeout(450)
+        record('candidate:more-accordion-return', await page.locator('[data-r463-menu="compact"] details').nth(2).evaluate(el => el.open))
+      }
+      await shoot(page, version + '-more-expanded-' + suffix)
+    } catch (err) {
+      record(version + ':more:' + suffix, false, err.stack?.slice(0, 1100) || String(err))
+      try { await shoot(page, version + '-more-error-' + suffix) } catch {}
+    }
+    try {
+      await go(page, port, '/search')
+      const inp = page.getByRole('searchbox', { name: 'Buscar nas finanças' })
+      await inp.waitFor({ timeout: 45000 })
+      await shoot(page, version + '-search-initial-' + suffix)
+      await inp.click()
+      // Soft keyboard simulation: Chromium desktop doesn't expose an Android IME.
+      await page.setViewportSize({ width, height: Math.round(height * .67) })
+      await page.waitForTimeout(300)
+      const suggestions = await page.getByText('Experimente um comando de verdade', { exact: true }).count()
+      const hub = await page.locator('text=DFL Comando').count()
+      if (assertCandidate) {
+        record('candidate:search-starters-focused:' + suffix, suggestions > 0, 'count=' + suggestions)
+        record('candidate:search-hub-focused:' + suffix, hub > 0, 'count=' + hub)
+        record('candidate:search-placeholder:' + suffix, (await inp.getAttribute('placeholder')) === 'Busque ou diga um comando')
+      }
+      await shoot(page, version + '-search-focused-' + suffix, version === 'candidate' && width === 390 && scale === 1)
+      await page.setViewportSize({ width, height })
+    } catch (err) {
+      record(version + ':search:' + suffix, false, err.stack?.slice(0, 1100) || String(err))
+      try { await shoot(page, version + '-search-error-' + suffix) } catch {}
+    }
+    try {
+      await go(page, port, '/transactions/new?type=expense')
+      await page.getByRole('heading', { name: 'Nova despesa' }).waitFor({ timeout: 45000 })
+      const value = page.locator('input[aria-label="Valor da transação em reais"]')
+      const focus = await value.evaluate(el => document.activeElement === el)
+      if (assertCandidate) record('candidate:expense-no-autofocus:' + suffix, !focus, 'focused=' + focus)
+      await shoot(page, version + '-expense-initial-' + suffix, version === 'candidate' && width === 390 && scale === 1)
+      const income = page.locator('button[aria-pressed]').filter({ hasText: 'Receita' }).first()
+      await income.click()
+      await page.getByRole('heading', { name: 'Nova receita' }).waitFor({ timeout: 12000 })
+      if (assertCandidate) record('candidate:income-switch:' + suffix,
+        await income.getAttribute('aria-pressed') === 'true')
+      await page.setViewportSize({ width, height: Math.round(height * .67) })
+      await shoot(page, version + '-income-keyboard-' + suffix)
+    } catch (err) {
+      record(version + ':new-transaction:' + suffix, false, err.stack?.slice(0, 1100) || String(err))
+      try { await shoot(page, version + '-form-error-' + suffix) } catch {}
+    }
+    if (version === 'candidate' && width === 390 && scale === 1) {
+      for (const route of ['/home', '/transactions', '/analysis']) {
+        try {
+          await go(page, port, route)
+          record('candidate:smoke:' + route, !page.url().endsWith('/login'), page.url())
+          await shoot(page, 'candidate-smoke-' + route.slice(1))
+        } catch (err) { record('candidate:smoke:' + route, false, String(err).slice(0, 330)) }
+      }
+    }
+    await context.close()
+  }
+}
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
+let state = null
+try {
+  run('git', ['worktree', 'add', '--detach', base, 'origin/main'])
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(base, 'node_modules'), 'dir')
+  patchAuth(base)
+  state = startDev(base, 3100, 'baseline')
+  await ready(3100)
+  await runVisual(browser, { version: 'baseline', port: 3100, assertCandidate: false })
+  stopDev(state); state = null
+  await new Promise(resolve => setTimeout(resolve, 900))
+  patchAuth(root)
+  state = startDev(root, 3101, 'candidate')
+  await ready(3101)
+  await runVisual(browser, { version: 'candidate', port: 3101, assertCandidate: true })
+} catch (err) {
+  record('fatal-lab', false, err.stack || String(err))
+} finally {
+  stopDev(state)
+  await browser.close()
+  fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify({
+    baseline: process.env.GITHUB_BASE_REF, candidate: process.env.GITHUB_SHA,
+    pass: failures.length === 0, results, failures,
+    note: 'Browser lab only. Chromium keyboard viewport simulation, NOT Android physical keyboard or IME.'
+  }, null, 2))
+  console.log('VISUAL_LAB_FINAL ' + JSON.stringify({
+    checks: results.length, failures: failures.length,
+    sample: failures.slice(0, 10)
+  }))
+}
+if (failures.length > 0) process.exitCode = 1
