@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   CalendarDays,
   ChevronLeft,
+  ChevronRight,
   Download,
   ExternalLink,
   FileText,
@@ -735,6 +736,17 @@ export default function ReceiptsPage() {
           </details>
         </div>
       </header>
+
+      {/* Importação cria um lançamento para revisão; upload avulso continua independente. */}
+      <div className="px-4 pt-3">
+        <button type="button" onClick={() => router.push('/import')}
+          className="flex min-h-11 w-full items-center gap-3 rounded-[15px] border border-teal-500/15 bg-teal-500/[.05] px-3 text-left text-[11px] font-semibold text-teal-700 transition active:scale-[0.99] dark:text-teal-300"
+          aria-label="Importar comprovante para revisar um lançamento">
+          <FileText size={16} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1">Importar comprovante e revisar lançamento</span>
+          <ChevronRight size={15} className="shrink-0" aria-hidden="true" />
+        </button>
+      </div>
 
       <input
         ref={fileInputRef}
