@@ -1075,7 +1075,7 @@ function NewTransactionContent() {
                 ariaLabel="Valor da transação em reais"
                 className={`min-w-0 w-full max-w-[16rem] text-[clamp(1.9rem,9vw,2.625rem)] font-black tracking-tight outline-none bg-transparent ${themeColor} text-center placeholder:text-gray-300 dark:placeholder:text-gray-700`}
                 placeholder="0,00"
-                autoFocus
+                // O teclado monetário abre somente ao tocar no valor.
               />
             </div>
 
