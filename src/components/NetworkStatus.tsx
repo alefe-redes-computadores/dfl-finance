@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   Loader2,
@@ -45,8 +45,21 @@ export default function NetworkStatus({
     pendingCount,
     isSyncing
   })
+  // Ciclos automáticos rápidos não competem pela superfície principal.
+  // Pendências reais e offline continuam imediatamente visíveis.
+  const [prolongedRoutineSync, setProlongedRoutineSync] = useState(false)
+  useEffect(() => {
+    setProlongedRoutineSync(false)
+    if (!isOnline || !isSyncing || pendingCount > 0) return
+    const timer = window.setTimeout(() => setProlongedRoutineSync(true), 2200)
+    return () => window.clearTimeout(timer)
+  }, [isOnline, isSyncing, pendingCount])
 
-  if (!notice) return null
+  if (!notice || (
+    notice.kind === 'syncing' &&
+    notice.pendingCount === 0 &&
+    !prolongedRoutineSync
+  )) return null
 
   // Cada aviso tem seu proprio estado de dispensa.
   // Ao desaparecer, o componente interno e desmontado.
