@@ -156,7 +156,9 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       record(version + ':more-accordion-open:' + suffix, opened, '')
       if (assertCandidate && width === 390 && scale === 1) {
         await page.locator('a[href="/receipts"]').click()
-        await page.waitForTimeout(300)
+        // Link navigation is async; never pop history before Next pushes /receipts.
+        await page.waitForURL('**/receipts', { timeout: 45000 })
+        await page.waitForTimeout(400)
         await page.goBack({ waitUntil: 'domcontentloaded', timeout: 60000 })
         await page.waitForTimeout(850)
         const backInfo = await page.evaluate(() => ({
