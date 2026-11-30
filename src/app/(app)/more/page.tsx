@@ -575,7 +575,7 @@ export default function MorePage() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-0 bg-[#f8f9fa] dark:bg-slate-900 pb-4 font-sans transition-colors duration-300">
       {loadingPulse && (
         <div className="fixed top-12 right-6 z-50">
           <div className="w-2.5 h-2.5 bg-teal-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(20,184,166,0.8)]" />
@@ -775,15 +775,16 @@ export default function MorePage() {
           <div className="px-2 pb-2">
           <div className="space-y-1">
             <MenuItem iconName="bot" label="Assistente financeiro" href="/assistant" badge="IA" colorClass="text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-900/30" />
+            <MenuItem iconName="search" label="Buscar e comandar" href="/search" colorClass="text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30" />
             <MenuItem iconName="brain-circuit" label="Central de Inteligência Financeira" href="/intelligence-center" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
             <MenuItem iconName="sparkles" label="Observações do Finance" href="/intelligence-center/observations" colorClass="text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/20" />
             <MenuItem iconName="chart-no-axes-combined" label="Tendências Financeiras" href="/financial-trends" colorClass="text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30" />
             <MenuItem iconName="heart-pulse" label="Diagnóstico de Saúde Financeira" href="/financial-health" colorClass="text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30" />
-            <MenuItem iconName="calendar-check" label="Revisão Mensal Inteligente" href="/monthly-review" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
-            <MenuItem iconName="search-check" label="Central de Revisão Inteligente" href="/review" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
+            <MenuItem iconName="calendar-check" label="Revisão mensal · comparativos" href="/monthly-review" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
+            <MenuItem iconName="search-check" label="Revisar lançamentos e pendências" href="/review" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
             <MenuItem iconName="check-square" label="Inbox financeira" href="/conciliation" colorClass="text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-900/30" />
             <MenuItem iconName="receipt" label="Central de Comprovantes" href="/receipts" colorClass="text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
-            <MenuItem iconName="image" label="Importar Comprovante" href="/import" colorClass="text-blue-500 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30" />
+            <MenuItem iconName="image" label="Importar comprovante e lançar" href="/import" colorClass="text-blue-500 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30" />
             <MenuItem iconName="file-spreadsheet" label="Importar Extrato (CSV)" href="/import-csv" colorClass="text-emerald-500 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30" />
             <MenuItem iconName="pie-chart" label="Relatórios Avançados" href="/reports" colorClass="text-fuchsia-600 dark:text-fuchsia-400 bg-fuchsia-50 dark:bg-fuchsia-900/30" />
             {/* 🔥 REMOVIDO: Relatório Personalizado (já existe no BottomNav e tem Relatórios Avançados) */}
@@ -807,11 +808,10 @@ export default function MorePage() {
           </summary>
           <div className="px-2 pb-2">
           <div className="space-y-1">
-            <MenuItem iconName="search" label="Buscar e comandar" href="/search" colorClass="text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30" />
             <MenuItem iconName="bell" label="Central de Notificações" href="/notifications" colorClass="text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/30" />
             <MenuItem iconName="bell-ring" label="Programar lembretes financeiros e fiscais" href="/notification-center" colorClass="text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-900/20" />
             <MenuItem iconName="sliders-horizontal" label="Central de Configurações" href="/settings" colorClass="text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/10" />
-            <MenuItem iconName="settings" label="Aparência e opções rápidas" onClick={() => setShowSettingsModal(true)} colorClass="text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-slate-700" />
+            <MenuItem iconName="settings" label="Aparência e ajustes rápidos" onClick={() => setShowSettingsModal(true)} colorClass="text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-slate-700" />
             <MenuItem iconName="download" label="Exportar Dados" onClick={() => setShowExportModal(true)} colorClass="text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-700" />
             <MenuItem iconName="smartphone" label="Atualizações do aplicativo" href="/updates" colorClass="text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-900/30" />
             <MenuItem iconName="shield-check" label="Backup e recuperação" href="/data-safety" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
@@ -821,7 +821,7 @@ export default function MorePage() {
       </div>
 
       {/* LOGOUT */}
-      <div className="px-4 mt-6 mb-8">
+      <div className="px-4 mt-5 mb-3">
         <button type="button" onClick={handleSafeSignOut} disabled={isSigningOut} aria-busy={isSigningOut} className="w-full flex items-center justify-between rounded-[24px] border border-red-200/60 dark:border-red-900/40 bg-white dark:bg-slate-800 px-4 py-3.5 text-left shadow-sm hover:bg-red-50 dark:hover:bg-red-900/20 active:scale-[0.98] transition-all">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[14px] bg-red-50 dark:bg-red-900/20 flex items-center justify-center shrink-0">
@@ -836,7 +836,7 @@ export default function MorePage() {
         </button>
       </div>
 
-      <div className="text-center pb-8 opacity-80 px-4">
+      <div className="text-center pb-2 opacity-80 px-4">
         <p className="text-[11px] font-semibold text-gray-400 dark:text-gray-500">DFL Finance · Versão do Android em Atualizações</p>
         <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">Desenvolvido com ♥ por <span className="font-semibold text-teal-600 dark:text-teal-400">Álefe Jôhsefe</span></p>
       </div>
