@@ -862,7 +862,7 @@ export default function Page() {
           <FinancialCommandHub scope={hubScope} userId={user?.id ?? null} context={context as 'dfl' | 'personal'} />
         )}
 
-        {!trimmedQuery && !inputFocused && (
+        {!trimmedQuery && (
           <section aria-label="Ideias para experimentar" className="mb-4 rounded-[23px] border border-teal-500/15 bg-white/90 p-3.5 shadow-[0_8px_28px_rgba(13,148,136,0.06)] dark:border-teal-400/15 dark:bg-slate-900/90">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-[11px] font-extrabold text-slate-800 dark:text-slate-200">Experimente um comando de verdade</p>
