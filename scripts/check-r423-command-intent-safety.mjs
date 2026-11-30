@@ -78,7 +78,7 @@ ok('Cancelamento invalida a transcricao',/setStatus\('idle'\)[\s\S]*?setNotice\(
 ok('Motor nativo reaproveitado',speech.includes("@capacitor-community/speech-recognition"))
 ok('Texto nao compete com escuta',bar.includes("voiceStatus === 'listening' || voiceStatus === 'processing'"))
 ok('Barra conserva voz de um toque',bar.includes('void startVoice()')&&bar.includes('stageFinancialVoiceTranscript(voiceTranscript)'))
-ok('Protecao visual de chave ativa',card.includes('{preparing && !activeVisible ? ('))
+ok('Insight aparece apenas quando existe achado acionável',card.includes('if (!activeVisible) return null')&&card.includes('visible?.key === key')&&!card.includes('Conferindo movimentações locais…'))
 ok('Insight continua isolado por contexto',card.includes('visible?.key === key')&&card.includes('planContextualInsight({'))
 ok('Foco do teclado acompanhado',search.includes('setInputFocused(true)')&&search.includes('setInputFocused(false)'))
 ok('Sugestoes continuam acessiveis com teclado aberto',search.includes('!trimmedQuery && (')&&!search.includes('!trimmedQuery && !inputFocused && ('))
