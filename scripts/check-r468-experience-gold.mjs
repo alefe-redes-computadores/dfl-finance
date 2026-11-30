@@ -37,10 +37,10 @@ ok('Mais: native scroll container restores position',
   more.includes("closest('.app-page')") && more.includes('scroller.scrollTop = previousPosition'))
 ok('Mais: distinct reviews are retained',
   more.includes('href="/monthly-review"') && more.includes('href="/review"'))
-ok('Mais: DFL Comando accessible in intelligence',
+ok('Mais: DFL Comando belongs to intelligence and not system',
   (more.match(/href="\/search"/g) || []).length === 1 &&
-  more.indexOf('href="/search"') < more.indexOf('Inteligência e relatórios') ? false :
-  more.includes('href="/search"'))
+  more.indexOf('href="/search"') > more.indexOf('Inteligência e relatórios') &&
+  more.indexOf('href="/search"') < more.indexOf('Sistema, avisos e segurança'))
 ok('Mais: financial update and notification centers preserved',
   more.includes('href="/updates"') && more.includes('href="/notifications"') && more.includes('href="/notification-center"'))
 ok('Receipts: direct import is in canonical receipt center',
