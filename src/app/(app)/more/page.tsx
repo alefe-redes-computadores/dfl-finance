@@ -279,6 +279,64 @@ export default function MorePage() {
   const [isSigningOut, setIsSigningOut] = useState(false)
   const signingOutRef = useRef(false)
 
+  // Continuidade visual local: preserva expansões e posição, nunca dados financeiros.
+  const moreRootRef = useRef<HTMLDivElement>(null)
+  const [moreGroups, setMoreGroups] = useState({
+    accounts: true, planning: false, intelligence: false, system: false,
+  })
+  const [groupsRestored, setGroupsRestored] = useState(false)
+  const moreStateKey = 'dfl.finance.more.navigation.v1:' + (user?.id || 'guest')
+
+  useEffect(() => {
+    setGroupsRestored(false)
+    try {
+      const raw = window.sessionStorage.getItem(moreStateKey)
+      const stored = raw ? JSON.parse(raw) : null
+      if (stored && typeof stored === 'object') {
+        setMoreGroups({
+          accounts: stored.accounts === true,
+          planning: stored.planning === true,
+          intelligence: stored.intelligence === true,
+          system: stored.system === true,
+        })
+      }
+    } catch { /* A navegação continua sem storage. */ }
+    setGroupsRestored(true)
+  }, [moreStateKey])
+
+  useEffect(() => {
+    if (!groupsRestored) return
+    try { window.sessionStorage.setItem(moreStateKey, JSON.stringify(moreGroups)) }
+    catch { /* Preferências de navegação são opcionais. */ }
+  }, [groupsRestored, moreGroups, moreStateKey])
+
+  useEffect(() => {
+    if (!user?.id) return
+    const scroller = moreRootRef.current?.closest('.app-page') as HTMLElement | null
+    if (!scroller) return
+    const key = moreStateKey + ':scroll'
+    let previousPosition = 0
+    try {
+      const remembered = Number(window.sessionStorage.getItem(key) || 0)
+      if (Number.isFinite(remembered)) previousPosition = Math.max(0, remembered)
+    } catch { /* Navegação sem estado anterior. */ }
+    const frame = window.requestAnimationFrame(() => { scroller.scrollTop = previousPosition })
+    const save = () => {
+      try { window.sessionStorage.setItem(key, String(scroller.scrollTop)) }
+      catch { /* Sem falha funcional. */ }
+    }
+    scroller.addEventListener('scroll', save, { passive: true })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      save()
+      scroller.removeEventListener('scroll', save)
+    }
+  }, [moreStateKey, user?.id])
+
+  const toggleMoreGroup = (key: keyof typeof moreGroups) => {
+    setMoreGroups(current => ({ ...current, [key]: !current[key] }))
+  }
+
   const handleSafeSignOut = async () => {
     if (signingOutRef.current) return
     signingOutRef.current = true
@@ -575,7 +633,7 @@ export default function MorePage() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-0 bg-[#f8f9fa] dark:bg-slate-900 pb-4 font-sans transition-colors duration-300">
+    <div ref={moreRootRef} className="max-w-md mx-auto min-h-0 bg-[#f8f9fa] dark:bg-slate-900 pb-4 font-sans transition-colors duration-300">
       {loadingPulse && (
         <div className="fixed top-12 right-6 z-50">
           <div className="w-2.5 h-2.5 bg-teal-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(20,184,166,0.8)]" />
@@ -727,8 +785,8 @@ export default function MorePage() {
 
       {/* BLOCOS REORGANIZADOS */}
       <div data-r463-menu="compact" className="px-4 space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <details open className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
+        <details open={moreGroups.accounts} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <summary onClick={event => { event.preventDefault(); toggleMoreGroup('accounts') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Contas e empresas</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
@@ -744,8 +802,8 @@ export default function MorePage() {
           </div>
         </details>
 
-        <details className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
+        <details open={moreGroups.planning} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <summary onClick={event => { event.preventDefault(); toggleMoreGroup('planning') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Planejamento e compromissos</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
@@ -767,8 +825,8 @@ export default function MorePage() {
           </div>
         </details>
 
-        <details className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
+        <details open={moreGroups.intelligence} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <summary onClick={event => { event.preventDefault(); toggleMoreGroup('intelligence') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Inteligência e relatórios</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
@@ -801,8 +859,8 @@ export default function MorePage() {
           </div>
         </details>
 
-        <details className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
+        <details open={moreGroups.system} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <summary onClick={event => { event.preventDefault(); toggleMoreGroup('system') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Sistema, avisos e segurança</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
