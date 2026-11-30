@@ -420,7 +420,8 @@ export default function Page() {
       // do teclado Android cobrir as sugestoes.
       inputRef.current?.blur()
     } else {
-      inputRef.current?.focus()
+      // Entrada direta abre as sugestões; teclado só após toque explícito.
+      inputRef.current?.blur()
     }
   }, [])
   useEffect(() => {
@@ -715,7 +716,7 @@ export default function Page() {
               }}
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
-              placeholder="Busque ou diga: paguei 48 de gasolina…"
+              placeholder="Busque ou diga um comando"
               className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-400 dark:text-white dark:placeholder:text-slate-600"
             />
 
@@ -857,7 +858,7 @@ export default function Page() {
           </p>
         )}
 
-        {!trimmedQuery && !inputFocused && (
+        {!trimmedQuery && (
           <FinancialCommandHub scope={hubScope} userId={user?.id ?? null} context={context as 'dfl' | 'personal'} />
         )}
 
