@@ -100,11 +100,23 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       reducedMotion: 'reduce',
     })
     await context.addInitScript(({ size }) => {
-      document.documentElement.classList.add('dark')
-      document.documentElement.style.colorScheme = 'dark'
-      if (size > 1) document.documentElement.style.fontSize = Math.round(16 * size) + 'px'
+      // addInitScript may run before <html> exists. Set preferences first.
       localStorage.setItem('theme', 'dark')
       localStorage.setItem('dfl_app_mode', 'full')
+      const apply = () => {
+        const root = document.documentElement
+        if (!root) return false
+        root.classList.add('dark')
+        root.style.colorScheme = 'dark'
+        if (size > 1) root.style.fontSize = Math.round(16 * size) + 'px'
+        return true
+      }
+      if (!apply()) {
+        const observer = new MutationObserver(() => {
+          if (apply()) observer.disconnect()
+        })
+        observer.observe(document, { childList: true })
+      }
     }, { size: scale })
     const page = await context.newPage()
     page.setDefaultTimeout(22000)
@@ -134,6 +146,10 @@ async function runVisual(browser, { version, port, assertCandidate }) {
         }
       })
       record(version + ':more-no-horizontal-overflow:' + suffix, footer.bodyWidth <= footer.width + 3, JSON.stringify(footer))
+      if (assertCandidate && scale !== 1) {
+        const rootSize = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
+        record('candidate:font-125-applied', rootSize >= 19, 'root px=' + rootSize)
+      }
       await shoot(page, version + '-more-collapsed-' + suffix, version === 'candidate' && width === 390 && scale === 1)
       await details.nth(2).locator('summary').click()
       const opened = await details.nth(2).evaluate(el => el.open)
@@ -142,13 +158,25 @@ async function runVisual(browser, { version, port, assertCandidate }) {
         await page.locator('a[href="/receipts"]').click()
         await page.waitForTimeout(300)
         await page.goBack({ waitUntil: 'domcontentloaded', timeout: 60000 })
-        await page.waitForTimeout(450)
-        record('candidate:more-accordion-return', await page.locator('[data-r463-menu="compact"] details').nth(2).evaluate(el => el.open))
+        await page.waitForTimeout(850)
+        const backInfo = await page.evaluate(() => ({
+          url: location.href, state: document.readyState,
+          text: document.body?.innerText?.slice(0, 500) || '',
+          groups: document.querySelectorAll('[data-r463-menu="compact"] details').length,
+          html: document.body?.innerHTML?.slice(0, 180) || ''
+        }))
+        console.log('VISUAL_BACK_DIAGNOSTIC ' + JSON.stringify(backInfo))
+        const count = await page.locator('[data-r463-menu="compact"] details').count()
+        if (count === 4) {
+          record('candidate:more-accordion-return', await page.locator('[data-r463-menu="compact"] details').nth(2).evaluate(el => el.open))
+        } else {
+          record('candidate:more-accordion-return', false, JSON.stringify(backInfo))
+        }
       }
       await shoot(page, version + '-more-expanded-' + suffix)
     } catch (err) {
       record(version + ':more:' + suffix, false, err.stack?.slice(0, 1100) || String(err))
-      try { await shoot(page, version + '-more-error-' + suffix) } catch {}
+      try { await shoot(page, version + '-more-error-' + suffix, version === 'candidate' && width === 390 && scale === 1) } catch {}
     }
     try {
       await go(page, port, '/search')
