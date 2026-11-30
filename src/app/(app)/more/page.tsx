@@ -311,7 +311,7 @@ export default function MorePage() {
   }, [groupsRestored, moreGroups, moreStateKey])
 
   useEffect(() => {
-    if (!user?.id) return
+    if (!user?.id || !groupsRestored) return
     const scroller = moreRootRef.current?.closest('.app-page') as HTMLElement | null
     if (!scroller) return
     const key = moreStateKey + ':scroll'
@@ -320,7 +320,10 @@ export default function MorePage() {
       const remembered = Number(window.sessionStorage.getItem(key) || 0)
       if (Number.isFinite(remembered)) previousPosition = Math.max(0, remembered)
     } catch { /* Navegação sem estado anterior. */ }
-    const frame = window.requestAnimationFrame(() => { scroller.scrollTop = previousPosition })
+    // Espera as seções controladas abrirem antes de restaurar a posição.
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => { scroller.scrollTop = previousPosition })
+    })
     const save = () => {
       try { window.sessionStorage.setItem(key, String(scroller.scrollTop)) }
       catch { /* Sem falha funcional. */ }
@@ -331,7 +334,7 @@ export default function MorePage() {
       save()
       scroller.removeEventListener('scroll', save)
     }
-  }, [moreStateKey, user?.id])
+  }, [moreStateKey, user?.id, groupsRestored])
 
   const toggleMoreGroup = (key: keyof typeof moreGroups) => {
     setMoreGroups(current => ({ ...current, [key]: !current[key] }))
