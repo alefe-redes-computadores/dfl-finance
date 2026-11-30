@@ -1,0 +1,59 @@
+name: DFL Finance GOLD - Chromium visual lab
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/r468-visual-lab.mjs'
+      - '.github/workflows/finance-gold-visual.yml'
+      - 'src/app/(app)/more/page.tsx'
+      - 'src/app/(app)/search/page.tsx'
+      - 'src/app/(app)/transactions/new/page.tsx'
+      - 'src/components/NetworkStatus.tsx'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finance-gold-visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  visual:
+    name: Chromium mobile - before and after (fake data only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      NEXT_PUBLIC_SUPABASE_URL: https://supabase.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: visual-lab-not-a-production-credential
+      NEXT_PUBLIC_DFL_SERVER_ORIGIN: https://example.invalid
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Lockfile dependencies
+        run: npm ci
+      - name: Isolated Chromium only
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          node --check scripts/r468-visual-lab.mjs
+      - name: Compare main against candidate using fabricated user
+        run: node scripts/r468-visual-lab.mjs
+      - name: Preserve screenshot evidence and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finance-r468-gold-chromium-visual-evidence
+          path: artifacts/r468-visual/
+          retention-days: 30
+          if-no-files-found: warn
