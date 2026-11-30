@@ -76,13 +76,11 @@ export default function ContextualInsightCard({ scope }: { scope: InsightScope }
   }, [user?.id, effectiveContext, start, end])
   const candidates = useMemo(() => buildContextualInsights(scope, effectiveContext, rows ?? [], now), [scope, effectiveContext, rows, now])
   const [visible, setVisible] = useState<{ key: string; insight: ContextualInsight } | null>(null)
-  const [preparing, setPreparing] = useState(false)
   const key = user?.id ? storageKey(scope, effectiveContext, user.id) : ''
 
   const activeVisible = visible?.key === key ? visible.insight : null
 
   useEffect(() => {
-    setPreparing(false)
     if (visible && visible.key !== key) {
       setVisible(null)
       return
@@ -120,14 +118,12 @@ export default function ContextualInsightCard({ scope }: { scope: InsightScope }
 
     // O card só entra quando existe informação nova e relevante.
     const next = decision.insight
-    const preparingTimer = window.setTimeout(() => setPreparing(true), 160)
+    // Analise local curta é silenciosa; o card surge apenas com um insight válido.
     const visibleTimer = window.setTimeout(() => {
-      setPreparing(false)
       setVisible({ key, insight: next })
       saveRotation(key, { id: next.id, shownAt: Date.now() })
     }, 780)
     return () => {
-      window.clearTimeout(preparingTimer)
       window.clearTimeout(visibleTimer)
     }
   }, [rows, candidates, key, visible, activeVisible, foreground])
@@ -135,19 +131,12 @@ export default function ContextualInsightCard({ scope }: { scope: InsightScope }
   function dismiss() {
     if (key) saveRotation(key, { id: activeVisible?.id, shownAt: Date.now(), dismissedUntil: Date.now() + COOLDOWN_MS })
     setVisible(null)
-    setPreparing(false)
   }
-  if (!activeVisible && !preparing) return null
+  if (!activeVisible) return null
   return (
     <section aria-label="Insight contextual do DFL Finance" className="mb-3">
       <div className="relative overflow-hidden rounded-[19px] border border-amber-300/35 bg-amber-50/65 p-3.5 shadow-[0_5px_22px_rgba(234,179,8,0.06)] dark:border-amber-400/15 dark:bg-slate-900/85 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
-        {preparing && !activeVisible ? (
-          <div role="status" className="flex min-h-[42px] items-center gap-2.5 text-[12px] font-medium text-slate-500 dark:text-slate-400">
-            <Sparkles size={17} className="shrink-0 animate-pulse text-amber-500 motion-reduce:animate-none" />
-            Conferindo movimentações locais…
-          </div>
-        ) : activeVisible ? (
-          <div className="flex items-start gap-2.5">
+        <div className="flex items-start gap-2.5">
             <Sparkles size={18} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
             <button type="button" onClick={() => router.push(activeVisible.href)}
               className="group flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500">
@@ -163,7 +152,6 @@ export default function ContextualInsightCard({ scope }: { scope: InsightScope }
               <X size={15} aria-hidden="true" />
             </button>
           </div>
-        ) : null}
       </div>
     </section>
   )

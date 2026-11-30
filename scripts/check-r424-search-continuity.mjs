@@ -62,7 +62,7 @@ for(const [label,condition] of [
   ['R412 voz mantida',screen.includes('consumeFinancialVoiceTranscript()')],
   ['R418 navegacao mantida',screen.includes('resolveFinancialNavigationIntent(trimmedQuery)')],
   ['R420 central mantida',screen.includes('<FinancialCommandHub')],
-  ['R423 teclado mantido',screen.includes('!trimmedQuery && !inputFocused && (')],
+  ['R468 sugestões visíveis mesmo com o input focado',screen.includes('!trimmedQuery && (') && !screen.includes('!trimmedQuery && !inputFocused && (')],
 ]) ok(label,condition)
 const ci=read('.github/workflows/android-build.yml')
 ok('CI inclui R424',ci.includes('node scripts/check-r424-search-continuity.mjs'))

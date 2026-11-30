@@ -279,6 +279,67 @@ export default function MorePage() {
   const [isSigningOut, setIsSigningOut] = useState(false)
   const signingOutRef = useRef(false)
 
+  // Continuidade visual local: preserva expansões e posição, nunca dados financeiros.
+  const moreRootRef = useRef<HTMLDivElement>(null)
+  const [moreGroups, setMoreGroups] = useState({
+    accounts: true, planning: false, intelligence: false, system: false,
+  })
+  const [groupsRestored, setGroupsRestored] = useState(false)
+  const moreStateKey = 'dfl.finance.more.navigation.v1:' + (user?.id || 'guest')
+
+  useEffect(() => {
+    setGroupsRestored(false)
+    try {
+      const raw = window.sessionStorage.getItem(moreStateKey)
+      const stored = raw ? JSON.parse(raw) : null
+      if (stored && typeof stored === 'object') {
+        setMoreGroups({
+          accounts: stored.accounts === true,
+          planning: stored.planning === true,
+          intelligence: stored.intelligence === true,
+          system: stored.system === true,
+        })
+      }
+    } catch { /* A navegação continua sem storage. */ }
+    setGroupsRestored(true)
+  }, [moreStateKey])
+
+  useEffect(() => {
+    if (!groupsRestored) return
+    try { window.sessionStorage.setItem(moreStateKey, JSON.stringify(moreGroups)) }
+    catch { /* Preferências de navegação são opcionais. */ }
+  }, [groupsRestored, moreGroups, moreStateKey])
+
+  useEffect(() => {
+    if (!user?.id || !groupsRestored) return
+    const scroller = moreRootRef.current?.closest('.app-page') as HTMLElement | null
+    if (!scroller) return
+    const key = moreStateKey + ':scroll'
+    let previousPosition = 0
+    try {
+      const remembered = Number(window.sessionStorage.getItem(key) || 0)
+      if (Number.isFinite(remembered)) previousPosition = Math.max(0, remembered)
+    } catch { /* Navegação sem estado anterior. */ }
+    // Espera as seções controladas abrirem antes de restaurar a posição.
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => { scroller.scrollTop = previousPosition })
+    })
+    const save = () => {
+      try { window.sessionStorage.setItem(key, String(scroller.scrollTop)) }
+      catch { /* Sem falha funcional. */ }
+    }
+    scroller.addEventListener('scroll', save, { passive: true })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      save()
+      scroller.removeEventListener('scroll', save)
+    }
+  }, [moreStateKey, user?.id, groupsRestored])
+
+  const toggleMoreGroup = (key: keyof typeof moreGroups) => {
+    setMoreGroups(current => ({ ...current, [key]: !current[key] }))
+  }
+
   const handleSafeSignOut = async () => {
     if (signingOutRef.current) return
     signingOutRef.current = true
@@ -575,7 +636,7 @@ export default function MorePage() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300">
+    <div ref={moreRootRef} className="max-w-md mx-auto min-h-0 bg-[#f8f9fa] dark:bg-slate-900 pb-4 font-sans transition-colors duration-300">
       {loadingPulse && (
         <div className="fixed top-12 right-6 z-50">
           <div className="w-2.5 h-2.5 bg-teal-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(20,184,166,0.8)]" />
@@ -727,8 +788,8 @@ export default function MorePage() {
 
       {/* BLOCOS REORGANIZADOS */}
       <div data-r463-menu="compact" className="px-4 space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <details open className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
+        <details open={moreGroups.accounts} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <summary onClick={event => { event.preventDefault(); toggleMoreGroup('accounts') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Contas e empresas</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
@@ -744,8 +805,8 @@ export default function MorePage() {
           </div>
         </details>
 
-        <details className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
+        <details open={moreGroups.planning} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <summary onClick={event => { event.preventDefault(); toggleMoreGroup('planning') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Planejamento e compromissos</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
@@ -767,23 +828,23 @@ export default function MorePage() {
           </div>
         </details>
 
-        <details className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
+        <details open={moreGroups.intelligence} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <summary onClick={event => { event.preventDefault(); toggleMoreGroup('intelligence') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Inteligência e relatórios</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
           <div className="px-2 pb-2">
           <div className="space-y-1">
             <MenuItem iconName="bot" label="Assistente financeiro" href="/assistant" badge="IA" colorClass="text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-900/30" />
+            <MenuItem iconName="search" label="Buscar e comandar" href="/search" colorClass="text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30" />
             <MenuItem iconName="brain-circuit" label="Central de Inteligência Financeira" href="/intelligence-center" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
             <MenuItem iconName="sparkles" label="Observações do Finance" href="/intelligence-center/observations" colorClass="text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/20" />
             <MenuItem iconName="chart-no-axes-combined" label="Tendências Financeiras" href="/financial-trends" colorClass="text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30" />
             <MenuItem iconName="heart-pulse" label="Diagnóstico de Saúde Financeira" href="/financial-health" colorClass="text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30" />
-            <MenuItem iconName="calendar-check" label="Revisão Mensal Inteligente" href="/monthly-review" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
-            <MenuItem iconName="search-check" label="Central de Revisão Inteligente" href="/review" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
+            <MenuItem iconName="calendar-check" label="Revisão mensal · comparativos" href="/monthly-review" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
+            <MenuItem iconName="search-check" label="Revisar lançamentos e pendências" href="/review" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
             <MenuItem iconName="check-square" label="Inbox financeira" href="/conciliation" colorClass="text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-900/30" />
             <MenuItem iconName="receipt" label="Central de Comprovantes" href="/receipts" colorClass="text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
-            <MenuItem iconName="image" label="Importar Comprovante" href="/import" colorClass="text-blue-500 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30" />
             <MenuItem iconName="file-spreadsheet" label="Importar Extrato (CSV)" href="/import-csv" colorClass="text-emerald-500 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30" />
             <MenuItem iconName="pie-chart" label="Relatórios Avançados" href="/reports" colorClass="text-fuchsia-600 dark:text-fuchsia-400 bg-fuchsia-50 dark:bg-fuchsia-900/30" />
             {/* 🔥 REMOVIDO: Relatório Personalizado (já existe no BottomNav e tem Relatórios Avançados) */}
@@ -800,18 +861,17 @@ export default function MorePage() {
           </div>
         </details>
 
-        <details className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
+        <details open={moreGroups.system} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <summary onClick={event => { event.preventDefault(); toggleMoreGroup('system') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Sistema, avisos e segurança</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
           <div className="px-2 pb-2">
           <div className="space-y-1">
-            <MenuItem iconName="search" label="Buscar e comandar" href="/search" colorClass="text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30" />
             <MenuItem iconName="bell" label="Central de Notificações" href="/notifications" colorClass="text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/30" />
             <MenuItem iconName="bell-ring" label="Programar lembretes financeiros e fiscais" href="/notification-center" colorClass="text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-900/20" />
             <MenuItem iconName="sliders-horizontal" label="Central de Configurações" href="/settings" colorClass="text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-500/10" />
-            <MenuItem iconName="settings" label="Aparência e opções rápidas" onClick={() => setShowSettingsModal(true)} colorClass="text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-slate-700" />
+            <MenuItem iconName="settings" label="Aparência e ajustes rápidos" onClick={() => setShowSettingsModal(true)} colorClass="text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-slate-700" />
             <MenuItem iconName="download" label="Exportar Dados" onClick={() => setShowExportModal(true)} colorClass="text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-700" />
             <MenuItem iconName="smartphone" label="Atualizações do aplicativo" href="/updates" colorClass="text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-900/30" />
             <MenuItem iconName="shield-check" label="Backup e recuperação" href="/data-safety" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
@@ -821,7 +881,7 @@ export default function MorePage() {
       </div>
 
       {/* LOGOUT */}
-      <div className="px-4 mt-6 mb-8">
+      <div className="px-4 mt-5 mb-3">
         <button type="button" onClick={handleSafeSignOut} disabled={isSigningOut} aria-busy={isSigningOut} className="w-full flex items-center justify-between rounded-[24px] border border-red-200/60 dark:border-red-900/40 bg-white dark:bg-slate-800 px-4 py-3.5 text-left shadow-sm hover:bg-red-50 dark:hover:bg-red-900/20 active:scale-[0.98] transition-all">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-[14px] bg-red-50 dark:bg-red-900/20 flex items-center justify-center shrink-0">
@@ -836,7 +896,7 @@ export default function MorePage() {
         </button>
       </div>
 
-      <div className="text-center pb-8 opacity-80 px-4">
+      <div className="text-center pb-2 opacity-80 px-4">
         <p className="text-[11px] font-semibold text-gray-400 dark:text-gray-500">DFL Finance · Versão do Android em Atualizações</p>
         <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">Desenvolvido com ♥ por <span className="font-semibold text-teal-600 dark:text-teal-400">Álefe Jôhsefe</span></p>
       </div>

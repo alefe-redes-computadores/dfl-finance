@@ -1,0 +1,73 @@
+name: DFL Finance Experience Gold - PR isolation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'scripts/check-r468-experience-gold.mjs'
+      - 'scripts/check-r423-command-intent-safety.mjs'
+      - 'scripts/check-r424-search-continuity.mjs'
+      - '.github/workflows/finance-gold-pr.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finance-gold-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Static and financial regression (no deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CI: 'true'
+      NEXT_PUBLIC_SUPABASE_URL: https://supabase.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: laboratory-only-no-production-credentials
+      NEXT_PUBLIC_DFL_SERVER_ORIGIN: https://example.invalid
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Freeze main and backend ownership
+        shell: bash
+        run: |
+          git diff --check
+          git diff --name-only origin/main...HEAD > /tmp/finance-gold-changed.txt
+          echo "Changed files:"
+          cat /tmp/finance-gold-changed.txt
+          if grep -E '^(supabase/|native/|src/lib/(db|syncEngine|supabase)|src/app/api/)' /tmp/finance-gold-changed.txt; then
+            echo "Finance GOLD: backend / shared resource touched unexpectedly"
+            exit 1
+          fi
+      - name: TypeScript
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Experience GOLD and legacy behavioral contracts
+        shell: bash
+        run: |
+          node scripts/check-r468-experience-gold.mjs
+          node scripts/check-r423-command-intent-safety.mjs
+          node scripts/check-r424-search-continuity.mjs
+          node scripts/check-r428-premium-closure.mjs
+          node scripts/check-r429-command-discovery.mjs
+          node scripts/check-r460-search-turbo.mjs
+          node scripts/check-v164-finance-premium-forms.mjs
+          node scripts/check-v180-sync-premium.mjs
+          node scripts/check-v183-network-premium.mjs
+          node scripts/check-v184-navigation-premium.mjs
+          node scripts/check-r467-updates.mjs
+      - name: Complete Jest suite
+        run: npm test -- --runInBand
+      - name: Production-shaped build with dummy lab-only origins
+        run: npm run build

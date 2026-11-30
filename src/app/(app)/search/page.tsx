@@ -420,7 +420,8 @@ export default function Page() {
       // do teclado Android cobrir as sugestoes.
       inputRef.current?.blur()
     } else {
-      inputRef.current?.focus()
+      // Entrada direta abre as sugestões; teclado só após toque explícito.
+      inputRef.current?.blur()
     }
   }, [])
   useEffect(() => {
@@ -715,7 +716,7 @@ export default function Page() {
               }}
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
-              placeholder="Busque ou diga: paguei 48 de gasolina…"
+              placeholder="Busque ou fale"
               className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-400 dark:text-white dark:placeholder:text-slate-600"
             />
 
@@ -857,11 +858,11 @@ export default function Page() {
           </p>
         )}
 
-        {!trimmedQuery && !inputFocused && (
+        {!trimmedQuery && (
           <FinancialCommandHub scope={hubScope} userId={user?.id ?? null} context={context as 'dfl' | 'personal'} />
         )}
 
-        {!trimmedQuery && !inputFocused && (
+        {!trimmedQuery && (
           <section aria-label="Ideias para experimentar" className="mb-4 rounded-[23px] border border-teal-500/15 bg-white/90 p-3.5 shadow-[0_8px_28px_rgba(13,148,136,0.06)] dark:border-teal-400/15 dark:bg-slate-900/90">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-[11px] font-extrabold text-slate-800 dark:text-slate-200">Experimente um comando de verdade</p>
