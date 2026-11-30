@@ -194,7 +194,18 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       if (assertCandidate) {
         record('candidate:search-starters-focused:' + suffix, suggestions > 0, 'count=' + suggestions)
         record('candidate:search-hub-focused:' + suffix, hub > 0, 'count=' + hub)
-        record('candidate:search-placeholder:' + suffix, (await inp.getAttribute('placeholder')) === 'Busque ou diga um comando')
+        record('candidate:search-placeholder:' + suffix, (await inp.getAttribute('placeholder')) === 'Busque ou fale')
+        const placeholderFit = await inp.evaluate(el => {
+          const style = getComputedStyle(el, '::placeholder')
+          const canvas = document.createElement('canvas')
+          const ctx = canvas.getContext('2d')
+          if (!ctx) return { textWidth: -1, fieldWidth: el.clientWidth }
+          ctx.font = style.font || [style.fontWeight, style.fontSize, style.fontFamily].join(' ')
+          return { textWidth: Math.ceil(ctx.measureText(el.placeholder).width), fieldWidth: el.clientWidth }
+        })
+        record('candidate:search-placeholder-fits:' + suffix,
+          placeholderFit.textWidth >= 0 && placeholderFit.textWidth <= placeholderFit.fieldWidth,
+          JSON.stringify(placeholderFit))
       }
       await shoot(page, version + '-search-focused-' + suffix, version === 'candidate' && width === 390 && scale === 1)
       await page.setViewportSize({ width, height })

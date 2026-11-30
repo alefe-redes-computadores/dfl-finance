@@ -53,7 +53,7 @@ ok('Comando: suggestions do not disappear on focus',
 ok('Comando: input focus remains observable for results',
   search.includes('setInputFocused(true)') && search.includes('setInputFocused(false)'))
 ok('Comando: short placeholder',
-  search.includes('placeholder="Busque ou diga um comando"'))
+  search.includes('placeholder="Busque ou fale"'))
 ok('Comando: empty direct entry does not summon keyboard',
   search.includes('Entrada direta abre as sugestões; teclado só após toque explícito.'))
 ok('Comando: voice, filter and context still active',
