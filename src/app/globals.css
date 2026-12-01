@@ -713,4 +713,15 @@ html.dark .app-page:has(> .page-transition > .app-premium-page),
 html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
   background-color: #020617;
 }
+
+/* Orçamentos renders a premium slate-950 root, including while its client-side
+ * data is settling. The route identity prevents a temporary slate-900 strip.
+ * Apply only to the index; editor/details keep their original surface.
+ */
+.app-page[data-r470-surface="premium"] {
+  background-color: #f8fafc;
+}
+html.dark .app-page[data-r470-surface="premium"] {
+  background-color: #020617;
+}
 /* DFL_FINANCE_R470_VIEWPORT_CONTINUITY_END */
