@@ -34,6 +34,9 @@ verify('Remove duplicate 7rem home reserved space',css.includes('[class~="pb-[ca
 verify('Normalize legacy 28 and 32 root paddings',css.includes('[class~="pb-28"]') && css.includes('[class~="pb-32"]') && css.includes('padding-bottom: max(1.25rem, var(--safe-area-bottom))'))
 verify('No nested modal or sticky CTA override',css.includes('Only direct route roots are normalized') && !css.includes('.app-page * { padding-bottom'))
 verify('Premium viewport matches nested slate-950',css.includes('.app-page:has(> .page-transition > .app-premium-page)') && css.includes('[class~="dark:bg-slate-950"]'))
+verify('Budgets-only premium surface does not bleed into editors',
+  layout.includes("pathname === '/budgets' ? 'premium' : undefined") &&
+  css.includes('app-page[data-r470-surface="premium"]'))
 verify('App skin retains original dark colors',root.includes('dark:bg-slate-900') && search.includes('className="app-premium-page'))
 verify('Search has a true flexible footer instead of a dead block below',
   search.includes('app-premium-page flex flex-col px-4 pb-5 pt-3') &&
