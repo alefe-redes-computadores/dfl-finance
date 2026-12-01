@@ -67,6 +67,29 @@ jobs:
           node scripts/check-v183-network-premium.mjs
           node scripts/check-v184-navigation-premium.mjs
           node scripts/check-r467-updates.mjs
+      - name: Android V163 original release gate parity
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          const lines = fs.readFileSync('.github/workflows/android-build.yml', 'utf8').split('\n')
+          const start = lines.findIndex(line => line.trim() === '- name: V163 financial and bot release gate')
+          assert.ok(start >= 0, 'V163 stage missing from Android workflow')
+          const run = lines.findIndex((line, index) => index > start && line.trim() === 'run: |')
+          assert.ok(run > start && run < start + 5, 'V163 multiline command missing')
+          const commands = []
+          for (const line of lines.slice(run + 1)) {
+            if (line.startsWith('      - name:')) break
+            assert.ok(!line.trim() || line.startsWith('          '), 'Unexpected V163 indentation')
+            commands.push(line.startsWith('          ') ? line.slice(10) : '')
+          }
+          assert.ok(commands.length > 100, 'V163 release gate unexpectedly incomplete')
+          assert.equal(commands[0].trim(), 'set -Eeuo pipefail')
+          console.log('R469: Executando todos os comandos originais do V163 do workflow Android')
+          execFileSync('bash', ['-c', commands.join('\n')], { stdio: 'inherit' })
+          NODE
       - name: Complete Jest suite
         run: npm test -- --runInBand
       - name: Production-shaped build with dummy lab-only origins

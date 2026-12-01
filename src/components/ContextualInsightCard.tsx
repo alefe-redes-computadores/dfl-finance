@@ -135,7 +135,7 @@ export default function ContextualInsightCard({ scope }: { scope: InsightScope }
   if (!activeVisible) return null
   return (
     <section aria-label="Insight contextual do DFL Finance" className="mb-3">
-      <div className="relative overflow-hidden rounded-[19px] border border-amber-300/35 bg-amber-50/65 p-3.5 shadow-[0_5px_22px_rgba(234,179,8,0.06)] dark:border-amber-400/15 dark:bg-slate-900/85 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
+      <div className="relative overflow-hidden rounded-[19px] border border-amber-300/35 bg-amber-50/65 p-3.5 shadow-[0_5px_22px_rgba(234,179,8,0.06)] dark:border-amber-400/15 dark:bg-slate-900/85 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300 motion-reduce:animate-none">
         <div className="flex items-start gap-2.5">
             <Sparkles size={18} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
             <button type="button" onClick={() => router.push(activeVisible.href)}
