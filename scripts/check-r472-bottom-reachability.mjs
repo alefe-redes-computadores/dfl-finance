@@ -61,6 +61,11 @@ check('Lab final-row probe remains outside React reconciliation and skips nav-hi
   !visual.includes('root.appendChild(marker)') &&
   visual.includes("['/home', '/transactions', '/analysis', '/more'].includes(route)") &&
   visual.includes("candidate:r472:search-without-nav:"))
+check('Lab handles lazy charts without accepting an unreachable last item',
+  visual.includes('layoutSettlingAttempts < 16') &&
+  visual.includes('settledAtEndFrames < 3') &&
+  visual.includes('item.residualScroll <= 3') &&
+  visual.includes('item.markerBottom <= item.navTop - 8'))
 check('Lab checks both normal and native gesture safe-area with full font matrix',
   visual.includes('for (const inset of [0, 24])') &&
   visual.includes('390, 844, 1.25') &&
