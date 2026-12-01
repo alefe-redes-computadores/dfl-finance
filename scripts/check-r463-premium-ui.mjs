@@ -26,7 +26,13 @@ for (const path of paths) {
 const tx = read(paths[0])
 check('Topo das transações participa da rolagem normal', tx.includes('data-r463-scroll="normal"') && !tx.includes('className="sticky top-0 z-40'))
 for (const item of ['<ContextualCommandBar scope="transactions" />','<ContextToggle />', 'transaction-search-status','handleExport(opt.key)','quickFilter === \'pending\'','<PendingCard','<TransactionsSkeleton']) check(`Transações preserva ${item}`,tx.includes(item))
-check('Scroll de página continua no layout',read('src/app/(app)/layout.tsx').includes('h-[100dvh] overflow-y-auto'))
+const shell = read('src/app/(app)/layout.tsx')
+check('Scroll de página continua no layout',
+  shell.includes('app-page flex h-[100dvh] flex-col overflow-y-auto') &&
+  shell.includes('overscroll-y-contain') &&
+  shell.includes('page-transition flex min-h-full w-full flex-col') &&
+  shell.includes('WebkitOverflowScrolling:') &&
+  shell.includes("'calc(68px + var(--safe-area-bottom))'"))
 const home=read(paths[1])
 for (const item of ['data-r463-balance="compact"','setHideBalance(!hideBalance)','totalAccountsBalance','balanceVerifiedAt','router.push(\'/transactions\')']) check(`Home preserva ${item}`,home.includes(item))
 const nova=read(paths[2])

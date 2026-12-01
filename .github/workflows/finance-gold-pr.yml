@@ -92,6 +92,23 @@ jobs:
           console.log('R469: Executando todos os comandos originais do V163 do workflow Android')
           execFileSync('bash', ['-c', commands.join('\n')], { stdio: 'inherit' })
           NODE
+      - name: Android downstream release-gate parity R456-R467
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm run mobile:check
+          node scripts/check-r456-app-updates.mjs
+          node scripts/check-r457-notification-center.mjs
+          node scripts/check-r458-proactive-intelligence.mjs
+          node scripts/check-r459-closeout.mjs
+          node scripts/check-r460-search-turbo.mjs
+          node scripts/check-r461-final-security.mjs
+          node scripts/check-r462-closeout.mjs
+          node scripts/check-r463-premium-ui.mjs
+          node scripts/check-r464-native-updater.mjs
+          node scripts/check-r465-fiscal-ux.mjs
+          node scripts/check-r466-native-resume.mjs
+          node scripts/check-r467-updates.mjs
       - name: Complete Jest suite
         run: npm test -- --runInBand
       - name: Production-shaped build with dummy lab-only origins
