@@ -30,9 +30,11 @@ const shell = read('src/app/(app)/layout.tsx')
 check('Scroll de página continua no layout',
   shell.includes('app-page flex h-[100dvh] flex-col overflow-y-auto') &&
   shell.includes('overscroll-y-contain') &&
-  shell.includes('page-transition flex min-h-full w-full flex-col') &&
+  shell.includes('page-transition flex w-full flex-1 shrink-0 flex-col') &&
   shell.includes('WebkitOverflowScrolling:') &&
-  shell.includes("'calc(68px + var(--safe-area-bottom))'"))
+  shell.includes('data-r472-nav-clearance') &&
+  shell.includes("height: 'calc(68px + var(--safe-area-bottom) + 12px)'") &&
+  !shell.includes('paddingBottom:'))
 const home=read(paths[1])
 for (const item of ['data-r463-balance="compact"','setHideBalance(!hideBalance)','totalAccountsBalance','balanceVerifiedAt','router.push(\'/transactions\')']) check(`Home preserva ${item}`,home.includes(item))
 const nova=read(paths[2])
