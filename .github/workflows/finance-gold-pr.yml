@@ -7,6 +7,7 @@ on:
       - 'src/**'
       - 'scripts/check-r468-experience-gold.mjs'
       - 'scripts/check-r470-viewport-continuity.mjs'
+      - 'scripts/check-r472-bottom-reachability.mjs'
       - 'scripts/check-r423-command-intent-safety.mjs'
       - 'scripts/check-r424-search-continuity.mjs'
       - '.github/workflows/finance-gold-pr.yml'
@@ -59,6 +60,7 @@ jobs:
         run: |
           node scripts/check-r468-experience-gold.mjs
           node scripts/check-r470-viewport-continuity.mjs
+          node scripts/check-r472-bottom-reachability.mjs
           node scripts/check-r423-command-intent-safety.mjs
           node scripts/check-r424-search-continuity.mjs
           node scripts/check-r428-premium-closure.mjs
@@ -109,6 +111,8 @@ jobs:
           node scripts/check-r465-fiscal-ux.mjs
           node scripts/check-r466-native-resume.mjs
           node scripts/check-r467-updates.mjs
+      - name: R472 last-item reachability safety
+        run: node scripts/check-r472-bottom-reachability.mjs
       - name: Complete Jest suite
         run: npm test -- --runInBand
       - name: Production-shaped build with dummy lab-only origins
