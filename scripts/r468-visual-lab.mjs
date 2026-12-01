@@ -107,14 +107,16 @@ async function auditR470Viewport(page, route, suffix) {
     const style = getComputedStyle(shell)
     const rootStyle = getComputedStyle(surface)
     const nav = document.querySelector('.app-nav-shell')
+    const clearance = shell.querySelector(':scope > [data-r472-nav-clearance]')
+    const clearanceHeight = clearance instanceof HTMLElement ? clearance.getBoundingClientRect().height : 0
     const footer = [...document.querySelectorAll('.app-premium-page div')]
       .find(el => el.textContent?.trim() === 'DFL Comando · dados locais · ações sempre revisadas')
     const footerGap = footer
-      ? Math.round(shell.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom)
+      ? Math.round(shell.getBoundingClientRect().bottom - clearanceHeight - footer.getBoundingClientRect().bottom)
       : null
     const bottomPadding = parseFloat(style.paddingBottom) || 0
     const routePadding = parseFloat(rootStyle.paddingBottom) || 0
-    const availableHeight = shell.clientHeight - bottomPadding
+    const availableHeight = shell.clientHeight - bottomPadding - clearanceHeight
     const surfaceHeight = surface.getBoundingClientRect().height
     const shellColor = style.backgroundColor
     const rootColor = rootStyle.backgroundColor
@@ -123,7 +125,7 @@ async function auditR470Viewport(page, route, suffix) {
       valid: true,
       footerGap,
       shellColor, rootColor, transparent,
-      bottomPadding, routePadding, availableHeight, surfaceHeight,
+      bottomPadding, routePadding, availableHeight, surfaceHeight, clearanceHeight,
       shellScrollHeight: shell.scrollHeight,
       shellClientHeight: shell.clientHeight,
       nav: Boolean(nav),
@@ -149,12 +151,105 @@ async function auditR470Viewport(page, route, suffix) {
     metrics.transparent || metrics.shellColor === metrics.rootColor,
     'shell=' + metrics.shellColor + ' route=' + metrics.rootColor)
   record(label + ':no-document-level-scroll', !metrics.htmlScroll, JSON.stringify(metrics))
+  if (metrics.nav) {
+    record(label + ':in-flow-clearance',
+      metrics.clearanceHeight >= 78 && metrics.clearanceHeight <= 120 &&
+      metrics.bottomPadding === 0,
+      JSON.stringify(metrics))
+  }
   if (route === '/search') {
     record(label + ':signature-near-viewport-bottom',
       metrics.footerGap !== null &&
       (metrics.shellScrollHeight > metrics.shellClientHeight + 6 ||
         (metrics.footerGap >= 0 && metrics.footerGap <= 65)),
       JSON.stringify(metrics))
+  }
+}
+
+// R472: safety-critical end-of-scroll invariant. Simulates one last record at
+// the end of each primary route; checks full visibility above the fixed nav
+// in normal and Android-like safe area. Never reads or writes financial data.
+async function auditR472LastRow(page, route, suffix) {
+  const cases = await page.evaluate(async () => {
+    const shell = document.querySelector('.app-page')
+    const transition = shell?.querySelector(':scope > .page-transition')
+    const root = transition?.firstElementChild
+    const nav = document.querySelector('.app-nav-shell')
+    const clearance = shell?.querySelector(':scope > [data-r472-nav-clearance]')
+    if (!(shell instanceof HTMLElement) ||
+        !(root instanceof HTMLElement) ||
+        !(nav instanceof HTMLElement) ||
+        !(clearance instanceof HTMLElement)) {
+      return [{ inset: 0, valid: false, reason: 'Missing scroll host, nav or in-flow clearance' }]
+    }
+    const marker = document.createElement('div')
+    marker.setAttribute('data-r472-last-record-probe', 'true')
+    Object.assign(marker.style, {
+      height: '60px',
+      width: '100%',
+      flexShrink: '0',
+      marginTop: '8px',
+      background: 'transparent',
+    })
+    // Outside React-owned route DOM, but still the last in-flow route record.
+    // React rerenders cannot detach the probe or falsify scrollHeight.
+    shell.insertBefore(marker, clearance)
+    const html = document.documentElement
+    const oldInset = html.style.getPropertyValue('--safe-area-bottom')
+    const result = []
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    try {
+      for (const inset of [0, 24]) {
+        html.style.setProperty('--safe-area-bottom', inset + 'px')
+        shell.scrollTop = 0
+        await nextFrame()
+        // Charts/content-visibility can expand their scroll extent once the
+        // bottom becomes visible. Require three consecutive finished frames
+        // before measuring; never accept an unreachably short scroll.
+        let layoutSettlingAttempts = 0
+        let settledAtEndFrames = 0
+        for (; layoutSettlingAttempts < 16 && settledAtEndFrames < 3; layoutSettlingAttempts++) {
+          shell.scrollTop = shell.scrollHeight
+          await nextFrame()
+          await nextFrame()
+          const remaining = shell.scrollHeight - shell.clientHeight - shell.scrollTop
+          settledAtEndFrames = remaining <= 2 ? settledAtEndFrames + 1 : 0
+        }
+        const markerRect = marker.getBoundingClientRect()
+        const navRect = nav.getBoundingClientRect()
+        const shellRect = shell.getBoundingClientRect()
+        const spacing = clearance.getBoundingClientRect().height
+        result.push({
+          inset, valid: true, layoutSettlingAttempts, settledAtEndFrames,
+          markerTop: Math.round(markerRect.top),
+          markerBottom: Math.round(markerRect.bottom),
+          navTop: Math.round(navRect.top),
+          shellTop: Math.round(shellRect.top),
+          clearanceHeight: Math.round(spacing),
+          maxScroll: Math.round(shell.scrollHeight - shell.clientHeight),
+          scrollTop: Math.round(shell.scrollTop),
+          residualScroll: Math.round(shell.scrollHeight - shell.clientHeight - shell.scrollTop),
+          viewportHeight: innerHeight
+        })
+      }
+    } finally {
+      if (oldInset) html.style.setProperty('--safe-area-bottom', oldInset)
+      else html.style.removeProperty('--safe-area-bottom')
+      marker.remove()
+      shell.scrollTop = 0
+    }
+    return result
+  })
+  for (const item of cases) {
+    const label = 'candidate:r472:final-item:' + route + ':' + suffix + ':safe' + item.inset
+    record(label + ':scroll-reaches-end', item.valid && item.residualScroll <= 3,
+      JSON.stringify(item))
+    record(label + ':visible-above-nav', item.valid &&
+      item.markerBottom <= item.navTop - 8 &&
+      item.markerTop >= item.shellTop - 4, JSON.stringify(item))
+    record(label + ':clearance-matches-nav', item.valid &&
+      Math.abs(item.clearanceHeight - (80 + item.inset)) <= 2,
+      JSON.stringify(item))
   }
 }
 
@@ -309,6 +404,16 @@ async function runVisual(browser, { version, port, assertCandidate }) {
         try {
           await go(page, port, route)
           await auditR470Viewport(page, route, suffix)
+          if (['/home', '/transactions', '/analysis', '/more'].includes(route)) {
+            await auditR472LastRow(page, route, suffix)
+          }
+          if (route === '/search') {
+            const hiddenNav = await page.evaluate(() =>
+              !document.querySelector('.app-nav-shell') &&
+              !document.querySelector('[data-r472-nav-clearance]')
+            )
+            record('candidate:r472:search-without-nav:' + suffix, hiddenNav)
+          }
           if (width === 390 && scale === 1 && ['/home', '/search', '/analysis', '/more', '/updates'].includes(route)) {
             await shoot(page, 'candidate-r470-' + route.slice(1))
           }

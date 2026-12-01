@@ -24,8 +24,12 @@ for(const path of ['src/app/(app)/layout.tsx','src/app/(app)/home/page.tsx','src
 }
 verify('PostCSS parses all CSS rules', postcss.parse(css, { from: 'src/app/globals.css' }).nodes.length > 0)
 verify('Viewport single scroll authority', layout.includes('app-page flex h-[100dvh] flex-col overflow-y-auto'))
-verify('Transition fills short route pages', layout.includes('page-transition flex min-h-full w-full flex-col'))
-verify('Nav reserves exactly 68px plus safe area', layout.includes("'calc(68px + var(--safe-area-bottom))'"))
+verify('Transition fills short route pages without trapping long lists',
+  layout.includes('page-transition flex w-full flex-1 shrink-0 flex-col'))
+verify('Nav clearance is a tangible final scroll item, not flex-container padding',
+  layout.includes('data-r472-nav-clearance') &&
+  layout.includes("height: 'calc(68px + var(--safe-area-bottom) + 12px)'") &&
+  !layout.includes('paddingBottom:'))
 verify('Nav and content share one visibility hook',layout.includes('const bottomNavVisible = useBottomNavVisible()') && bottom.includes('const isVisible = useBottomNavVisible()'))
 verify('Native top safe area retained',css.includes("html[data-native-shell='true'] .app-page") && css.includes("height: calc(100dvh - max(var(--safe-area-top), 24px))"))
 verify('Global selector limits changes to direct route root',css.includes('.app-page > .page-transition > :only-child') && css.includes('.app-page > .page-transition > :where('))

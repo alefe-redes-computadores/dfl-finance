@@ -253,6 +253,9 @@ jobs:
           node scripts/check-r467-updates.mjs
           node node_modules/jest/bin/jest.js --config scripts/jest-r449-global.cjs --runInBand --runTestsByPath src/__tests__/apkUpdateAlertPolicyR467.test.ts
 
+      - name: R472 Last Scroll Item Reachability
+        run: node scripts/check-r472-bottom-reachability.mjs
+
       - name: Generate canonical web icons
         run: npm run icons:generate
 
