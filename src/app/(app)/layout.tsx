@@ -55,19 +55,21 @@ function AppContent({ children }: { children: React.ReactNode }) {
       style={{
         WebkitOverflowScrolling: 'touch',
         touchAction: 'pan-y',
-        ...(bottomNavVisible
-          ? {
-              paddingBottom:
-                'calc(68px + var(--safe-area-bottom))',
-            }
-          : {}),
       }}
     >
       <NativeNotificationManager userId={user.id} />
       <AppUpdateBanner />
-      <div className="page-transition flex min-h-full w-full flex-col">
+      <div className="page-transition flex w-full flex-1 shrink-0 flex-col">
         {children}
       </div>
+      {bottomNavVisible && (
+        <div
+          data-r472-nav-clearance
+          aria-hidden="true"
+          className="pointer-events-none w-full shrink-0"
+          style={{ height: 'calc(68px + var(--safe-area-bottom) + 12px)' }}
+        />
+      )}
       <BottomNav />
     </div>
   )
