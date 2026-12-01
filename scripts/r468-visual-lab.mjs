@@ -91,6 +91,56 @@ async function go(page, port, route) {
   const landed = new URL(page.url()).pathname
   record('route:' + port + ':' + route, landed !== '/login', landed)
 }
+// R470: real layout geometry, not Tailwind string matching.
+async function auditR470Viewport(page, route, suffix) {
+  const metrics = await page.evaluate(() => {
+    const shell = document.querySelector('.app-page')
+    const transition = shell?.querySelector(':scope > .page-transition')
+    const surface = transition?.firstElementChild
+    if (!(shell instanceof HTMLElement) || !(surface instanceof HTMLElement)) {
+      return { valid: false, shell: Boolean(shell), surface: Boolean(surface) }
+    }
+    const style = getComputedStyle(shell)
+    const rootStyle = getComputedStyle(surface)
+    const nav = document.querySelector('.app-nav-shell')
+    const bottomPadding = parseFloat(style.paddingBottom) || 0
+    const routePadding = parseFloat(rootStyle.paddingBottom) || 0
+    const availableHeight = shell.clientHeight - bottomPadding
+    const surfaceHeight = surface.getBoundingClientRect().height
+    const shellColor = style.backgroundColor
+    const rootColor = rootStyle.backgroundColor
+    const transparent = rootColor === 'rgba(0, 0, 0, 0)'
+    return {
+      valid: true,
+      shellColor, rootColor, transparent,
+      bottomPadding, routePadding, availableHeight, surfaceHeight,
+      shellScrollHeight: shell.scrollHeight,
+      shellClientHeight: shell.clientHeight,
+      nav: Boolean(nav),
+      bodyWidth: document.documentElement.scrollWidth,
+      viewportWidth: innerWidth,
+      htmlScroll: document.documentElement.scrollHeight > innerHeight + 6,
+      fixedNavHeight: nav ? Math.round(nav.getBoundingClientRect().height) : 0,
+    }
+  })
+  const label = 'candidate:r470:' + route + ':' + suffix
+  record(label + ':rendered', metrics.valid, JSON.stringify(metrics))
+  if (!metrics.valid) return
+  record(label + ':no-horizontal-overflow',
+    metrics.bodyWidth <= metrics.viewportWidth + 3, JSON.stringify(metrics))
+  record(label + ':single-bottom-owner',
+    metrics.routePadding <= (suffix.includes('125pct') ? 65 : 52),
+    'root px=' + metrics.routePadding + ' shell px=' + metrics.bottomPadding)
+  record(label + ':surface-fills-short-viewport',
+    metrics.shellScrollHeight > metrics.shellClientHeight + 6 ||
+    metrics.surfaceHeight >= metrics.availableHeight - 7,
+    JSON.stringify(metrics))
+  record(label + ':continuous-background',
+    metrics.transparent || metrics.shellColor === metrics.rootColor,
+    'shell=' + metrics.shellColor + ' route=' + metrics.rootColor)
+  record(label + ':no-document-level-scroll', !metrics.htmlScroll, JSON.stringify(metrics))
+}
+
 async function runVisual(browser, { version, port, assertCandidate }) {
   for (const [width, height, scale] of [[360, 760, 1], [390, 844, 1], [412, 892, 1], [390, 844, 1.25]]) {
     const suffix = width + (scale !== 1 ? '-125pct' : '')
@@ -230,6 +280,23 @@ async function runVisual(browser, { version, port, assertCandidate }) {
     } catch (err) {
       record(version + ':new-transaction:' + suffix, false, err.stack?.slice(0, 1100) || String(err))
       try { await shoot(page, version + '-form-error-' + suffix) } catch {}
+    }
+    if (version === 'candidate') {
+      const primary = ['/home', '/search', '/transactions', '/analysis', '/more']
+      const secondary = width === 390 && scale === 1
+        ? ['/accounts', '/cards', '/receipts', '/notifications', '/updates', '/settings', '/budgets', '/monthly-review', '/transactions/new?type=expense']
+        : []
+      for (const route of [...primary, ...secondary]) {
+        try {
+          await go(page, port, route)
+          await auditR470Viewport(page, route, suffix)
+          if (width === 390 && scale === 1 && ['/home', '/search', '/analysis', '/more', '/updates'].includes(route)) {
+            await shoot(page, 'candidate-r470-' + route.slice(1))
+          }
+        } catch (error) {
+          record('candidate:r470:' + route + ':' + suffix, false, error.stack?.slice(0, 600) || String(error))
+        }
+      }
     }
     if (version === 'candidate' && width === 390 && scale === 1) {
       for (const route of ['/home', '/transactions', '/analysis']) {
