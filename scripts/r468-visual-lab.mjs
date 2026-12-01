@@ -203,18 +203,24 @@ async function auditR472LastRow(page, route, suffix) {
         html.style.setProperty('--safe-area-bottom', inset + 'px')
         shell.scrollTop = 0
         await nextFrame()
-        shell.scrollTop = shell.scrollHeight
-        await nextFrame()
-        await nextFrame()
-        // content-visibility:auto may recalculate size during the first pass.
-        shell.scrollTop = shell.scrollHeight
-        await nextFrame()
+        // Charts/content-visibility can expand their scroll extent once the
+        // bottom becomes visible. Require three consecutive finished frames
+        // before measuring; never accept an unreachably short scroll.
+        let layoutSettlingAttempts = 0
+        let settledAtEndFrames = 0
+        for (; layoutSettlingAttempts < 16 && settledAtEndFrames < 3; layoutSettlingAttempts++) {
+          shell.scrollTop = shell.scrollHeight
+          await nextFrame()
+          await nextFrame()
+          const remaining = shell.scrollHeight - shell.clientHeight - shell.scrollTop
+          settledAtEndFrames = remaining <= 2 ? settledAtEndFrames + 1 : 0
+        }
         const markerRect = marker.getBoundingClientRect()
         const navRect = nav.getBoundingClientRect()
         const shellRect = shell.getBoundingClientRect()
         const spacing = clearance.getBoundingClientRect().height
         result.push({
-          inset, valid: true,
+          inset, valid: true, layoutSettlingAttempts, settledAtEndFrames,
           markerTop: Math.round(markerRect.top),
           markerBottom: Math.round(markerRect.bottom),
           navTop: Math.round(navRect.top),
