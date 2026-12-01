@@ -191,7 +191,9 @@ async function auditR472LastRow(page, route, suffix) {
       marginTop: '8px',
       background: 'transparent',
     })
-    root.appendChild(marker)
+    // Outside React-owned route DOM, but still the last in-flow route record.
+    // React rerenders cannot detach the probe or falsify scrollHeight.
+    shell.insertBefore(marker, clearance)
     const html = document.documentElement
     const oldInset = html.style.getPropertyValue('--safe-area-bottom')
     const result = []
@@ -203,6 +205,9 @@ async function auditR472LastRow(page, route, suffix) {
         await nextFrame()
         shell.scrollTop = shell.scrollHeight
         await nextFrame()
+        await nextFrame()
+        // content-visibility:auto may recalculate size during the first pass.
+        shell.scrollTop = shell.scrollHeight
         await nextFrame()
         const markerRect = marker.getBoundingClientRect()
         const navRect = nav.getBoundingClientRect()
@@ -393,8 +398,15 @@ async function runVisual(browser, { version, port, assertCandidate }) {
         try {
           await go(page, port, route)
           await auditR470Viewport(page, route, suffix)
-          if (['/home', '/search', '/transactions', '/analysis', '/more'].includes(route)) {
+          if (['/home', '/transactions', '/analysis', '/more'].includes(route)) {
             await auditR472LastRow(page, route, suffix)
+          }
+          if (route === '/search') {
+            const hiddenNav = await page.evaluate(() =>
+              !document.querySelector('.app-nav-shell') &&
+              !document.querySelector('[data-r472-nav-clearance]')
+            )
+            record('candidate:r472:search-without-nav:' + suffix, hiddenNav)
           }
           if (width === 390 && scale === 1 && ['/home', '/search', '/analysis', '/more', '/updates'].includes(route)) {
             await shoot(page, 'candidate-r470-' + route.slice(1))
