@@ -35,6 +35,10 @@ verify('Normalize legacy 28 and 32 root paddings',css.includes('[class~="pb-28"]
 verify('No nested modal or sticky CTA override',css.includes('Only direct route roots are normalized') && !css.includes('.app-page * { padding-bottom'))
 verify('Premium viewport matches nested slate-950',css.includes('.app-page:has(> .page-transition > .app-premium-page)') && css.includes('[class~="dark:bg-slate-950"]'))
 verify('App skin retains original dark colors',root.includes('dark:bg-slate-900') && search.includes('className="app-premium-page'))
+verify('Search has a true flexible footer instead of a dead block below',
+  search.includes('app-premium-page flex flex-col px-4 pb-5 pt-3') &&
+  search.includes('mx-auto flex w-full max-w-2xl flex-1 flex-col') &&
+  search.includes('mt-auto flex items-center justify-center gap-2 pt-8'))
 verify('Home remains same structure',home.includes('HomeDecisionPulse') && home.includes('Personalizar início') && home.includes('renderSection(sectionId)'))
 verify('All 4 main tabs preserved', ['/home','/transactions','/analysis','/more'].every(r=>nav.includes("'" + r + "'")))
 verify('Keyboard-sensitive editor routes remain nav-free',nav.includes("'/transactions/new'") && nav.includes("'/transactions/edit'"))
