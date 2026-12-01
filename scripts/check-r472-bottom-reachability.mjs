@@ -56,6 +56,11 @@ check('Lab asserts real last-row geometry and scroll end',
   visual.includes('markerBottom <= item.navTop - 8') &&
   visual.includes('item.residualScroll <= 3') &&
   visual.includes('auditR472LastRow(page, route, suffix)'))
+check('Lab final-row probe remains outside React reconciliation and skips nav-hidden Search',
+  visual.includes('shell.insertBefore(marker, clearance)') &&
+  !visual.includes('root.appendChild(marker)') &&
+  visual.includes("['/home', '/transactions', '/analysis', '/more'].includes(route)") &&
+  visual.includes("candidate:r472:search-without-nav:"))
 check('Lab checks both normal and native gesture safe-area with full font matrix',
   visual.includes('for (const inset of [0, 24])') &&
   visual.includes('390, 844, 1.25') &&
