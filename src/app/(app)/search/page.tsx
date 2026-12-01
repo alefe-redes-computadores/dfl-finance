@@ -662,8 +662,8 @@ export default function Page() {
   }, [filtersOpen])
 
   return (
-    <div className="app-premium-page px-4 pb-10 pt-3">
-      <div className="mx-auto max-w-2xl">
+    <div className="app-premium-page flex flex-col px-4 pb-5 pt-3">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col">
         <header className="app-premium-header mb-5">
           <button
             type="button"
@@ -1062,7 +1062,7 @@ export default function Page() {
           </section>
         )}
 
-        <div className="mt-8 flex items-center justify-center gap-2 text-[10px] font-semibold text-slate-400 dark:text-slate-700">
+        <div className="mt-auto flex items-center justify-center gap-2 pt-8 text-[10px] font-semibold text-slate-400 dark:text-slate-700">
           <PiggyBank size={13} />
           DFL Comando · dados locais · ações sempre revisadas
         </div>

@@ -50,7 +50,8 @@ function AppContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className="app-page h-[100dvh] overflow-y-auto overscroll-y-contain transition-colors duration-300"
+      data-r470-surface={pathname === '/budgets' ? 'premium' : undefined}
+      className="app-page flex h-[100dvh] flex-col overflow-y-auto overscroll-y-contain transition-colors duration-300"
       style={{
         WebkitOverflowScrolling: 'touch',
         touchAction: 'pan-y',
@@ -64,7 +65,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
     >
       <NativeNotificationManager userId={user.id} />
       <AppUpdateBanner />
-      <div className="page-transition min-h-full">
+      <div className="page-transition flex min-h-full w-full flex-col">
         {children}
       </div>
       <BottomNav />

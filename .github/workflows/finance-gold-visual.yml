@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'scripts/r468-visual-lab.mjs'
+      - 'src/app/(app)/layout.tsx'
+      - 'src/app/(app)/home/page.tsx'
+      - 'src/app/globals.css'
       - '.github/workflows/finance-gold-visual.yml'
       - 'src/app/(app)/more/page.tsx'
       - 'src/app/(app)/search/page.tsx'
