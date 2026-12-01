@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'scripts/check-r468-experience-gold.mjs'
+      - 'scripts/check-r470-viewport-continuity.mjs'
       - 'scripts/check-r423-command-intent-safety.mjs'
       - 'scripts/check-r424-search-continuity.mjs'
       - '.github/workflows/finance-gold-pr.yml'
@@ -57,6 +58,7 @@ jobs:
         shell: bash
         run: |
           node scripts/check-r468-experience-gold.mjs
+          node scripts/check-r470-viewport-continuity.mjs
           node scripts/check-r423-command-intent-safety.mjs
           node scripts/check-r424-search-continuity.mjs
           node scripts/check-r428-premium-closure.mjs
