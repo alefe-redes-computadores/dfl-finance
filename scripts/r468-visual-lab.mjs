@@ -93,6 +93,10 @@ async function go(page, port, route) {
 }
 // R470: real layout geometry, not Tailwind string matching.
 async function auditR470Viewport(page, route, suffix) {
+  // A rota pode concluir domcontentloaded antes de Suspense/IndexedDB pintar a tela.
+  // Aguarda um filho real na superfície, sem transformar estado vazio temporário em aprovação.
+  await page.locator('.app-page > .page-transition > :first-child')
+    .waitFor({ state: 'attached', timeout: 30000 })
   const metrics = await page.evaluate(() => {
     const shell = document.querySelector('.app-page')
     const transition = shell?.querySelector(':scope > .page-transition')
