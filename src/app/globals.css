@@ -670,3 +670,47 @@ input[data-premium-input="true"]:focus-visible {
     animation-duration: 0.01ms !important;
   }
 }
+
+
+/* DFL_FINANCE_R470_VIEWPORT_CONTINUITY
+ * AppLayout owns viewport height, bottom nav clearance and safe-area.
+ * Route pages own only their local content breathing room.
+ * Only direct route roots are normalized: modal internals, sticky CTAs and
+ * nested scroll surfaces preserve their own safe-area/keyboard contracts.
+ */
+.app-page > .page-transition > :only-child {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.app-page > .page-transition > :where(
+  [class~="min-h-screen"],
+  [class~="min-h-[100dvh]"]
+) {
+  min-height: 0;
+}
+
+/* Historical bottom-nav spacers are redundant inside the scroll shell.
+ * The shell already reserves 68px + native safe area when nav is present.
+ */
+.app-page > .page-transition > :where(
+  [class~="pb-28"],
+  [class~="pb-32"],
+  [class~="pb-[calc(7rem+env(safe-area-inset-bottom))]"]
+) {
+  padding-bottom: max(1.25rem, var(--safe-area-bottom));
+}
+
+/* Premium pages use slate-950; keep that same surface behind short pages
+ * rather than exposing the parent slate-900 as a hard horizontal band.
+ */
+.app-page:has(> .page-transition > .app-premium-page),
+.app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
+  background-color: #f8fafc;
+}
+
+html.dark .app-page:has(> .page-transition > .app-premium-page),
+html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
+  background-color: #020617;
+}
+/* DFL_FINANCE_R470_VIEWPORT_CONTINUITY_END */
