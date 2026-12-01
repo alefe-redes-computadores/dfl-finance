@@ -107,6 +107,11 @@ async function auditR470Viewport(page, route, suffix) {
     const style = getComputedStyle(shell)
     const rootStyle = getComputedStyle(surface)
     const nav = document.querySelector('.app-nav-shell')
+    const footer = [...document.querySelectorAll('.app-premium-page div')]
+      .find(el => el.textContent?.trim() === 'DFL Comando · dados locais · ações sempre revisadas')
+    const footerGap = footer
+      ? Math.round(shell.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom)
+      : null
     const bottomPadding = parseFloat(style.paddingBottom) || 0
     const routePadding = parseFloat(rootStyle.paddingBottom) || 0
     const availableHeight = shell.clientHeight - bottomPadding
@@ -116,6 +121,7 @@ async function auditR470Viewport(page, route, suffix) {
     const transparent = rootColor === 'rgba(0, 0, 0, 0)'
     return {
       valid: true,
+      footerGap,
       shellColor, rootColor, transparent,
       bottomPadding, routePadding, availableHeight, surfaceHeight,
       shellScrollHeight: shell.scrollHeight,
@@ -143,6 +149,13 @@ async function auditR470Viewport(page, route, suffix) {
     metrics.transparent || metrics.shellColor === metrics.rootColor,
     'shell=' + metrics.shellColor + ' route=' + metrics.rootColor)
   record(label + ':no-document-level-scroll', !metrics.htmlScroll, JSON.stringify(metrics))
+  if (route === '/search') {
+    record(label + ':signature-near-viewport-bottom',
+      metrics.footerGap !== null &&
+      (metrics.shellScrollHeight > metrics.shellClientHeight + 6 ||
+        (metrics.footerGap >= 0 && metrics.footerGap <= 65)),
+      JSON.stringify(metrics))
+  }
 }
 
 async function runVisual(browser, { version, port, assertCandidate }) {
@@ -281,6 +294,8 @@ async function runVisual(browser, { version, port, assertCandidate }) {
         await income.getAttribute('aria-pressed') === 'true')
       await page.setViewportSize({ width, height: Math.round(height * .67) })
       await shoot(page, version + '-income-keyboard-' + suffix)
+      // R470 requires the real full-height viewport after the IME simulation.
+      await page.setViewportSize({ width, height })
     } catch (err) {
       record(version + ':new-transaction:' + suffix, false, err.stack?.slice(0, 1100) || String(err))
       try { await shoot(page, version + '-form-error-' + suffix) } catch {}
