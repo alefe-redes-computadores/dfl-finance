@@ -2,6 +2,7 @@
 
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { db } from '@/lib/db'
+import { financialNotificationContent, normalizeNotificationLockscreen, normalizeNotificationPrivacy, type NotificationPrivacy, type NotificationLockscreen } from '@/lib/notificationPrivacy'
 import { reminderOccurrences, resolveNotificationRule, sameScheduledReminder, type NotificationRuleOverrides } from '@/lib/nativeNotificationRules'
 import { normalizeCommercialTaxProfiles, reminderDasCompetences, estimatedDasDue } from '@/lib/meiObligations'
 
@@ -101,7 +102,8 @@ export interface NativeNotificationPreferences {
   notification_action_open?: boolean
   notification_categories?: Partial<NotificationCategoryPreferences>
   notification_rules?: NotificationRuleOverrides
-  notification_privacy?: 'private' | 'full'
+  notification_privacy?: NotificationPrivacy
+  notification_lockscreen?: NotificationLockscreen
   commercial_tax_profiles?: unknown
 }
 
@@ -559,17 +561,6 @@ function normalizedLeadDays(
   ).sort((a, b) => b - a)
 }
 
-function occurrenceTitle(
-  title: string,
-  leadDays: number,
-  overdue = false
-) {
-  if (overdue) return `${title} está vencido`
-  if (leadDays === 0) return `${title} vence hoje`
-  if (leadDays === 1) return `${title} vence amanhã`
-  return `${title} vence em ${leadDays} dias`
-}
-
 async function ensureChannel() {
   if (!isNative()) return
 
@@ -589,7 +580,7 @@ async function ensureChannel() {
   await LocalNotifications.createChannel({
     id: DFL_NOTIFICATION_PRIVATE_CHANNEL_ID,
     name: 'Lembretes financeiros privados',
-    description: 'Lembretes com valores ocultos na tela bloqueada.',
+    description: 'Conteúdo protegido na tela bloqueada, conforme os controles do Android.',
     importance: 4,
     visibility: 0,
     vibration: true,
@@ -649,8 +640,9 @@ export async function syncNativeFinancialReminders(
   const reference = new Date(now)
   const defaultLeadDays = normalizedLeadDays(preferences)
   const overdueEnabled = preferences.notification_overdue !== false
-  const privateMode = preferences.notification_privacy !== 'full'
-  const channelId = privateMode ? DFL_NOTIFICATION_PRIVATE_CHANNEL_ID : DFL_NOTIFICATION_CHANNEL_ID
+  const privacy = normalizeNotificationPrivacy(preferences.notification_privacy)
+  const channelId = normalizeNotificationLockscreen(preferences.notification_lockscreen) === 'public'
+    ? DFL_NOTIFICATION_CHANNEL_ID : DFL_NOTIFICATION_PRIVATE_CHANNEL_ID
   const proposed: NativeNotificationSchema[] = []
   const notifications: NativeNotificationSchema[] = []
   const usedIds = new Set<number>()
@@ -658,7 +650,8 @@ export async function syncNativeFinancialReminders(
   const append = (
     candidate: ReminderCandidate,
     suffix: string,
-    title: string,
+    leadDays: number,
+    overdue: boolean,
     at: Date
   ) => {
     if (proposed.length >= 5000) return
@@ -668,8 +661,7 @@ export async function syncNativeFinancialReminders(
     usedIds.add(id)
     proposed.push({
       id,
-      title: privateMode ? 'Lembrete financeiro' : title,
-      body: privateMode ? 'Há um compromisso para conferir no DFL Finance.' : candidate.body,
+      ...financialNotificationContent(privacy, candidate, { leadDays, overdue }),
       schedule: { at, allowWhileIdle: true },
       channelId,
       smallIcon: DFL_NOTIFICATION_SMALL_ICON,
@@ -696,7 +688,8 @@ export async function syncNativeFinancialReminders(
       append(
         candidate,
         occurrence.suffix,
-        occurrenceTitle(candidate.title, occurrence.leadDays, occurrence.overdue),
+        occurrence.leadDays,
+        occurrence.overdue,
         occurrence.at
       )
     }

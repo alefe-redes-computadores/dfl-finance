@@ -9,6 +9,7 @@ import {
   RefreshCw, LockKeyhole, Sparkles,
 } from 'lucide-react'
 import { useAuth } from '@/lib/hooks/useAuth'
+import { financialNotificationContent, type NotificationPrivacy } from '@/lib/notificationPrivacy'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import { useToast } from '@/contexts/ToastContext'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
@@ -73,6 +74,14 @@ export default function NotificationCenterSettingsPage() {
   }, [checkPermission])
 
   const prefs = settings?.preferences
+  const privacyModes: { value: NotificationPrivacy; title: string; hint: string }[] = [
+    { value: 'private', title: 'Discreto', hint: 'Ocultar detalhes financeiros' },
+    { value: 'contextual', title: 'Contextual', hint: 'Informar tipo e vencimento sem valores' },
+    { value: 'full', title: 'Detalhado', hint: 'Exibir conteúdo financeiro autorizado' },
+  ]
+  const preview = financialNotificationContent(prefs?.notification_privacy, {
+    category: 'invoices', title: 'Fatura de exemplo', body: 'R$ 482,90 em aberto', dueDate: '2026-12-10',
+  }, { leadDays: 1, overdue: false })
   const enabled = prefs?.push_notifications === true
   const onboarding = !!prefs && !prefs.notification_onboarding_done && !enabled
   const enabledCount = NOTIFICATION_KINDS.filter(kind => prefs?.notification_categories[kind] !== false).length
@@ -208,12 +217,32 @@ export default function NotificationCenterSettingsPage() {
 
       <section className={`${shell} p-4`}>
         <div className="flex items-center gap-2"><LockKeyhole size={17} className="text-teal-500"/><h2 className="text-[13px] font-bold">Privacidade e horário</h2></div>
-        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Por padrão, avisos não revelam valores e usam canal privado na tela bloqueada. Seu Android pode aplicar ajustes adicionais.</p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" disabled={saving || !prefs} className={pill(prefs?.notification_privacy !== 'full')}
-            onClick={() => void save({ notification_privacy: 'private' })}>Valores ocultos</button>
-          <button type="button" disabled={saving || !prefs} className={pill(prefs?.notification_privacy === 'full')}
-            onClick={() => void save({ notification_privacy: 'full' })}>Mostrar valores</button>
+        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Escolha quanto o Finance comunica nas notificações do dispositivo.</p>
+        <div role="group" aria-label="Privacidade do conteúdo" className="mt-3 space-y-1">
+          {privacyModes.map(mode => <button key={mode.value} type="button"
+            aria-pressed={prefs?.notification_privacy === mode.value}
+            disabled={saving || !prefs} onClick={() => void save({ notification_privacy: mode.value })}
+            className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left disabled:opacity-50">
+            <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${prefs?.notification_privacy === mode.value ? 'border-teal-500 bg-teal-600 text-white' : 'border-slate-400 dark:border-slate-500'}`}>
+              {prefs?.notification_privacy === mode.value && <Check size={13}/>}
+            </span>
+            <span><span className="block text-sm font-semibold">{mode.title}</span><span className="block text-xs text-slate-500 dark:text-slate-400">{mode.hint}</span></span>
+          </button>)}
+        </div>
+        <div className="mt-3 rounded-2xl bg-slate-50 p-3.5 dark:bg-slate-900/65">
+          <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">Prévia do aviso · exemplo</p>
+          <div className="mt-3 flex items-center gap-3">
+            <CreditCard size={20} className="shrink-0 text-amber-500"/>
+            <div className="min-w-0"><p className="text-sm font-semibold">{preview.title}</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{preview.body}</p></div>
+          </div>
+        </div>
+        <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
+          <div className="flex items-center gap-2"><LockKeyhole size={16} className="text-slate-500"/><h3 className="text-sm font-semibold">Privacidade na tela bloqueada</h3></div>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Preferência dos lembretes financeiros. O Android pode aplicar proteção adicional.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button type="button" disabled={saving || !prefs} aria-pressed={prefs?.notification_lockscreen !== 'public'} className={pill(prefs?.notification_lockscreen !== 'public')} onClick={() => void save({ notification_lockscreen: 'private' })}>Ocultar conteúdo</button>
+            <button type="button" disabled={saving || !prefs} aria-pressed={prefs?.notification_lockscreen === 'public'} className={pill(prefs?.notification_lockscreen === 'public')} onClick={() => void save({ notification_lockscreen: 'public' })}>Permitir conteúdo</button>
+          </div>
         </div>
         <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400"><Clock3 size={15}/> Horários permitidos: 06h–21h. Cada categoria pode ter seu horário.</div>
       </section>

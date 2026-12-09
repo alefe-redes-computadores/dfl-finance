@@ -1,10 +1,11 @@
 /** R459 — decisão pura de agenda, sem I/O ou segunda contabilidade. */
 import type { ProactiveObservation, ProactiveFrequency } from '@/lib/proactiveObservations'
+import type { NotificationPrivacy } from '@/lib/notificationPrivacy'
 
 export type ProactiveDigestSettings = {
   enabled: boolean
   frequency: ProactiveFrequency
-  privacy: 'private' | 'full'
+  privacy: NotificationPrivacy
   hour: number
 }
 
