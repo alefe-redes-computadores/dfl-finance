@@ -358,6 +358,7 @@ export default function ImportCSVPage() {
       setImportProgress(100)
 
       const successCount = result.imported
+      const invalidCount = failCount
       failCount += result.duplicates
 
       setImportedCount(successCount)
@@ -368,13 +369,15 @@ export default function ImportCSVPage() {
         success()
         showToast(
           `${successCount} transações enviadas para revisão. O saldo ainda não foi alterado.`,
-          'success'
+          'success',
+          {title:'Importação para revisão',lines:[`${successCount} linhas encaminhadas para revisão.`, 'O saldo ainda não foi alterado.']}
         )
       } else {
         vibrate([20, 40, 20])
         showToast(
-          `${successCount} enviadas para revisão e ${failCount} ignoradas. O saldo ainda não foi alterado.`,
-          'warning'
+          `${successCount} para revisão · ${failCount} ignoradas`,
+          'warning',
+          {title:'Resultado da importação',lines:[`${successCount} encaminhadas para revisão.`,`${invalidCount} linhas inválidas ou não suportadas.`,`${result.duplicates} duplicidades identificadas pela importação.`, 'O saldo ainda não foi alterado. Confira a revisão antes de importar novamente.']}
         )
       }
     } catch (error: any) {

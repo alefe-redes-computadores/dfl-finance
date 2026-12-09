@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import NotificationCommitmentsPanel from '@/components/NotificationCommitmentsPanel'
+import { localBatchFeedback } from '@/lib/toastQueuePolicy'
 import { createPortal } from 'react-dom'
 import {
   X,
@@ -105,6 +106,8 @@ export default function NotificationCenter({
   const [localNotifs, setLocalNotifs] = useState<Notification[]>([])
   const [processing, setProcessing] = useState(false)
   const readFlight = useRef(false)
+  const readOwner = useRef(user?.id)
+  readOwner.current = user?.id
   const [mounted, setMounted] = useState(false)
 
   // Evita hidratação incorreta
@@ -148,10 +151,12 @@ export default function NotificationCenter({
     readFlight.current = true
     setProcessing(true)
     const confirmed = new Set<string>()
+    const owner = user.id
 
     try {
       for (const notifId of notifIds) {
         if (!notifId) continue
+        if (readOwner.current !== owner) return false
 
         const updateData = {
           is_read: true,
@@ -165,6 +170,7 @@ export default function NotificationCenter({
         }
         confirmed.add(notifId)
       }
+      if (readOwner.current !== owner) return false
 
       // Atualiza a interface otimisticamente (instantâneo)
       const updated = localNotifs.map((n) =>
@@ -180,11 +186,13 @@ export default function NotificationCenter({
       emitReadChange(unread)
       return true
     } catch (err: any) {
+      if (readOwner.current !== owner) return false
       console.error('Erro ao marcar como lida:', err)
       const updated = localNotifs.map(n => confirmed.has(n.id) ? { ...n, is_read: true, read: true } : n)
       setLocalNotifs(updated)
       emitReadChange(updated.filter(n => !isNotificationRead({ read: n.read ?? false, is_read: n.is_read })).length)
-      showToast(confirmed.size ? `${confirmed.size} de ${notifIds.length} avisos marcados como lidos. Tente novamente para os restantes.` : 'Não foi possível marcar os avisos como lidos.', 'error')
+      const outcome=localBatchFeedback(notifIds.length,confirmed.size)
+      showToast(outcome.message,outcome.type,outcome.details)
       return false
     } finally {
       readFlight.current = false
@@ -203,7 +211,8 @@ export default function NotificationCenter({
     if (unreadIds.length > 0) {
       if (!await markAsRead(unreadIds)) return
       success()
-      showToast('Notificações marcadas como lidas!', 'success')
+      const outcome=localBatchFeedback(unreadIds.length,unreadIds.length)
+      showToast(outcome.message,outcome.type,outcome.details)
       vibrate([10])
     }
   }, [user?.id, localNotifs, markAsRead, showToast, success, vibrate])
@@ -242,6 +251,7 @@ export default function NotificationCenter({
       else if (notif.financingId) router.push(`/financings/details?id=${notif.financingId}`)
       else if (notif.debtId) router.push(`/debts/details?id=${notif.debtId}`)
       else if (notif.subId) router.push(`/subscriptions/details?id=${notif.subId}`)
+      else if (notif.txId) router.push(`/transactions/details?id=${notif.txId}`)
     }
 
     onClose()

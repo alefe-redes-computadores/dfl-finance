@@ -25,6 +25,7 @@ import {
 import { useIsAdmin } from '@/hooks/useAdmin'
 import NotificationPreferencesCard from '@/components/NotificationPreferencesCard'
 import NotificationCommitmentsPanel from '@/components/NotificationCommitmentsPanel'
+import { localBatchFeedback } from '@/lib/toastQueuePolicy'
 
 // SKELETON ATUALIZADO
 const NotificationsSkeleton = () => (
@@ -68,6 +69,9 @@ function NotificationsContent() {
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [processing, setProcessing] = useState(false)
+  const readFlight = useRef(false)
+  const readOwner = useRef(user?.id)
+  readOwner.current = user?.id
 
   const { data: localNotifications, reload: reloadNotifications } = useLocalData({
     table: 'notifications' as any,
@@ -143,58 +147,42 @@ function NotificationsContent() {
     }
   }, [localNotifications])
 
-  const markAsRead = useCallback(async (id: string) => {
-    if (!user) return
+  const readNotices = useCallback(async (ids: string[], collective: boolean) => {
+    const owner = user?.id
+    const uniqueIds = Array.from(new Set(ids.filter(Boolean)))
+    if (!owner || readFlight.current || processing || !uniqueIds.length) return
+    readFlight.current = true
+    setProcessing(true)
+    const confirmed = new Set<string>()
     try {
-      const updatedList = notifications.map((n: any) => 
-        n.id === id ? { ...n, is_read: true, read: true } : n
-      )
-      setNotifications(updatedList)
-      setUnreadCount(updatedList.filter((n: any) => !isNotificationRead(n)).length)
-
-      const updateData = { is_read: true, read: true, updated_at: new Date().toISOString() }
-      const result = await safeUpdate('notifications', id, updateData)
-      
-      if (!result.success) {
-        throw new Error(result.error)
+      for (const id of uniqueIds) {
+        if (readOwner.current !== owner) break
+        const result = await safeUpdate('notifications', id, { is_read:true, read:true, updated_at:new Date().toISOString() })
+        if (!result.success) break
+        confirmed.add(id)
       }
-      
-      vibrate([10])
-      hapticSuccess()
-    } catch (err: any) {
-      console.error('Erro ao marcar como lida:', err)
-      hapticError()
-      await loadNotifications()
+    } catch {
+      // Do not roll back successful writes or report unconfirmed records as read.
+    } finally {
+      readFlight.current = false
+      if (readOwner.current === owner) {
+        setProcessing(false)
+        const updated = notifications.map(n=>confirmed.has(n.id)?{...n,is_read:true,read:true}:n)
+        setNotifications(updated)
+        setUnreadCount(updated.filter(n=>!isNotificationRead(n)).length)
+        const outcome = localBatchFeedback(uniqueIds.length, confirmed.size)
+        if (confirmed.size === uniqueIds.length) { hapticSuccess(); vibrate([10]) }
+        else hapticError()
+        if (collective || confirmed.size !== uniqueIds.length) showToast(outcome.message,outcome.type,outcome.details)
+        await loadNotifications()
+      }
     }
-  }, [user, notifications, safeUpdate, loadNotifications, vibrate, hapticSuccess, hapticError])
+  }, [user?.id, processing, notifications, safeUpdate, loadNotifications, showToast, hapticSuccess, hapticError, vibrate])
 
+  const markAsRead = useCallback(async (id: string) => { await readNotices([id],false) }, [readNotices])
   const markAllAsRead = useCallback(async () => {
-    if (!user?.id || notifications.length === 0) return
-
-    try {
-      const unread = notifications.filter((n: any) => !isNotificationRead(n))
-      
-      const updatedList = notifications.map((n: any) => ({ ...n, is_read: true, read: true }))
-      setNotifications(updatedList)
-      setUnreadCount(0)
-
-      for (const notif of unread) {
-        const updateData = { is_read: true, read: true, updated_at: new Date().toISOString() }
-        const result = await safeUpdate('notifications', notif.id, updateData)
-        if (!result.success) {
-          throw new Error(result.error)
-        }
-      }
-      
-      hapticSuccess()
-      vibrate([20, 10])
-      showToast('Todas as notificações marcadas como lidas!', 'success')
-    } catch (err: any) {
-      console.error('Erro:', err)
-      hapticError()
-      await loadNotifications()
-    }
-  }, [user, notifications, safeUpdate, loadNotifications, showToast, hapticSuccess, hapticError, vibrate])
+    await readNotices(notifications.filter(n=>!isNotificationRead(n)).map(n=>n.id),true)
+  }, [notifications,readNotices])
 
   const handleClearAll = useCallback(() => {
     if (!user?.id) return
@@ -357,6 +345,7 @@ function NotificationsContent() {
 
               {tab === 'notices' && unreadCount > 0 && (
                 <button
+                  disabled={processing}
                   onClick={markAllAsRead}
                   className="h-10 px-3 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 text-[12px] font-semibold text-teal-700 dark:text-teal-400 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
                 >
@@ -458,6 +447,7 @@ function NotificationsContent() {
                           <div className="flex items-center gap-1.5 shrink-0">
                             {isUnread && (
                               <button
+                                disabled={processing}
                                 onClick={() => markAsRead(notif.id)}
                                 className="h-8 w-8 rounded-full flex items-center justify-center text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors active:scale-[0.95]"
                               >

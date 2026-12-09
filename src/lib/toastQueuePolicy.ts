@@ -4,10 +4,13 @@ export type FinanceToastType =
   | 'info'
   | 'warning'
 
+export type FinanceToastDetails = { title: string; lines: readonly string[] }
+
 export interface FinanceToastItem {
   id: string
   message: string
   type: FinanceToastType
+  details?: FinanceToastDetails
 }
 
 export const MAX_VISIBLE_TOASTS = 3
@@ -63,4 +66,15 @@ export function enqueueFinanceToast(
   }
 
   return retained
+}
+
+/** ONE TOAST: factual local outcome, never an implicit remote ACK. */
+export function localBatchFeedback(total: number, confirmed: number): { message: string; type: FinanceToastType; details: FinanceToastDetails } {
+  if (!Number.isSafeInteger(total) || total < 1 || !Number.isSafeInteger(confirmed) || confirmed < 0 || confirmed > total) throw new Error('Invalid batch outcome')
+  const remaining = total - confirmed
+  return {
+    message: remaining ? (confirmed ? `${confirmed} lidos · ${remaining} não confirmados` : 'Não foi possível confirmar a leitura') : `${confirmed} ${confirmed === 1 ? 'aviso marcado' : 'avisos marcados'} como ${confirmed === 1 ? 'lido' : 'lidos'} neste aparelho`,
+    type: remaining ? (confirmed ? 'warning' : 'error') : 'success',
+    details: {title:'Resultado da leitura dos avisos',lines:[`${confirmed} de ${total} gravações locais confirmadas.`,...(remaining ? [`${remaining} não confirmadas. Confira os avisos restantes antes de repetir.`] : []),'Esta ação não confirma sincronização remota nem quita compromissos financeiros.']}
+  }
 }

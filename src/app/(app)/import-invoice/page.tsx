@@ -601,8 +601,9 @@ export default function ImportInvoicePage() {
 
       success()
       showToast(
-        `${transactions.length} transações importadas.`,
-        'success'
+        `${transactions.length} transações registradas neste aparelho.`,
+        'success',
+        {title:'Importação local concluída',lines:[`${transactions.length} transações gravadas no lote local.`, 'A confirmação remota depende da sincronização. Confira os registros antes de repetir a importação.']}
       )
       setStep('done')
       router.refresh()

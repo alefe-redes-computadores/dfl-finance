@@ -5,7 +5,8 @@ import React, { createContext, useCallback, useContext, useMemo, useState } from
 import Toast from '@/components/Toast'
 import {
   enqueueFinanceToast,
-  normalizeToastMessage
+  normalizeToastMessage,
+  type FinanceToastDetails
 } from '@/lib/toastQueuePolicy'
 
 type ToastType = 'success' | 'error' | 'info' | 'warning'
@@ -14,10 +15,11 @@ interface ToastItem {
   id: string
   message: string
   type: ToastType
+  details?: FinanceToastDetails
 }
 
 interface ToastContextType {
-  showToast: (message: string, type?: ToastType) => void
+  showToast: (message: string, type?: ToastType, details?: FinanceToastDetails) => void
 }
 
 const ToastContext = createContext<ToastContextType>({ showToast: () => {} })
@@ -25,14 +27,15 @@ const ToastContext = createContext<ToastContextType>({ showToast: () => {} })
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
 
-  const showToast = useCallback((message: string, type: ToastType = 'success') => {
+  const showToast = useCallback((message: string, type: ToastType = 'success', details?: FinanceToastDetails) => {
     const cleanMessage = normalizeToastMessage(message)
     if (!cleanMessage) return
 
     setToasts(current => enqueueFinanceToast(current, {
       id: crypto.randomUUID(),
       message: cleanMessage,
-      type
+      type,
+      ...(details ? {details} : {})
     }))
   }, [])
 
@@ -51,6 +54,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             key={toast.id}
             message={toast.message}
             type={toast.type}
+            details={toast.details}
             onClose={() => removeToast(toast.id)}
           />
         ))}
