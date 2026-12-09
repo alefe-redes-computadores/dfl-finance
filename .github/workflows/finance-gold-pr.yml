@@ -115,5 +115,15 @@ jobs:
         run: node scripts/check-r472-bottom-reachability.mjs
       - name: Complete Jest suite
         run: npm test -- --runInBand
+      - name: FIN-PERF01 reproducible isolated Brain benchmark
+        run: node scripts/finance-gold-brain-benchmark.mjs
+      - name: Preserve performance raw samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finance-gold-brain-benchmark
+          path: artifacts/finance-gold-brain-benchmark.json
+          retention-days: 30
+          if-no-files-found: warn
       - name: Production-shaped build with dummy lab-only origins
         run: npm run build

@@ -1,7 +1,8 @@
 /** R458 — apresentação proativa derivada somente dos motores financeiros oficiais.
  * Não calcula saldos, não persiste movimentações e não envia dados ao provedor IA.
  */
-import type { FinancialIntelligenceOutput, InsightConfidence, InsightSeverity } from '@/lib/financial-intelligence'
+import type { FinancialIntelligenceOutput, InsightConfidence, InsightSeverity, InsightRecordRef } from '@/lib/financial-intelligence'
+import { selectInsightComparison, selectInsightRecordRefs, type InsightComparison } from '@/lib/insightEvidencePresentation'
 import type { MonthlyReview } from '@/lib/financeMonthlyReview'
 
 export type ProactiveFrequency = 'daily' | 'weekly' | 'off'
@@ -16,6 +17,8 @@ export type ProactiveObservation = {
   confidence: InsightConfidence
   priority: number
   evidence: string
+  comparison?: InsightComparison
+  relatedRecords?: InsightRecordRef[]
   route: string
   actionLabel: string
 }
@@ -106,7 +109,8 @@ export function buildProactiveObservations(
       why: insight.explanation?.why || 'Sinal calculado pelo motor de inteligência a partir dos registros disponíveis neste dispositivo.',
       period: insight.explanation?.period || monthLabel(current.month),
       severity, confidence, priority: Math.min(100, Math.max(0, Number(insight.priorityScore) || 50)),
-      evidence, route: safeRoute(insight.explanation?.actionRoute),
+      evidence, comparison: selectInsightComparison(insight), relatedRecords: selectInsightRecordRefs(insight.relatedRecords, context),
+      route: safeRoute(insight.explanation?.actionRoute),
       actionLabel: insight.explanation?.actionRoute ? (insight.explanation.actionLabel || 'Entender observação') : 'Entender na Central',
     })
   }

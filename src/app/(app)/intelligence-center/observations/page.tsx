@@ -16,6 +16,8 @@ import { useAuth } from '@/lib/hooks/useAuth'
 import { Capacitor } from '@capacitor/core'
 import { requestProactiveDigestPermission, syncProactiveNativeDigest } from '@/lib/proactiveNativeDigest'
 import { buildFinancialIntelligence } from '@/lib/financial-intelligence'
+import { insightRecordHref } from '@/lib/insightEvidencePresentation'
+import InsightComparisonPanel from '@/components/InsightComparisonPanel'
 import { buildMonthlyReview, type MonthlyRow, type MonthlyCategory } from '@/lib/financeMonthlyReview'
 import {
   buildProactiveObservations, normalizeProactiveHistory, reviewObservation,
@@ -106,6 +108,18 @@ export default function ProactiveObservationsPage() {
     observationVisibility(history, item.key, frequency, reference) !== 'active'),
     [observations, history, frequency, reference])
   const selected = view === 'new' ? visible : prior
+  const priorityCount = visible.filter(item => item.severity === 'critical' || item.severity === 'warning').length
+  const relatedLookup = useMemo(() => {
+    const result = new Map<string, string>()
+    const add = (kind: 'transaction' | 'budget' | 'goal', rows: readonly any[]) => {
+      for (const row of rows) if (row.id && row.user_id === user?.id && row.context === effectiveContext) {
+        const label = kind === 'transaction' ? row.description : row.name
+        result.set(kind+':'+row.id, typeof label === 'string' && label.trim() ? label : kind === 'transaction' ? 'Lançamento' : kind === 'budget' ? 'Orçamento' : 'Meta')
+      }
+    }
+    add('transaction', transactions.data); add('budget', budgets.data); add('goal', goals.data)
+    return result
+  }, [user?.id, effectiveContext, transactions.data, budgets.data, goals.data])
 
   const save = async (changes: Record<string, unknown>, message: string) => {
     if (!settings || busy) return
@@ -174,23 +188,67 @@ export default function ProactiveObservationsPage() {
       <header className="flex items-center gap-3">
         <button type="button" onClick={() => router.push('/intelligence-center')} aria-label="Voltar à Inteligência"
           className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 dark:bg-slate-900 dark:text-white"><ArrowLeft size={19}/></button>
-        <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">DFL Finance · R458</p>
+        <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">ONE FINANCE BRAIN</p>
           <h1 className="text-[19px] font-black text-slate-950 dark:text-white">Observações do Finance</h1></div>
         <BrainCircuit size={22} className="text-teal-600"/>
       </header>
       <ContextToggle/>
 
-      <section className="rounded-[25px] bg-slate-950 p-5 text-white dark:border dark:border-slate-700">
-        <div className="flex items-center gap-2 text-teal-300"><Sparkles size={19}/><span className="text-[11px] font-bold">Inteligência explicável</span></div>
+      <section className="rounded-[25px] border border-violet-500/20 bg-slate-950 p-5 text-white dark:bg-slate-900">
+        <div className="flex items-center gap-2 text-violet-300"><Sparkles size={19}/><span className="text-[11px] font-bold">Plano de foco</span></div>
         <h2 className="mt-3 text-[20px] font-black leading-tight">O que merece sua atenção?</h2>
         <p className="mt-2 text-[12px] leading-5 text-slate-300">Sinais reais dos seus registros {effectiveContext === 'dfl' ? 'da empresa' : 'pessoais'}, com período, evidências e próximo passo. Nada é alterado automaticamente.</p>
-        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-white/10 p-2"><span className="block text-[20px] font-black tabular-nums">{loading ? '—' : visible.length}</span><span className="text-[10px] text-slate-300">Para conferir</span></div>
-          <div className="rounded-xl bg-white/10 p-2"><span className="block text-[20px] font-black tabular-nums">{loading ? '—' : prior.length}</span><span className="text-[10px] text-slate-300">Histórico</span></div>
-          <div className="rounded-xl bg-white/10 p-2"><span className="block text-[20px] font-black tabular-nums">{loading ? '—' : observations.filter(o=>o.severity==='critical'||o.severity==='warning').length}</span><span className="text-[10px] text-slate-300">Prioridades</span></div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button type="button" onClick={()=>setView('new')} className="rounded-2xl bg-rose-500/10 p-3 text-left"><AlertTriangle size={17} className="text-rose-300"/><span className="mt-2 block text-xl font-black tabular-nums text-rose-200">{loading ? '—' : priorityCount}</span><span className="text-xs text-slate-300">Requerem atenção</span></button>
+          <button type="button" onClick={()=>setView('new')} className="rounded-2xl bg-violet-500/15 p-3 text-left"><BrainCircuit size={17} className="text-violet-300"/><span className="mt-2 block text-xl font-black tabular-nums text-violet-200">{loading ? '—' : visible.length-priorityCount}</span><span className="text-xs text-slate-300">Outras observações</span></button>
         </div>
       </section>
 
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setView('new')} aria-pressed={view==='new'}
+          className={`flex min-h-11 items-center justify-center gap-2 rounded-[15px] border text-[12px] font-bold ${view==='new' ? 'border-teal-600 bg-teal-600 text-white' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}><Eye size={16}/> Novas</button>
+        <button type="button" onClick={() => setView('history')} aria-pressed={view==='history'}
+          className={`flex min-h-11 items-center justify-center gap-2 rounded-[15px] border text-[12px] font-bold ${view==='history' ? 'border-teal-600 bg-teal-600 text-white' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}><History size={16}/> Histórico</button>
+      </div>
+
+      {loading ? <section role="status" className={panel}><p className="text-[12px] text-slate-500">Conferindo os dados disponíveis neste dispositivo…</p></section>
+        : selected.length === 0 ? <section className={panel}>
+          <div className="flex items-center gap-2 text-teal-600"><CalendarCheck2 size={20}/><h2 className="text-[14px] font-bold">{frequency==='off' && view==='new' ? 'Observações pausadas' : view==='new' ? 'Nenhuma observação nova' : 'Histórico vazio'}</h2></div>
+          <p className="mt-2 text-[12px] leading-5 text-slate-500">{view==='new' ? 'Sinais revisados, adiados ou sem base suficiente não geram alertas fictícios. Confira novamente após sincronizar seus dados.' : 'As observações revisadas ou adiadas aparecem aqui, sem armazenar cópias dos seus valores.'}</p>
+          <Link href="/monthly-review" className="mt-3 inline-flex min-h-10 items-center gap-2 text-[12px] font-bold text-teal-700 dark:text-teal-300">Abrir revisão mensal <ChevronRight size={15}/></Link>
+        </section> : selected.map(item => {
+          const status = observationVisibility(history, item.key, frequency, reference)
+          return <article key={item.key} className={`${panel} space-y-3`}>
+            <div className="flex items-start gap-3">
+              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] ${severityTone[item.severity]}`}>
+                {item.severity==='critical'||item.severity==='warning' ? <AlertTriangle size={18}/> : <BrainCircuit size={18}/>}</span>
+              <div className="min-w-0 flex-1"><span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{severityLabel[item.severity]} · {item.period}</span>
+                <h3 className="mt-1 text-[15px] font-bold leading-5 text-slate-900 dark:text-slate-100">{item.title}</h3>
+                {status !== 'active' && <p className="mt-1 text-[10px] font-semibold text-teal-700 dark:text-teal-300">{status==='snoozed' ? 'Adiada por 7 dias' : status==='paused' ? 'Pausada' : 'Revisada recentemente'}</p>}</div>
+            </div>
+            <p className="text-[12px] leading-5 text-slate-700 dark:text-slate-300">{item.message}</p>
+            {item.comparison && <InsightComparisonPanel comparison={item.comparison} />}
+            <div className="rounded-[15px] bg-slate-50 p-3 dark:bg-slate-800/70">
+              <p className="flex items-center gap-2 text-[11px] font-bold text-slate-800 dark:text-slate-100"><ShieldCheck size={14} className="text-teal-600"/> Por que estou vendo isto?</p>
+              <p className="mt-1.5 text-[11px] leading-5 text-slate-600 dark:text-slate-300">{item.why}</p>
+              <p className="mt-2 text-[10px] leading-5 text-slate-500 dark:text-slate-400">{item.evidence}</p>
+            </div>
+            {!!item.relatedRecords?.some(row => relatedLookup.has(row.kind+':'+row.id)) && <details className="rounded-2xl bg-violet-500/10 p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-violet-700 dark:text-violet-300">Registros relacionados · amostra</summary>
+              <div className="mt-2 space-y-1">{item.relatedRecords.filter(row=>relatedLookup.has(row.kind+':'+row.id)).map(row=><Link key={row.kind+':'+row.id} href={insightRecordHref(row)} className="flex min-h-11 items-center justify-between gap-2 rounded-xl px-2 text-xs font-medium text-slate-700 dark:text-slate-200"><span className="min-w-0 break-words">{relatedLookup.get(row.kind+':'+row.id)}</span><ChevronRight size={15} className="shrink-0"/></Link>)}</div>
+            </details>}
+            <Link href={item.route} className="flex min-h-11 items-center justify-between rounded-[14px] bg-teal-600 px-3 text-[12px] font-bold text-white">
+              {item.actionLabel}<ArrowRight size={16}/></Link>
+            <div className="grid grid-cols-2 gap-2">
+              {status==='active' ? <>
+                <button type="button" onClick={()=>changeHistory(item,'seen')} disabled={busy} className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"><CheckCheck size={15}/> Já conferi</button>
+                <button type="button" onClick={()=>changeHistory(item,'snooze')} disabled={busy} className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"><Clock3 size={15}/> Adiar 7 dias</button>
+              </> : <button type="button" onClick={()=>changeHistory(item,'reopen')} disabled={busy} className="col-span-2 min-h-10 rounded-xl border border-slate-200 text-[11px] font-semibold text-teal-700 disabled:opacity-50 dark:border-slate-700 dark:text-teal-300">Reabrir observação</button>}
+            </div>
+          </article>
+        })}
+
+      <details className={panel}><summary className="cursor-pointer text-sm font-bold text-slate-800 dark:text-slate-100">Preferências das observações</summary><div className="mt-3 space-y-3">
       <section className={panel}>
         <div className="mb-2 flex items-center gap-2"><Clock3 size={17} className="text-teal-600"/><h2 className="text-[13px] font-bold">Frequência de reapresentação</h2></div>
         <p className="mb-3 text-[11px] leading-5 text-slate-500 dark:text-slate-400">Após revisar, o mesmo sinal só volta como novo de acordo com sua escolha. A lista histórica continua disponível.</p>
@@ -223,44 +281,7 @@ export default function ProactiveObservationsPage() {
         <p role="status" className="mt-2 text-[10px] leading-5 text-slate-500">{nativeMessage || 'O padrão é desligado. Toque para ativar e solicitar permissão.'} O horário é o definido na Central de Notificações; a entrega pode variar conforme o Android.</p>
       </section>
 
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => setView('new')} aria-pressed={view==='new'}
-          className={`flex min-h-11 items-center justify-center gap-2 rounded-[15px] border text-[12px] font-bold ${view==='new' ? 'border-teal-600 bg-teal-600 text-white' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}><Eye size={16}/> Novas</button>
-        <button type="button" onClick={() => setView('history')} aria-pressed={view==='history'}
-          className={`flex min-h-11 items-center justify-center gap-2 rounded-[15px] border text-[12px] font-bold ${view==='history' ? 'border-teal-600 bg-teal-600 text-white' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}><History size={16}/> Histórico</button>
-      </div>
-
-      {loading ? <section role="status" className={panel}><p className="text-[12px] text-slate-500">Conferindo os dados disponíveis neste dispositivo…</p></section>
-        : selected.length === 0 ? <section className={panel}>
-          <div className="flex items-center gap-2 text-teal-600"><CalendarCheck2 size={20}/><h2 className="text-[14px] font-bold">{frequency==='off' && view==='new' ? 'Observações pausadas' : view==='new' ? 'Nenhuma observação nova' : 'Histórico vazio'}</h2></div>
-          <p className="mt-2 text-[12px] leading-5 text-slate-500">{view==='new' ? 'Sinais revisados, adiados ou sem base suficiente não geram alertas fictícios. Confira novamente após sincronizar seus dados.' : 'As observações revisadas ou adiadas aparecem aqui, sem armazenar cópias dos seus valores.'}</p>
-          <Link href="/monthly-review" className="mt-3 inline-flex min-h-10 items-center gap-2 text-[12px] font-bold text-teal-700 dark:text-teal-300">Abrir revisão mensal <ChevronRight size={15}/></Link>
-        </section> : selected.map(item => {
-          const status = observationVisibility(history, item.key, frequency, reference)
-          return <article key={item.key} className={`${panel} space-y-3`}>
-            <div className="flex items-start gap-3">
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] ${severityTone[item.severity]}`}>
-                {item.severity==='critical'||item.severity==='warning' ? <AlertTriangle size={18}/> : <BrainCircuit size={18}/>}</span>
-              <div className="min-w-0 flex-1"><span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{severityLabel[item.severity]} · {item.period}</span>
-                <h3 className="mt-1 text-[15px] font-bold leading-5 text-slate-900 dark:text-slate-100">{item.title}</h3>
-                {status !== 'active' && <p className="mt-1 text-[10px] font-semibold text-teal-700 dark:text-teal-300">{status==='snoozed' ? 'Adiada por 7 dias' : status==='paused' ? 'Pausada' : 'Revisada recentemente'}</p>}</div>
-            </div>
-            <p className="text-[12px] leading-5 text-slate-700 dark:text-slate-300">{item.message}</p>
-            <div className="rounded-[15px] bg-slate-50 p-3 dark:bg-slate-800/70">
-              <p className="flex items-center gap-2 text-[11px] font-bold text-slate-800 dark:text-slate-100"><ShieldCheck size={14} className="text-teal-600"/> Por que estou vendo isto?</p>
-              <p className="mt-1.5 text-[11px] leading-5 text-slate-600 dark:text-slate-300">{item.why}</p>
-              <p className="mt-2 text-[10px] leading-5 text-slate-500 dark:text-slate-400">{item.evidence}</p>
-            </div>
-            <Link href={item.route} className="flex min-h-11 items-center justify-between rounded-[14px] bg-teal-600 px-3 text-[12px] font-bold text-white">
-              {item.actionLabel}<ArrowRight size={16}/></Link>
-            <div className="grid grid-cols-2 gap-2">
-              {status==='active' ? <>
-                <button type="button" onClick={()=>changeHistory(item,'seen')} disabled={busy} className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"><CheckCheck size={15}/> Já conferi</button>
-                <button type="button" onClick={()=>changeHistory(item,'snooze')} disabled={busy} className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-600 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"><Clock3 size={15}/> Adiar 7 dias</button>
-              </> : <button type="button" onClick={()=>changeHistory(item,'reopen')} disabled={busy} className="col-span-2 min-h-10 rounded-xl border border-slate-200 text-[11px] font-semibold text-teal-700 disabled:opacity-50 dark:border-slate-700 dark:text-teal-300">Reabrir observação</button>}
-            </div>
-          </article>
-        })}
+      </div></details>
 
       <section className="flex gap-3 rounded-[22px] border border-teal-500/20 bg-teal-500/5 p-4">
         <BellOff size={20} className="shrink-0 text-teal-600"/>
