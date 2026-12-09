@@ -107,6 +107,7 @@ async function auditR470Viewport(page, route, suffix) {
     const style = getComputedStyle(shell)
     const rootStyle = getComputedStyle(surface)
     const nav = document.querySelector('.app-nav-shell')
+    const nestedShells=transition.querySelectorAll('.app-page').length
     const clearance = shell.querySelector(':scope > [data-r472-nav-clearance]')
     const clearanceHeight = clearance instanceof HTMLElement ? clearance.getBoundingClientRect().height : 0
     const footer = [...document.querySelectorAll('.app-premium-page div')]
@@ -123,6 +124,7 @@ async function auditR470Viewport(page, route, suffix) {
     const transparent = rootColor === 'rgba(0, 0, 0, 0)'
     return {
       valid: true,
+      nestedShells,
       footerGap,
       shellColor, rootColor, transparent,
       bottomPadding, routePadding, availableHeight, surfaceHeight, clearanceHeight,
@@ -147,6 +149,7 @@ async function auditR470Viewport(page, route, suffix) {
     metrics.shellScrollHeight > metrics.shellClientHeight + 6 ||
     metrics.surfaceHeight >= metrics.availableHeight - 7,
     JSON.stringify(metrics))
+  record(label + ':single-shell',metrics.nestedShells===0,'nested='+metrics.nestedShells)
   record(label + ':continuous-background',
     metrics.transparent || metrics.shellColor === metrics.rootColor,
     'shell=' + metrics.shellColor + ' route=' + metrics.rootColor)

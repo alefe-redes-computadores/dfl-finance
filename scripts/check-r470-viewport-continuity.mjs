@@ -50,7 +50,9 @@ verify('Home remains same structure',home.includes('HomeDecisionPulse') && home.
 verify('All 4 main tabs preserved', ['/home','/transactions','/analysis','/more'].every(r=>nav.includes("'" + r + "'")))
 verify('Keyboard-sensitive editor routes remain nav-free',nav.includes("'/transactions/new'") && nav.includes("'/transactions/edit'"))
 verify('No financial engine modified in contract', ![layout,css].some(s=>s.includes('dfl_commercial_allocate(')))
-console.log('R470 VIEWPORT CONTINUITY: ' + approved + ' strict contracts approved.')
-
 const analysis = read('src/app/(app)/analysis/page.tsx')
 verify('Analysis starts and loads on the same dark premium surface', analysis.includes('min-h-full bg-gray-50 dark:bg-slate-950') && analysis.includes('space-y-5 animate-pulse bg-gray-50 px-4 pb-8 pt-2 dark:bg-slate-950') && !layout.includes('overflow-y-auto overscroll-y-contain transition-colors'))
+
+const routeLoading=read('src/app/(app)/loading.tsx')
+verify('Shared route fallback inherits shell surface and never becomes another app-page', routeLoading.includes('data-finance-route-loading') && routeLoading.includes('bg-transparent') && !/className="[^"]*\bapp-page\b/.test(routeLoading))
+console.log('R470 VIEWPORT CONTINUITY: ' + approved + ' strict contracts approved.')

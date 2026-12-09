@@ -2,7 +2,7 @@ import Skeleton from '@/components/Skeleton'
 
 export default function AppLoading() {
   return (
-    <main className="app-page px-4 py-5" aria-busy="true" aria-live="polite">
+    <main data-finance-route-loading className="flex min-w-0 flex-1 flex-col bg-transparent px-4 py-5" aria-busy="true" aria-live="polite">
       <div className="mx-auto w-full max-w-3xl space-y-4">
         <div className="app-surface space-y-3 p-4">
           <Skeleton width="42%" height="24px" borderRadius="10px" />
