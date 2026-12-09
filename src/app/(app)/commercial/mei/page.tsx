@@ -88,7 +88,8 @@ function CommercialMeiContent() {
       if (version === requestVersion.current) setLoadError('Não foi possível consultar organizações. Verifique a conexão.')
     } finally { if (version === requestVersion.current) setLoading(false) }
   }, [user?.id, requestScope, requestedOrg])
-  useEffect(() => { void refresh(); return () => { requestVersion.current++ } }, [refresh])
+  const invalidateRequest = useCallback(() => { requestVersion.current++ }, [])
+  useEffect(() => { void refresh(); return invalidateRequest }, [refresh, invalidateRequest])
 
   const profiles = useMemo(() => normalizeCommercialTaxProfiles(settings?.preferences.commercial_tax_profiles),
     [settings?.preferences.commercial_tax_profiles])

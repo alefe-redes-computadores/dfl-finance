@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 
 import ContextToggle from '@/components/ContextToggle'
+import WhatsAppAccessCard from '@/components/WhatsAppAccessCard'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useToast } from '@/contexts/ToastContext'
 import { useAuth } from '@/lib/hooks/useAuth'
@@ -345,6 +346,8 @@ export default function AssistantSettingsPage() {
       </div>
 
       <div className="space-y-3 animate-in fade-in duration-300">
+        <button type="button" onClick={() => router.push('/assistant/chat')} className="flex min-h-16 w-full items-center gap-3 rounded-[24px] border border-gray-200 bg-white p-4 text-left dark:border-slate-700 dark:bg-slate-800"><MessageSquare size={22} className="text-teal-600"/><span><span className="block text-sm font-bold text-slate-900 dark:text-white">Chat financeiro</span><span className="block text-xs text-slate-500">Converse diretamente pelo aplicativo</span></span></button>
+        <WhatsAppAccessCard />
         <section className="rounded-[24px] border border-gray-200/70 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <div className="mb-4 flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-[16px] bg-teal-50 dark:bg-teal-900/20">

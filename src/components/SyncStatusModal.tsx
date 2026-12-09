@@ -166,6 +166,7 @@ export default function SyncStatusModal({ isOpen, onClose }: SyncStatusModalProp
 
         <p className="mb-3 text-xs leading-5 text-gray-500 dark:text-gray-400">{syncSafetyStatus({ online: isOnlineStatus, pending: pendingCount, hasOutbox: localSync.hasFinancialOutbox, lastSuccess: localSync.lastSuccessfulSyncAt, lastError: localSync.lastSyncError }).message}</p>
         <SyncSafetyDetails />
+        <Link href="/data-safety" onClick={onClose} className="mb-4 flex min-h-11 items-center gap-2 rounded-2xl bg-slate-50 px-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"><Shield size={18} className="text-teal-600"/> Diagnóstico e integridade</Link>
         <button
           onClick={handleForceSync}
           disabled={isSyncing || !isOnlineStatus}
