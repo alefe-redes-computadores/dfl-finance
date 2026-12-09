@@ -1,7 +1,8 @@
 // src/contexts/ToastContext.tsx
 'use client'
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { useAuth } from '@/lib/hooks/useAuth'
 import Toast from '@/components/Toast'
 import {
   enqueueFinanceToast,
@@ -25,23 +26,30 @@ interface ToastContextType {
 const ToastContext = createContext<ToastContextType>({ showToast: () => {} })
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toasts, setToasts] = useState<ToastItem[]>([])
+  const {user}=useAuth()
+  const owner=user?.id||null
+  const scopeRef=useRef({owner,epoch:0})
+  if(scopeRef.current.owner!==owner)scopeRef.current={owner,epoch:scopeRef.current.epoch+1}
+  const epoch=scopeRef.current.epoch
+  const [state,setToasts]=useState<{epoch:number;items:ToastItem[]}>({epoch,items:[]})
+  const toasts=state.epoch===epoch?state.items:[]
 
   const showToast = useCallback((message: string, type: ToastType = 'success', details?: FinanceToastDetails) => {
     const cleanMessage = normalizeToastMessage(message)
-    if (!cleanMessage) return
+    if (!cleanMessage||scopeRef.current.epoch!==epoch) return
 
-    setToasts(current => enqueueFinanceToast(current, {
-      id: crypto.randomUUID(),
-      message: cleanMessage,
-      type,
-      ...(details ? {details} : {})
-    }))
-  }, [])
+    setToasts(previous=>{
+      if(scopeRef.current.epoch!==epoch)return previous
+      const current=previous.epoch===epoch?previous.items:[]
+      return {epoch,items:enqueueFinanceToast(current,{
+        id:crypto.randomUUID(),message:cleanMessage,type,...(details?{details}:{})
+      })}
+    })
+  }, [epoch])
 
   const removeToast = useCallback((id: string) => {
-    setToasts((current) => current.filter((toast) => toast.id !== id))
-  }, [])
+    setToasts(current=>current.epoch===epoch?{epoch,items:current.items.filter(toast=>toast.id!==id)}:current)
+  }, [epoch])
 
   const contextValue = useMemo(() => ({ showToast }), [showToast])
 

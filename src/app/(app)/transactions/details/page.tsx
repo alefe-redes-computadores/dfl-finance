@@ -94,6 +94,7 @@ function EditTransactionContent() {
   const saveFlight = useRef(false)
   const committedFlight = useRef(false)
   const mountedRef = useRef(true)
+  const receiptFlight=useRef(false)
   const loadedTransaction = useRef<any>(null)
   const [saved, setSaved] = useState(false)
   const [isNew, setIsNew] = useState(false)
@@ -179,7 +180,7 @@ function EditTransactionContent() {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      if (!saveFlight.current && stagedReceiptUrlRef.current) {
+      if (!saveFlight.current && !receiptFlight.current && stagedReceiptUrlRef.current) {
         void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
       }
     }
@@ -218,7 +219,7 @@ function EditTransactionContent() {
   const handleSave = useCallback(async (
     seriesScope: TransactionSeriesScope = 'single'
   ) => {
-    if (saveFlight.current || committedFlight.current) return
+    if (saveFlight.current || committedFlight.current || receiptFlight.current) return
     if (!user?.id) { showToast('Sessão expirada. Entre novamente.', 'error'); return }
     if (!isNew && (tx?.type === 'transfer' || tx?.transfer_group_id)) {
       hapticError()
@@ -709,6 +710,7 @@ function EditTransactionContent() {
         await removeReceiptFileQuiet(originalReceiptUrl)
       }
       if (!mountedRef.current) return
+      setSaved(true)
 
       vibrate([10, 50])
       setSaved(true)
@@ -737,7 +739,7 @@ function EditTransactionContent() {
       if(mountedRef.current)showToast(committedFlight.current?'Registro já salvo. Retorne às transações para conferir.':`Erro ao salvar transação: ${err.message}`,committedFlight.current?'warning':'error')
     } finally {
       saveFlight.current = false
-      if(mountedRef.current&&!committedFlight.current)setSaving(false)
+      if(mountedRef.current)setSaving(false)
       if(!mountedRef.current&&!committedFlight.current&&stagedReceiptUrlRef.current)void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
     }
   }, [user, amountInput, categoryId, subcategories, description, notes, isRefund, financingId, loanId, txType, creditCardId, isPaid, accountId, contactId, selectedTags, receiptUrl, isReimbursable, isNew, tx, effectiveContext, date, vibrate, showToast, router, safeAdd, safeUpdate, safeDelete, id, hapticError, categories])
@@ -919,24 +921,23 @@ function EditTransactionContent() {
   }
 
   const uploadFile = async (file: File) => {
-    if (!user?.id) return
-
+    if (!user?.id||receiptFlight.current||saveFlight.current||committedFlight.current)return
+    receiptFlight.current=true
+    const previous=stagedReceiptUrlRef.current
     setUploading(true)
 
     try {
-      if (stagedReceiptUrlRef.current) {
-        await removeReceiptFileQuiet(stagedReceiptUrlRef.current)
-      }
-
       const uploaded = await uploadReceiptFile({ userId: user.id, file })
+      if(!mountedRef.current){await removeReceiptFileQuiet(uploaded.path);return}
       stagedReceiptUrlRef.current = uploaded.path
+      if(previous&&previous!==uploaded.path)void removeReceiptFileQuiet(previous)
       setReceiptUrl(uploaded.path)
       setReceiptName(uploaded.displayName)
       setReceiptType(uploaded.kind)
 
       if (uploaded.kind === 'image') {
         const reader = new FileReader()
-        reader.onload = (event) => setReceiptPreview(event.target?.result as string)
+        reader.onload = (event) => {if(mountedRef.current&&stagedReceiptUrlRef.current===uploaded.path)setReceiptPreview(event.target?.result as string)}
         reader.readAsDataURL(file)
       } else {
         setReceiptPreview(null)
@@ -948,6 +949,7 @@ function EditTransactionContent() {
       if (uploaded.kind === 'image') {
         try {
           await analyzeReceiptImage(uploaded.url)
+          if(!mountedRef.current)return
           showToast(
             'Leitura concluída. Os dados atuais do lançamento foram preservados.',
             'success'
@@ -956,30 +958,28 @@ function EditTransactionContent() {
           console.error('Erro OCR:', ocrError)
         }
       }
-    } catch (err: any) {
-      showToast(`Erro ao anexar comprovante: ${err.message}`, 'error')
-      hapticError()
-      setReceiptUrl(originalReceiptUrlRef.current)
-      stagedReceiptUrlRef.current = null
-      setReceiptPreview(null)
-      setReceiptName('')
-      setReceiptType(null)
+    } catch {
+      if(mountedRef.current){showToast('Não foi possível anexar o novo comprovante. Confira o arquivo selecionado.', 'error');hapticError()}
     } finally {
-      setUploading(false)
+      receiptFlight.current=false
+      if(mountedRef.current)setUploading(false)
+      else if(stagedReceiptUrlRef.current)void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
     }
   }
 
   const handleRemoveReceipt = async () => {
+    if(receiptFlight.current||saveFlight.current||committedFlight.current)return
+    receiptFlight.current=true
+    setUploading(true)
     vibrate([10])
-    if (stagedReceiptUrlRef.current) {
-      await removeReceiptFileQuiet(stagedReceiptUrlRef.current)
-    }
+    const staged=stagedReceiptUrlRef.current
     stagedReceiptUrlRef.current = null
     setReceiptUrl(null)
     setReceiptPreview(null)
     setReceiptName('')
     setReceiptType(null)
-    showToast('Comprovante será removido ao salvar.', 'success')
+    try{if(staged)await removeReceiptFileQuiet(staged)}finally{receiptFlight.current=false;if(mountedRef.current)setUploading(false)}
+    if(mountedRef.current)showToast('Comprovante será removido ao salvar.', 'success')
   }
 
   const handleCameraCapture = (file: File) => {
@@ -1003,7 +1003,7 @@ function EditTransactionContent() {
     seriesKind === 'installments'
 
   const confirmDelete = async (mode: 'single' | 'future' | 'all') => {
-    if (!user?.id || saveFlight.current || committedFlight.current) return
+    if (!user?.id || saveFlight.current || committedFlight.current || receiptFlight.current) return
     saveFlight.current = true
     setSaving(true)
     setShowDeleteModal(false)
@@ -1174,6 +1174,7 @@ function EditTransactionContent() {
 
       committedFlight.current = true
       if(!mountedRef.current)return
+      setSaved(true)
       success()
       showToast('Exclusão registrada neste aparelho.', 'success',{title:'Exclusão local concluída',lines:['Os registros selecionados foram tratados pelo lote local.','A confirmação remota depende da sincronização.']})
       router.replace('/transactions')
@@ -1182,7 +1183,7 @@ function EditTransactionContent() {
       if(mountedRef.current)showToast(committedFlight.current?'Exclusão já registrada. Confira as transações.':`Erro ao excluir transação: ${err.message}`,committedFlight.current?'warning':'error')
     } finally {
       saveFlight.current=false
-      if(mountedRef.current&&!committedFlight.current)setSaving(false)
+      if(mountedRef.current)setSaving(false)
     }
   }
 
@@ -2271,6 +2272,12 @@ function EditTransactionContent() {
   )
 }
 
+function ScopedEditTransaction(){
+  const params=useSearchParams()
+  const {user}=useAuth()
+  return <EditTransactionContent key={JSON.stringify([user?.id,params.get('id')])}/>
+}
+
 export default function EditTransactionPage() {
   return (
     <Suspense fallback={
@@ -2278,7 +2285,7 @@ export default function EditTransactionPage() {
         <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
       </div>
     }>
-      <EditTransactionContent />
+      <ScopedEditTransaction />
     </Suspense>
   )
 }

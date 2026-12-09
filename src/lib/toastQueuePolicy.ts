@@ -73,7 +73,7 @@ export function localBatchFeedback(total: number, confirmed: number): { message:
   if (!Number.isSafeInteger(total) || total < 1 || !Number.isSafeInteger(confirmed) || confirmed < 0 || confirmed > total) throw new Error('Invalid batch outcome')
   const remaining = total - confirmed
   return {
-    message: remaining ? (confirmed ? `${confirmed} lidos · ${remaining} não confirmados` : 'Não foi possível confirmar a leitura') : `${confirmed} ${confirmed === 1 ? 'aviso marcado' : 'avisos marcados'} como ${confirmed === 1 ? 'lido' : 'lidos'} neste aparelho`,
+    message: remaining ? (confirmed ? `${confirmed} ${confirmed===1?'lido':'lidos'} · ${remaining} ${remaining===1?'não confirmado':'não confirmados'}` : 'Não foi possível confirmar a leitura') : `${confirmed} ${confirmed === 1 ? 'aviso marcado' : 'avisos marcados'} como ${confirmed === 1 ? 'lido' : 'lidos'} neste aparelho`,
     type: remaining ? (confirmed ? 'warning' : 'error') : 'success',
     details: {title:'Resultado da leitura dos avisos',lines:[`${confirmed} de ${total} gravações locais confirmadas.`,...(remaining ? [`${remaining} não confirmadas. Confira os avisos restantes antes de repetir.`] : []),'Esta ação não confirma sincronização remota nem quita compromissos financeiros.']}
   }

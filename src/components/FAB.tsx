@@ -129,6 +129,7 @@ export default function FAB({
 
   const save = async () => {
     if (savingRef.current || completedRef.current) return
+    if(appMode===null||appMode==='personal_only'&&quickContext!=='personal'){showToast('Confirme o contexto da conta.','warning');return}
     if (!user?.id) {
       hapticError()
       showToast('Faça login para salvar.', 'warning')

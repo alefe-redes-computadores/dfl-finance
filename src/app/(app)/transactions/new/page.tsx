@@ -120,6 +120,7 @@ function NewTransactionContent() {
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [showDetails, setShowDetails] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [committed,setCommitted]=useState(false)
   // R394: trava sincrona entre eventos do mesmo formulario.
   const submitLockRef = useRef(false)
   const committedFlight = useRef(false)
@@ -448,9 +449,8 @@ function NewTransactionContent() {
       const uploaded = await uploadReceiptFile({ userId: user.id, file })
       if (!active()) { await removeReceiptFileQuiet(uploaded.path); return }
       stagedReceiptUrlRef.current = uploaded.path
-      if (previousReceipt && previousReceipt !== uploaded.path) await removeReceiptFileQuiet(previousReceipt)
-      if (!active()) return
       setReceiptUrl(uploaded.path)
+      if (previousReceipt && previousReceipt !== uploaded.path) void removeReceiptFileQuiet(previousReceipt)
       setReceiptName(uploaded.displayName)
       setReceiptType(uploaded.kind)
 
@@ -493,7 +493,7 @@ function NewTransactionContent() {
           if(active()) showToast('Comprovante anexado. A leitura automática não ficou disponível.', 'warning')
         }
       }
-    } catch (err: any) {
+    } catch {
       if(active()) { hapticError(); showToast('Não foi possível anexar o novo comprovante. Confira o arquivo selecionado.', 'error') }
     } finally {
       receiptFlight.current = false
@@ -504,16 +504,17 @@ function NewTransactionContent() {
 
   const handleRemoveReceipt = async () => {
     if (receiptFlight.current || submitLockRef.current || committedFlight.current) return
+    receiptFlight.current=true
+    setUploading(true)
     vibrate([10])
-    if (stagedReceiptUrlRef.current) {
-      await removeReceiptFileQuiet(stagedReceiptUrlRef.current)
-    }
+    const staged=stagedReceiptUrlRef.current
     stagedReceiptUrlRef.current = null
     setReceiptUrl(null)
     setReceiptPreview(null)
     setReceiptName('')
     setReceiptType(null)
-    showToast('Comprovante removido.', 'success')
+    try { if(staged)await removeReceiptFileQuiet(staged) } finally {receiptFlight.current=false;if(mountedRef.current)setUploading(false)}
+    if(mountedRef.current)showToast('Comprovante removido.', 'success')
   }
 
   const handleCameraCapture = (file: File) => {
@@ -742,6 +743,7 @@ function NewTransactionContent() {
   const handleSave = useCallback(async () => {
     if (submitLockRef.current || isSubmitting || committedFlight.current || receiptFlight.current) return
     if (!user?.id) { showToast('Sessão expirada. Entre novamente.', 'error'); return }
+    if(appMode===null){showToast('Aguarde a confirmação do contexto da conta.','info');return}
     if (!Number.isFinite(amountNum) || amountNum <= 0) { hapticError(); showToast('Informe um valor maior que zero.', 'warning'); return }
 
     // Conta só é obrigatória quando a movimentação já foi efetivada.
@@ -972,6 +974,7 @@ function NewTransactionContent() {
       committedReceiptUrlRef.current = receiptUrl
       stagedReceiptUrlRef.current = null
       if (!mountedRef.current) return
+      setCommitted(true)
       success()
       const transactionLabel = type === 'income' ? 'Receita' : 'Despesa'
       showToast(
@@ -981,10 +984,10 @@ function NewTransactionContent() {
       )
       router.replace('/transactions')
     } catch (e: any) {
-      if(mountedRef.current) { hapticError(); showToast(committedFlight.current?'Lançamento já registrado. Retorne às transações para conferir.':`Erro ao salvar transação: ${e.message}`,committedFlight.current?'warning':'error') }
+      if(mountedRef.current) { if(!committedFlight.current)hapticError(); showToast(committedFlight.current?'Lançamento já registrado. Retorne às transações para conferir.':`Erro ao salvar transação: ${e.message}`,committedFlight.current?'warning':'error') }
     } finally {
       submitLockRef.current = false
-      if (mountedRef.current && !committedFlight.current) setIsSubmitting(false)
+      if (mountedRef.current) setIsSubmitting(false)
       if (!mountedRef.current && !committedFlight.current && stagedReceiptUrlRef.current) void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
     }
   }, [isSubmitting, user, amountNum, type, categoryId, desc, repetition, installments, frequency, creditCardId, isRefund, isPaid, accountId, contactId, selectedTags, receiptUrl, notes, financingId, loanId, isReimbursable, isOnline, router, showToast, effectiveContext, customInterval, customParcels, success, hapticError, safeAdd, safeUpdate, date, selectedCat, isIncome, appMode])
@@ -1045,7 +1048,7 @@ function NewTransactionContent() {
 
       {/* CORPO DO FORMULÁRIO - COM pb-40 PARA O BOTÃO FICAR VISÍVEL */}
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-40">
-        <fieldset disabled={isSubmitting} className="min-w-0 space-y-3">
+        <fieldset disabled={isSubmitting||committed} className="min-w-0 space-y-3">
 
           {/* TIPO DA TRANSAÇÃO */}
           <div className="rounded-[20px] border border-gray-200/70 bg-white p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
@@ -1616,7 +1619,7 @@ function NewTransactionContent() {
 
       {/* CTA FIXO INFERIOR - COM Z-INDEX MAIOR */}
       <div className="sticky bottom-0 z-50 bg-gradient-to-t from-[#f8f9fa] dark:from-slate-900 via-[#f8f9fa]/90 dark:via-slate-900/90 to-transparent px-4 pt-2 pb-[max(1.25rem,var(--safe-area-bottom))]">
-        <FinanceActionButton tone={isIncome?'income':'expense'} busy={isSubmitting} disabled={isSubmitting||uploading} onClick={()=>{vibrate([10,50]);void handleSave()}} icon={<Check size={20}/>} label={isIncome?'Adicionar receita':'Adicionar despesa'} busyLabel={isIncome?'Registrando receita…':'Registrando despesa…'}/>
+        <FinanceActionButton tone={isIncome?'income':'expense'} busy={isSubmitting} disabled={isSubmitting||uploading||committed} onClick={()=>{vibrate([10,50]);void handleSave()}} icon={<Check size={20}/>} label={committed?'Registro salvo neste aparelho':isIncome?'Adicionar receita':'Adicionar despesa'} busyLabel={isIncome?'Registrando receita…':'Registrando despesa…'}/>
       </div>
 
       {/* ============================================================

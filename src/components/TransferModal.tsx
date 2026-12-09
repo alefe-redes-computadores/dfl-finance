@@ -48,6 +48,7 @@ export default function TransferModal({isOpen,onClose,onComplete,context:forcedC
  const requestClose=()=>{if(!submitting.current)onClose()}
  async function handleTransfer(){
   if(submitting.current||completed.current)return
+  if(appMode===null){showToast('Aguarde a confirmação do contexto da conta.','info');return}
   if(!user){showToast('Usuário não autenticado.','warning');return}
   if(!fromAccountId||!toAccountId||!Number.isFinite(amountNum)||amountNum<=0){showToast('Preencha origem, destino e valor.','warning');hapticError();return}
   if(!fromAcc||!toAcc||appMode==='personal_only'&&(fromContext!=='personal'||toContext!=='personal')){showToast('Escolha contas ativas em contextos autorizados.','warning');return}
