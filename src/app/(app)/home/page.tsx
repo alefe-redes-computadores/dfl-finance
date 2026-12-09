@@ -109,7 +109,6 @@ function HomeContent() {
   const { showToast } = useToast()
   const { success: hapticSuccess, vibrate } = useHapticFeedback()
 
-  const [hideBalance, setHideBalance] = useState(false)
   const [showOperationalDetail, setShowOperationalDetail] = useState(false)
   const [showAllHomePriorities, setShowAllHomePriorities] = useState(false)
   const [homeFocusMode, setHomeFocusMode] = useState(true)
@@ -127,7 +126,15 @@ function HomeContent() {
   const [showBalanceUpdated, setShowBalanceUpdated] = useState(false)
 
   const [showNotifications, setShowNotifications] = useState(false)
-  const { settings: notificationSettings } = useUserSettings()
+  const { settings: notificationSettings,loading: preferencesLoading,updateSettings } = useUserSettings()
+  const hideBalance = preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values
+  const [privacySaving,setPrivacySaving]=useState(false)
+  const privacyFlight=useRef(false)
+  const toggleOverviewPrivacy=async()=>{
+    if(!notificationSettings||preferencesLoading||privacyFlight.current)return
+    privacyFlight.current=true;setPrivacySaving(true)
+    try{await updateSettings({preferences:{hide_overview_values:!hideBalance}})}catch{showToast('Não foi possível atualizar a privacidade.','error')}finally{privacyFlight.current=false;setPrivacySaving(false)}
+  }
   const notificationsEnabled =
     notificationSettings?.preferences.push_notifications ?? false
 
@@ -1203,10 +1210,11 @@ function HomeContent() {
 
                 <button
                   onClick={() => {
-                    setHideBalance(!hideBalance);
+                    void toggleOverviewPrivacy();
                     vibrate(10);
                   }}
                   type="button"
+                  disabled={preferencesLoading||!notificationSettings||privacySaving}
                   aria-label={hideBalance ? "Mostrar saldos" : "Ocultar saldos"}
                   aria-pressed={hideBalance}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200/80 bg-white/65 text-slate-500 transition-colors hover:bg-white hover:text-slate-800 active:scale-95 dark:border-slate-600/60 dark:bg-slate-700/50 dark:text-slate-300 dark:hover:bg-slate-700 motion-reduce:transition-none"
@@ -1351,11 +1359,11 @@ function HomeContent() {
                 </p>
 
                 <p className="mt-0.5 line-clamp-2 text-[13px] font-semibold text-gray-900 dark:text-gray-100">
-                  {priorityInsight.title}
+                  {hideBalance?'Observação financeira disponível':priorityInsight.title}
                 </p>
 
                 <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
-                  {priorityInsight.message}
+                  {hideBalance?'Consulte a análise para revisar a evidência.':priorityInsight.message}
                 </p>
               </div>
 
@@ -2096,7 +2104,7 @@ function HomeContent() {
                                 isOverdue ? "text-red-500" : "text-gray-400 dark:text-gray-500"
                               }`}
                             >
-                              {remaining} px de {formatCurrency(safeNumber(fin.installment_value))}
+                              {remaining} px de {hideBalance?'••••':formatCurrency(safeNumber(fin.installment_value))}
                             </p>
                           </div>
                         </div>
@@ -2566,6 +2574,7 @@ function HomeContent() {
       </div>
 
       <HomeDecisionPulse
+        hideValues={hideBalance}
         userId={user?.id ?? null}
         context={effectiveContext}
         transactions={localTransactions}

@@ -18,6 +18,7 @@ export interface UserPreferences {
   planning_groups: PlanningGroupMap
   planning_reserves: PlanningReserve[]
   planning_flex_limits: SpendingLimitMap
+  hide_overview_values: boolean
   experience_density: 'comfort' | 'compact'
   haptic_enabled: boolean
   reduced_motion: boolean
@@ -81,6 +82,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   planning_groups: { dfl: {}, personal: {} },
   planning_reserves: [],
   planning_flex_limits: { dfl: 0, personal: 0 },
+  hide_overview_values: false,
   experience_density: 'comfort',
   haptic_enabled: true,
   reduced_motion: false,
@@ -184,6 +186,7 @@ function normalizePreferences(value: unknown): UserPreferences {
     planning_groups: normalizePlanningGroups(raw.planning_groups),
     planning_reserves: normalizePlanningReserves(raw.planning_reserves),
     planning_flex_limits: normalizePlanningFlexLimits(raw.planning_flex_limits),
+    hide_overview_values: raw.hide_overview_values === true,
     experience_density: raw.experience_density === 'compact' ? 'compact' : 'comfort',
     haptic_enabled: raw.haptic_enabled !== false,
     reduced_motion: raw.reduced_motion === true,

@@ -11,6 +11,10 @@ function maskPhone(value:unknown) {
 }
 export default function WhatsAppAccessCard() {
   const {user}=useAuth()
+  return <ScopedWhatsAppAccessCard key={user?.id||'anonymous'}/>
+}
+function ScopedWhatsAppAccessCard(){
+  const {user}=useAuth()
   const [snapshot,setSnapshot]=useState<LinkSnapshot|null>(null)
   const [attempt,setAttempt]=useState(0)
   useEffect(()=>{

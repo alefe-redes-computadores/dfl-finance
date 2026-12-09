@@ -28,6 +28,7 @@ import {
   type UserPreferences,
 } from '@/lib/userSettings'
 import { useUserSettings } from '@/hooks/useUserSettings'
+import { assistantPreferencePatch, type AssistantPreferenceDraft, type AssistantPreferenceKey } from '@/lib/assistantPreferenceDraft'
 
 const SettingsSkeleton = () => (
   <div className="space-y-3 animate-pulse">
@@ -111,6 +112,11 @@ function SettingToggle({
 }
 
 export default function AssistantSettingsPage() {
+  const {user}=useAuth()
+  return <AssistantSettingsContent key={user?.id||'anonymous'}/>
+}
+
+function AssistantSettingsContent() {
   const router = useRouter()
   const { user } = useAuth()
   const { theme, toggleTheme } = useTheme()
@@ -122,9 +128,9 @@ export default function AssistantSettingsPage() {
     updateSettings,
   } = useUserSettings()
 
-  const [draft, setDraft] = useState<UserPreferences>({
-    ...DEFAULT_USER_PREFERENCES,
-  })
+  const [edits, setEdits] = useState<AssistantPreferenceDraft>({})
+  const savingFlight=useRef(false)
+  const draft:UserPreferences={...(storedSettings?.preferences||DEFAULT_USER_PREFERENCES),...edits}
   const [saving, setSaving] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -132,23 +138,8 @@ export default function AssistantSettingsPage() {
   const pullStartY = useRef(0)
   const isPulling = useRef(false)
 
-  useEffect(() => {
-    if (!storedSettings) return
-    setDraft({ ...storedSettings.preferences })
-  }, [storedSettings])
-
-  const baseline = useMemo(
-    () =>
-      JSON.stringify(
-        storedSettings?.preferences || DEFAULT_USER_PREFERENCES
-      ),
-    [storedSettings]
-  )
-
-  const dirty = useMemo(
-    () => JSON.stringify(draft) !== baseline,
-    [draft, baseline]
-  )
+  const patch=useMemo(()=>assistantPreferencePatch(storedSettings?.preferences,edits),[storedSettings,edits])
+  const dirty=Object.keys(patch).length>0
 
   const handleTouchStart = useCallback((event: TouchEvent) => {
     if (window.scrollY > 10 || loading) return
@@ -196,47 +187,21 @@ export default function AssistantSettingsPage() {
     }
   }, [handleTouchStart, handleTouchMove, handleTouchEnd])
 
-  const toggleSetting = (
-    key: keyof Pick<
-      UserPreferences,
-      | 'ai_enabled'
-      | 'auto_categorize'
-      | 'weekly_report'
-      | 'monthly_report'
-      | 'push_notifications'
-      | 'email_summary'
-    >
-  ) => {
-    setDraft((current) => ({
-      ...current,
-      [key]: !current[key],
-    }))
+  const toggleSetting = (key: AssistantPreferenceKey) => {
+    if(!storedSettings||savingFlight.current)return
+    setEdits(current=>({...current,[key]:!(current[key]??storedSettings.preferences[key])}))
   }
-
   const handleSave = async () => {
-    if (!user?.id || !dirty || saving) return
-
+    if(!user?.id||!storedSettings||!dirty||savingFlight.current)return
+    savingFlight.current=true
     setSaving(true)
-
     try {
-      const result = await updateSettings({
-        preferences: draft,
-      })
-
-      showToast(
-        result.synced
-          ? 'Preferências salvas e sincronizadas.'
-          : 'Preferências salvas neste dispositivo. A nuvem será atualizada quando houver conexão.',
-        result.synced ? 'success' : 'info'
-      )
-    } catch (error: any) {
-      showToast(
-        error?.message || 'Não foi possível salvar as preferências.',
-        'error'
-      )
-    } finally {
-      setSaving(false)
-    }
+      const result=await updateSettings({preferences:patch})
+      setEdits({})
+      showToast(result.synced?'Preferências salvas e sincronizadas.':'Preferências salvas neste dispositivo. A nuvem será atualizada quando houver conexão.',result.synced?'success':'info')
+    } catch {
+      showToast('Não foi possível salvar as preferências.','error')
+    } finally {savingFlight.current=false;setSaving(false)}
   }
 
   const handleThemeToggle = () => {
@@ -368,12 +333,14 @@ export default function AssistantSettingsPage() {
               label="Habilitar Chat inteligente"
               description="Controla o acesso ao Chat inteligente. Desativado, o Chat não envia solicitações ao serviço de IA."
               checked={draft.ai_enabled}
+              disabled={saving||!storedSettings}
               onChange={() => toggleSetting('ai_enabled')}
             />
             <SettingToggle
               label="Auto categorização"
               description="Guarda sua preferência para categorização automática. O lançamento só será alterado quando um fluxo compatível usar essa opção."
               checked={draft.auto_categorize}
+              disabled={saving||!storedSettings}
               onChange={() => toggleSetting('auto_categorize')}
             />
           </div>
@@ -402,6 +369,7 @@ export default function AssistantSettingsPage() {
               label="Relatório semanal"
               description="Guardar preferência por um resumo semanal."
               checked={draft.weekly_report}
+              disabled={saving||!storedSettings}
               onChange={() => toggleSetting('weekly_report')}
               badge="Preferência"
             />
@@ -409,6 +377,7 @@ export default function AssistantSettingsPage() {
               label="Relatório mensal"
               description="Guardar preferência por um resumo financeiro mensal."
               checked={draft.monthly_report}
+              disabled={saving||!storedSettings}
               onChange={() => toggleSetting('monthly_report')}
               badge="Preferência"
             />
@@ -416,6 +385,7 @@ export default function AssistantSettingsPage() {
               label="Resumo por e-mail"
               description="Guardar preferência para receber resumos por e-mail."
               checked={draft.email_summary}
+              disabled={saving||!storedSettings}
               onChange={() => toggleSetting('email_summary')}
               badge="Preferência"
             />
@@ -440,12 +410,7 @@ export default function AssistantSettingsPage() {
             </div>
           </div>
 
-          <SettingToggle
-            label="Notificações no dispositivo"
-            description="Controla a preferência geral de alertas do aplicativo."
-            checked={draft.push_notifications}
-            onChange={() => toggleSetting('push_notifications')}
-          />
+          <button type="button" onClick={()=>router.push('/notification-center')} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-[18px] border border-gray-200 bg-gray-50 p-3 text-left dark:border-slate-700 dark:bg-slate-900"><span><span className="block text-sm font-semibold">Preferências de notificações</span><span className="block text-xs text-slate-500">Privacidade, categorias e permissão do Android</span></span><ChevronLeft size={17} className="rotate-180"/></button>
         </section>
 
         <section className="rounded-[24px] border border-gray-200/70 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">

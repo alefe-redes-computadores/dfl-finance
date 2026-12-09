@@ -25,6 +25,7 @@ import { useTransactionsList } from '@/hooks/useTransactionsList'
 import { useDebtsList } from '@/hooks/useDebtsList'
 import { useLocalSync } from '@/hooks/useLocalSync'
 import { useLocalData } from '@/hooks/useLocalData'
+import { useUserSettings } from '@/hooks/useUserSettings'
 import { getDynamicIcon } from '@/lib/iconUtils'
 import { useToast } from '@/contexts/ToastContext'
 import { exportTransactionsToCSV, downloadCSV } from '@/lib/services/exportService'
@@ -169,7 +170,9 @@ function PendingCard({
   txs,
   debts,
   loading,
+  hideValues=false,
 }: {
+  hideValues?:boolean
   txs: any[]
   debts: any[]
   loading: boolean
@@ -210,7 +213,7 @@ function PendingCard({
   const totalIncome =
     transactionReceivables + debtReceivables
 
-  const fmt = (value: number) =>
+  const fmt = (value: number) => hideValues?'••••':
     `R$ ${Math.abs(value).toLocaleString('pt-BR', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
@@ -319,6 +322,7 @@ function PendingCard({
               transaction={tx}
               index={index}
               totalItems={txs.length}
+              hideValues={hideValues}
             />
           ))}
         </div>
@@ -327,7 +331,7 @@ function PendingCard({
   )
 }
 
-function TransactionItem({ transaction, index, totalItems }: { transaction: any; index: number; totalItems: number }) {
+function TransactionItem({ transaction, index, totalItems, hideValues=false }: { transaction: any; index: number; totalItems: number; hideValues?:boolean }) {
   const router = useRouter()
 
   const isPending = transaction.status === 'pending'
@@ -396,7 +400,7 @@ function TransactionItem({ transaction, index, totalItems }: { transaction: any;
             <p className="mt-1 truncate text-[11px] font-medium text-gray-400 dark:text-gray-500">Transferência · {transaction.description || 'Movimentação entre contas'}</p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-[14px] font-black tabular-nums text-gray-900 dark:text-gray-100">{formatCurrency(amount)}</p>
+            <p className="text-[14px] font-black tabular-nums text-gray-900 dark:text-gray-100">{hideValues?'••••':formatCurrency(amount)}</p>
             <div className="mt-1 flex items-center justify-end gap-2 text-[10px] font-bold"><span className="text-rose-500">− saída</span><ArrowLeftRight size={11} className="text-gray-400"/><span className="text-emerald-500">+ entrada</span></div>
           </div>
         </div>
@@ -493,7 +497,7 @@ function TransactionItem({ transaction, index, totalItems }: { transaction: any;
               isPending ? 'opacity-75' : ''
             }`}
           >
-            {amountPrefix}{formatCurrency(amount)}
+            {hideValues?'••••':amountPrefix+formatCurrency(amount)}
           </p>
 
           {(isPending || isTransfer) && (
@@ -532,6 +536,8 @@ export default function TransactionsPage() {
   const { effectiveContext } = useContext_()
   const { showToast } = useToast()
   const { pendingCount } = useLocalSync()
+  const {settings:privacySettings,loading:privacyLoading}=useUserSettings()
+  const hideValues=privacyLoading||!privacySettings||privacySettings.preferences.hide_overview_values
 
   const [quickFilter, setQuickFilter] =
     useState<QuickFilter>('all')
@@ -1541,14 +1547,14 @@ export default function TransactionsPage() {
                 {
                   key: 'payable',
                   label: 'A pagar',
-                  display: formatCurrency(
+                  display: hideValues?'••••':formatCurrency(
                     pendingPayableTotal
                   ),
                 },
                 {
                   key: 'receivable',
                   label: 'A receber',
-                  display: formatCurrency(
+                  display: hideValues?'••••':formatCurrency(
                     pendingReceivableTotal
                   ),
                 },
@@ -1638,6 +1644,7 @@ export default function TransactionsPage() {
                   txs={pendingTxs}
                   debts={pendingCardDebts}
                   loading={false}
+                  hideValues={hideValues}
                 />
               )}
 
@@ -1691,9 +1698,7 @@ export default function TransactionsPage() {
                           </div>
 
                           <p className="shrink-0 text-[14px] font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                            +{formatCurrency(
-                              debt.remaining
-                            )}
+                            {hideValues?'••••':'+'+formatCurrency(debt.remaining)}
                           </p>
                         </button>
                       )
@@ -1723,6 +1728,7 @@ export default function TransactionsPage() {
                         transaction={t}
                         index={index}
                         totalItems={grouped[date].length}
+                        hideValues={hideValues}
                       />
                     ))}
                   </div>
