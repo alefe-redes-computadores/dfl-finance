@@ -1,8 +1,10 @@
 'use client'
 import { createPortal } from 'react-dom'
 
-import { useEffect, useState, useRef, useMemo, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useEffect, useState, useRef, useMemo, useCallback } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import NotificationGroupPanel from '@/components/NotificationGroupPanel'
+import { readReminderGroup } from '@/lib/nativeNotificationScope'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
   ChevronLeft, Bell, Check, X, RefreshCw,
@@ -43,7 +45,13 @@ const NotificationsSkeleton = () => (
 )
 
 export default function NotificationsPage() {
+  return <Suspense fallback={<NotificationsSkeleton />}><NotificationsContent /></Suspense>
+}
+
+function NotificationsContent() {
   const router = useRouter()
+  const params = useSearchParams()
+  const group = useMemo(() => readReminderGroup('/notifications?' + params.toString()), [params])
   const { user } = useAuth()
   const { showToast } = useToast()
   const { success: hapticSuccess, error: hapticError, vibrate } = useHapticFeedback()
@@ -387,7 +395,8 @@ export default function NotificationsPage() {
       </div>
 
       <div className="px-4 pt-3">
-        {tab === 'commitments' && <NotificationCommitmentsPanel />}
+        {group && <NotificationGroupPanel group={group} onClose={() => router.replace('/notifications')} />}
+        {tab === 'commitments' && !group && <NotificationCommitmentsPanel />}
         {tab === 'preferences' && <NotificationPreferencesCard />}
         {tab === 'notices' && <>
         {loading ? (

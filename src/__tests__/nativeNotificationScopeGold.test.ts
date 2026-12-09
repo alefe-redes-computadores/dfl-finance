@@ -26,3 +26,13 @@ describe('FIN-N01 / AD01 — ownership and fiscal applicability', () => {
     expect(eligibleCommercialMeiProfiles({ [id]: { ...mei, startCompetence: '' } }, [org], 'synthetic-a')).toEqual([])
   })
 })
+
+ test('group preserves exact member identities and context on action and replay', () => {
+  const extra = { managedBy: 'dfl-finance', ownerId: 'synthetic-a', context: 'personal', memberKeys: ['invoice:a','transaction:b','invoice:a','bad:evil'] }
+  const result = resolveNativeNotificationAction(extra,'synthetic-a','/notifications')
+  expect(result?.route).toContain('members=')
+  expect(result?.context).toBe('personal')
+  expect(resolveNativeNotificationAction({...extra, context:'dfl'},'synthetic-a',result!.route)).toBeNull()
+  expect(resolveNativeNotificationAction(extra,'synthetic-b','/notifications')).toBeNull()
+  expect(resolveNativeNotificationAction(extra,'synthetic-a',result!.route)).toEqual(result)
+ })
