@@ -1,8 +1,10 @@
 'use client'
 import { createPortal } from 'react-dom'
 
-import { useEffect, useState, useRef, useMemo, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useEffect, useState, useRef, useMemo, useCallback } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import NotificationGroupPanel from '@/components/NotificationGroupPanel'
+import { readReminderGroup } from '@/lib/nativeNotificationScope'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
   ChevronLeft, Bell, Check, X, RefreshCw,
@@ -22,6 +24,8 @@ import {
 } from '@/lib/notificationUtils'
 import { useIsAdmin } from '@/hooks/useAdmin'
 import NotificationPreferencesCard from '@/components/NotificationPreferencesCard'
+import NotificationCommitmentsPanel from '@/components/NotificationCommitmentsPanel'
+import { localBatchFeedback } from '@/lib/toastQueuePolicy'
 
 // SKELETON ATUALIZADO
 const NotificationsSkeleton = () => (
@@ -42,7 +46,14 @@ const NotificationsSkeleton = () => (
 )
 
 export default function NotificationsPage() {
+  const { user }=useAuth()
+  return <Suspense fallback={<NotificationsSkeleton />}><NotificationsContent key={user?.id||'anonymous'}/></Suspense>
+}
+
+function NotificationsContent() {
   const router = useRouter()
+  const params = useSearchParams()
+  const group = useMemo(() => readReminderGroup('/notifications?' + params.toString()), [params])
   const { user } = useAuth()
   const { showToast } = useToast()
   const { success: hapticSuccess, error: hapticError, vibrate } = useHapticFeedback()
@@ -54,10 +65,14 @@ export default function NotificationsPage() {
   const [loadingPulse, setLoadingPulse] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [showClearAllSheet, setShowClearAllSheet] = useState(false)
+  const [tab, setTab] = useState<'commitments' | 'notices' | 'preferences'>('commitments')
   const [filter, setFilter] = useState<'all' | 'unread' | 'critical'>('all')
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [processing, setProcessing] = useState(false)
+  const readFlight = useRef(false)
+  const readOwner = useRef(user?.id)
+  readOwner.current = user?.id
 
   const { data: localNotifications, reload: reloadNotifications } = useLocalData({
     table: 'notifications' as any,
@@ -133,58 +148,42 @@ export default function NotificationsPage() {
     }
   }, [localNotifications])
 
-  const markAsRead = useCallback(async (id: string) => {
-    if (!user) return
+  const readNotices = useCallback(async (ids: string[], collective: boolean) => {
+    const owner = user?.id
+    const uniqueIds = Array.from(new Set(ids.filter(Boolean)))
+    if (!owner || readFlight.current || processing || !uniqueIds.length) return
+    readFlight.current = true
+    setProcessing(true)
+    const confirmed = new Set<string>()
     try {
-      const updatedList = notifications.map((n: any) => 
-        n.id === id ? { ...n, is_read: true, read: true } : n
-      )
-      setNotifications(updatedList)
-      setUnreadCount(updatedList.filter((n: any) => !isNotificationRead(n)).length)
-
-      const updateData = { is_read: true, read: true, updated_at: new Date().toISOString() }
-      const result = await safeUpdate('notifications', id, updateData)
-      
-      if (!result.success) {
-        throw new Error(result.error)
+      for (const id of uniqueIds) {
+        if (readOwner.current !== owner) break
+        const result = await safeUpdate('notifications', id, { is_read:true, read:true, updated_at:new Date().toISOString() })
+        if (!result.success) break
+        confirmed.add(id)
       }
-      
-      vibrate([10])
-      hapticSuccess()
-    } catch (err: any) {
-      console.error('Erro ao marcar como lida:', err)
-      hapticError()
-      await loadNotifications()
+    } catch {
+      // Do not roll back successful writes or report unconfirmed records as read.
+    } finally {
+      readFlight.current = false
+      if (readOwner.current === owner) {
+        setProcessing(false)
+        const updated = notifications.map(n=>confirmed.has(n.id)?{...n,is_read:true,read:true}:n)
+        setNotifications(updated)
+        setUnreadCount(updated.filter(n=>!isNotificationRead(n)).length)
+        const outcome = localBatchFeedback(uniqueIds.length, confirmed.size)
+        if (confirmed.size === uniqueIds.length) { hapticSuccess(); vibrate([10]) }
+        else hapticError()
+        if (collective || confirmed.size !== uniqueIds.length) showToast(outcome.message,outcome.type,outcome.details)
+        await loadNotifications()
+      }
     }
-  }, [user, notifications, safeUpdate, loadNotifications, vibrate, hapticSuccess, hapticError])
+  }, [user?.id, processing, notifications, safeUpdate, loadNotifications, showToast, hapticSuccess, hapticError, vibrate])
 
+  const markAsRead = useCallback(async (id: string) => { await readNotices([id],false) }, [readNotices])
   const markAllAsRead = useCallback(async () => {
-    if (!user?.id || notifications.length === 0) return
-
-    try {
-      const unread = notifications.filter((n: any) => !isNotificationRead(n))
-      
-      const updatedList = notifications.map((n: any) => ({ ...n, is_read: true, read: true }))
-      setNotifications(updatedList)
-      setUnreadCount(0)
-
-      for (const notif of unread) {
-        const updateData = { is_read: true, read: true, updated_at: new Date().toISOString() }
-        const result = await safeUpdate('notifications', notif.id, updateData)
-        if (!result.success) {
-          throw new Error(result.error)
-        }
-      }
-      
-      hapticSuccess()
-      vibrate([20, 10])
-      showToast('Todas as notificações marcadas como lidas!', 'success')
-    } catch (err: any) {
-      console.error('Erro:', err)
-      hapticError()
-      await loadNotifications()
-    }
-  }, [user, notifications, safeUpdate, loadNotifications, showToast, hapticSuccess, hapticError, vibrate])
+    await readNotices(notifications.filter(n=>!isNotificationRead(n)).map(n=>n.id),true)
+  }, [notifications,readNotices])
 
   const handleClearAll = useCallback(() => {
     if (!user?.id) return
@@ -329,13 +328,13 @@ export default function NotificationsPage() {
                   Notificações
                 </h2>
                 <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                  Avisos recebidos e histórico do app
+                  Compromissos, avisos e preferências
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {isAdmin && (
+              {tab === 'notices' && isAdmin && (
                 <button
                   onClick={handleClearAll}
                   disabled={processing}
@@ -345,8 +344,9 @@ export default function NotificationsPage() {
                 </button>
               )}
 
-              {unreadCount > 0 && (
+              {tab === 'notices' && unreadCount > 0 && (
                 <button
+                  disabled={processing}
                   onClick={markAllAsRead}
                   className="h-10 px-3 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 text-[12px] font-semibold text-teal-700 dark:text-teal-400 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
                 >
@@ -356,7 +356,8 @@ export default function NotificationsPage() {
             </div>
           </div>
 
-          <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-900" role="group" aria-label="Seções de notificações">{([['commitments', 'Compromissos'], ['notices', 'Avisos'], ['preferences', 'Preferências']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)} className={`min-h-11 rounded-xl px-1 text-[11px] font-semibold ${tab === key ? 'bg-white shadow-sm text-slate-900 dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>{label}</button>)}</div>
+          {tab === 'notices' && <div className="mt-3 flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
             {[
               { key: 'all', label: 'Todas' },
               { key: 'unread', label: 'Não lidas' },
@@ -379,15 +380,15 @@ export default function NotificationsPage() {
                 )}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </div>
 
       <div className="px-4 pt-3">
-        <div className="mb-3 rounded-[17px] border border-teal-500/20 bg-teal-500/5 px-3.5 py-3 text-[11px] leading-5 text-slate-600 dark:text-slate-300">
-          Aqui ficam as <strong>notificações recebidas</strong>. Para programar vencimentos financeiros e alertas de MEI, use as regras de lembretes abaixo.
-        </div>
-        <NotificationPreferencesCard />
+        {group && <NotificationGroupPanel group={group} onClose={() => router.replace('/notifications')} />}
+        {tab === 'commitments' && !group && <NotificationCommitmentsPanel />}
+        {tab === 'preferences' && <NotificationPreferencesCard />}
+        {tab === 'notices' && <>
         {loading ? (
           <NotificationsSkeleton />
         ) : filteredNotifications.length === 0 ? (
@@ -447,6 +448,7 @@ export default function NotificationsPage() {
                           <div className="flex items-center gap-1.5 shrink-0">
                             {isUnread && (
                               <button
+                                disabled={processing}
                                 onClick={() => markAsRead(notif.id)}
                                 className="h-8 w-8 rounded-full flex items-center justify-center text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors active:scale-[0.95]"
                               >
@@ -469,6 +471,7 @@ export default function NotificationsPage() {
             })}
           </div>
         )}
+        </>}
       </div>
       {showClearAllSheet &&
         createPortal(

@@ -176,7 +176,11 @@ export interface FinancialInsightEvidence {
   periodLabel?: string | null
 }
 
+export type InsightRecordRef = { kind: 'transaction' | 'budget' | 'goal'; id: string; context: FinancialIntelligenceContext }
+
 export interface FinancialInsight {
+  /** Referências reais dos registros usados pelo motor; amostra limitada, não uma lista integral. */
+  relatedRecords?: InsightRecordRef[]
   id: string
   type: string
   severity: InsightSeverity

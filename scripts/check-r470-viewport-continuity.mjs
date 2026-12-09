@@ -38,9 +38,24 @@ verify('Remove duplicate 7rem home reserved space',css.includes('[class~="pb-[ca
 verify('Normalize legacy 28 and 32 root paddings',css.includes('[class~="pb-28"]') && css.includes('[class~="pb-32"]') && css.includes('padding-bottom: max(1.25rem, var(--safe-area-bottom))'))
 verify('No nested modal or sticky CTA override',css.includes('Only direct route roots are normalized') && !css.includes('.app-page * { padding-bottom'))
 verify('Premium viewport matches nested slate-950',css.includes('.app-page:has(> .page-transition > .app-premium-page)') && css.includes('[class~="dark:bg-slate-950"]'))
-verify('Budgets-only premium surface does not bleed into editors',
-  layout.includes("pathname === '/budgets' ? 'premium' : undefined") &&
+const premiumRoutes = layout.match(/const premiumSurfaceRoutes = new Set\(\[([\s\S]*?)\]\)/)?.[1]
+const explicitRoutes = [...(premiumRoutes || '').matchAll(/'([^']+)'/g)].map(match=>match[1])
+const expectedPremiumRoutes=['/analysis','/budgets','/monthly-review','/search','/accounts','/cards','/data-safety','/intelligence-center/observations']
+verify('Audited premium routes have exact scope, preserving editors/details',
+  layout.includes('const premiumSurface = premiumSurfaceRoutes.has(pathname)') &&
+  layout.includes("data-r470-surface={premiumSurface ? 'premium' : undefined}") &&
+  explicitRoutes.length===expectedPremiumRoutes.length &&
+  expectedPremiumRoutes.every(route=>explicitRoutes.includes(route)) &&
   css.includes('app-page[data-r470-surface="premium"]'))
+for(const route of expectedPremiumRoutes){
+  const source=read('src/app/(app)'+route+'/page.tsx')
+  verify('Premium route has actual premium surface '+route,source.includes('dark:bg-slate-950')||source.includes('className="app-premium-page'))
+}
+verify('Premium dark shell and direct root are stable through hydration without touching nested components',
+  css.includes('html.dark .app-page[data-r470-surface="premium"] > .page-transition > :where(main, div, section):not([data-finance-route-loading])') &&
+  layout.includes("backgroundColor: premiumSurface ? 'var(--dfl-premium-route-surface)' : undefined") &&
+  css.includes('background-color: var(--dfl-premium-route-surface);\n  transition-property: none;') &&
+  css.includes('--dfl-premium-route-surface: #020617;') && css.includes('--dfl-premium-route-surface: #f8fafc;'))
 verify('App skin retains original dark colors',root.includes('dark:bg-slate-900') && search.includes('className="app-premium-page'))
 verify('Search has a true flexible footer instead of a dead block below',
   search.includes('app-premium-page flex flex-col px-4 pb-5 pt-3') &&
@@ -50,4 +65,9 @@ verify('Home remains same structure',home.includes('HomeDecisionPulse') && home.
 verify('All 4 main tabs preserved', ['/home','/transactions','/analysis','/more'].every(r=>nav.includes("'" + r + "'")))
 verify('Keyboard-sensitive editor routes remain nav-free',nav.includes("'/transactions/new'") && nav.includes("'/transactions/edit'"))
 verify('No financial engine modified in contract', ![layout,css].some(s=>s.includes('dfl_commercial_allocate(')))
+const analysis = read('src/app/(app)/analysis/page.tsx')
+verify('Analysis starts and loads on the same dark premium surface', analysis.includes('min-h-full bg-gray-50 dark:bg-slate-950') && analysis.includes('space-y-5 animate-pulse bg-gray-50 px-4 pb-8 pt-2 dark:bg-slate-950') && !layout.includes('overflow-y-auto overscroll-y-contain transition-colors'))
+
+const routeLoading=read('src/app/(app)/loading.tsx')
+verify('Shared route fallback inherits shell surface and never becomes another app-page', routeLoading.includes('data-finance-route-loading') && routeLoading.includes('bg-transparent') && !/className="[^"]*\bapp-page\b/.test(routeLoading))
 console.log('R470 VIEWPORT CONTINUITY: ' + approved + ' strict contracts approved.')

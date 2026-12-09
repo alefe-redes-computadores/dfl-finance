@@ -1,6 +1,6 @@
 import {
   buildProactiveObservations, normalizeProactiveHistory,
-  reviewObservation, observationVisibility,
+  reviewObservation, observationVisibility, historicalReviewRows,
 } from '@/lib/proactiveObservations'
 import type { FinancialIntelligenceOutput } from '@/lib/financial-intelligence'
 import type { MonthlyReview } from '@/lib/financeMonthlyReview'
@@ -68,4 +68,19 @@ describe('R458 observações determinísticas', () => {
     const entry=reviewObservation([],'dfl:engine:2026-11:notice','seen',now)[0]
     expect(entry).toEqual({key:'dfl:engine:2026-11:notice',seenAt:now.toISOString()})
   })
+})
+
+test('history preserves vanished and reappeared signals without copying values or mixing contexts',()=>{
+  const history=[
+    {key:'personal:monthly-close:2026-09',seenAt:'2026-11-01T10:00:00Z',amount:1900},
+    {key:'personal:engine:2026-11:expense-month-spike',seenAt:'2026-11-08T10:00:00Z'},
+    {key:'dfl:engine:2026-11:other',seenAt:'2026-11-08T10:00:00Z'},
+    {key:'personal:data-quality:2026-10',seenAt:'2026-11-07T10:00:00Z',snoozedUntil:'2026-11-14T10:00:00Z'},
+  ]
+  const rows=historicalReviewRows(history,['personal:data-quality:2026-10'],'personal',now)
+  expect(rows.map(row=>row.key)).toEqual(['personal:engine:2026-11:expense-month-spike','personal:monthly-close:2026-09'])
+  expect(rows[1].title).toBe('Fechamento mensal revisado')
+  expect(JSON.stringify(rows)).not.toContain('1900')
+  expect(JSON.stringify(rows)).not.toContain('dfl:')
+  expect(historicalReviewRows(history,[],'personal',now).find(row=>row.key.includes('data-quality'))?.snoozedUntil).toBe('2026-11-14T10:00:00Z')
 })

@@ -13,6 +13,7 @@ export function useHapticFeedback() {
   const vibrate = useCallback((pattern: HapticPattern) => {
     // A Web Vibration API não é universal em WebViews Android.
     // Não simular sucesso nem registrar ruído quando o dispositivo não suporta.
+    if (typeof document !== 'undefined' && document.documentElement.dataset.financeHaptics === 'off') return
     if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return
     try {
       const valid = Array.isArray(pattern)

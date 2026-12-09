@@ -128,8 +128,11 @@ export function useLocalData<T = any>({
     [filters]
   )
 
-  const data = useLiveQuery(async () => {
-    if (!user?.id) return []
+  // A consulta pode manter a emissão anterior enquanto os novos índices resolvem.
+  // Vincular a emissão ao escopo impede exibir dados de outro contexto ou sessão.
+  const scope = JSON.stringify([user?.id, table, filtersKey, limit, orderBy, orderDir])
+  const snapshot = useLiveQuery(async () => {
+    if (!user?.id) return { scope, rows: [] as T[] }
 
     const activeFilters = Object.entries(filters).filter(
       ([key, value]) =>
@@ -230,7 +233,7 @@ export function useLocalData<T = any>({
       results = results.slice(0, limit)
     }
 
-    return results as T[]
+    return { scope, rows: results as T[] }
   }, [
     user?.id,
     table,
@@ -240,6 +243,8 @@ export function useLocalData<T = any>({
     orderDir,
     refreshKey,
   ])
+
+  const data = snapshot?.scope === scope ? snapshot.rows : undefined
 
   const reload = useCallback(async () => {
     setRefreshKey((key) => key + 1)

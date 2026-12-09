@@ -132,28 +132,31 @@ export function composeFinanceAgenda(
       const tx=txById.get(id)
       label=named(tx?.description,entry.direction==='income'?'Recebimento pendente':'Pagamento pendente')
       detail='Lançamento aguardando confirmação'
-      href=route('/transactions/details',tx?.id||id)
+      href=tx?.id?route('/transactions/details',tx.id):'/transactions'
     }else if(entry.source==='invoice'){
       const inv=invoices.get(id)
-      const card=cards.get(String(inv?.credit_card_id||''))
+      const cycleParts=entry.id.startsWith('cycle:')?id?.split('/') : undefined
+      const card=cards.get(String(inv?.credit_card_id||cycleParts?.[0]||''))
+      const closing=inv?.closing_date||cycleParts?.[1]
       label=card?`Fatura · ${named(card.name,'Cartão')}`:'Fatura de cartão'
       detail='Obrigação da fatura; compras do cartão não são somadas de novo'
-      href=inv?.credit_card_id?route('/cards/details',inv.credit_card_id):'/cards'
+      href=card?.id?route('/cards/details',card.id)+(validCivil(closing)?'&month='+closing.slice(0,7):''):'/cards'
     }else if(entry.source==='debt'){
       const debt=debts.get(id)
       label=named(debt?.person_name,'Valor a receber')
       detail='Valor restante da cobrança; não é dinheiro recebido'
-      href=route('/debts/details',id)
+      href=debt?.id?route('/debts/details',debt.id):'/debts'
     }else if(entry.source==='loan'){
       const loan=loans.get(id)
       label=named(loan?.description,'Empréstimo')
       detail='Contrato de crédito; confira cronograma e parcelas'
-      href=route('/loans/details',id)
+      href=loan?.id?route('/loans/details',loan.id):'/loans'
     }else if(entry.source==='financing'){
-      const fin=financing.get(id)
+      const installment=entry.id.startsWith('tx:')?txById.get(id):undefined
+      const fin=financing.get(String(installment?.financing_id||id))
       label=named(fin?.name||fin?.description,'Financiamento')
-      detail='Próxima parcela cadastrada; não é o saldo total devedor'
-      href=route('/financings/details',id)
+      detail='Parcela cadastrada; não é o saldo total devedor'
+      href=installment?.id?route('/transactions/details',installment.id):fin?.id?route('/financings/details',fin.id):'/financings'
     }
     items.push({id:entry.id,kind,scope:'known',date:entry.date,amount:m(entry.amount),direction:entry.direction,label,detail,href,overdue:entry.date<today,today:entry.date===today})
   }

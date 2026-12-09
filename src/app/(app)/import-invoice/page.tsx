@@ -105,6 +105,8 @@ export default function ImportInvoicePage() {
     ExtractedTransaction[]
   >([])
   const [importing, setImporting] = useState(false)
+  const importFlight = useRef(false)
+  const importCommitted = useRef(false)
   const [step, setStep] = useState<
     'upload' | 'preview' | 'done'
   >('upload')
@@ -192,6 +194,8 @@ export default function ImportInvoicePage() {
   }, [effectiveContext])
 
   const resetImport = () => {
+    if(importFlight.current)return
+    importCommitted.current=false
     vibrate([5])
     setFile(null)
     setTransactions([])
@@ -353,6 +357,7 @@ export default function ImportInvoicePage() {
   }
 
   const handleImport = async () => {
+    if(importFlight.current||importCommitted.current)return
     if (!user?.id || transactions.length === 0) return
 
     if (!creditCardId && !accountId) {
@@ -395,6 +400,7 @@ export default function ImportInvoicePage() {
       return
     }
 
+    importFlight.current=true
     setImporting(true)
     vibrate([10])
 
@@ -419,7 +425,7 @@ export default function ImportInvoicePage() {
 
             if (
               !freshCreditCard ||
-              freshCreditCard.user_id !== user.id
+              freshCreditCard.user_id !== user.id || freshCreditCard.context !== effectiveContext || freshCreditCard.is_archived
             ) {
               throw new Error(
                 'Cartão selecionado não está disponível.'
@@ -433,7 +439,7 @@ export default function ImportInvoicePage() {
 
             if (
               !freshAccount ||
-              freshAccount.user_id !== user.id
+              freshAccount.user_id !== user.id || freshAccount.context !== effectiveContext || freshAccount.is_archived
             ) {
               throw new Error(
                 'Conta selecionada não está disponível.'
@@ -599,10 +605,12 @@ export default function ImportInvoicePage() {
         }
       )
 
+      importCommitted.current=true
       success()
       showToast(
-        `${transactions.length} transações importadas.`,
-        'success'
+        `${transactions.length} transações registradas neste aparelho.`,
+        'success',
+        {title:'Importação local concluída',lines:[`${transactions.length} transações gravadas no lote local.`, 'A confirmação remota depende da sincronização. Confira os registros antes de repetir a importação.']}
       )
       setStep('done')
       router.refresh()
@@ -614,6 +622,7 @@ export default function ImportInvoicePage() {
         'error'
       )
     } finally {
+      importFlight.current=false
       setImporting(false)
     }
   }

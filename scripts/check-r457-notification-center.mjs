@@ -6,8 +6,10 @@ const read = file => fs.readFileSync(file, 'utf8')
 const native = read('src/lib/nativeNotifications.ts')
 const settings = read('src/lib/userSettings.ts')
 const rules = read('src/lib/nativeNotificationRules.ts')
-const page = read('src/app/(app)/notification-center/page.tsx')
-const legacy = read('src/components/NotificationPreferencesCard.tsx')
+const route = read('src/app/(app)/notification-center/page.tsx')
+const page = read('src/components/NotificationPreferencesCard.tsx')
+const legacy = page
+assert(route.includes('<NotificationPreferencesCard />'), 'Rota precisa reutilizar painel canônico')
 const notifications = read('src/app/(app)/notifications/page.tsx')
 const more = read('src/app/(app)/more/page.tsx')
 const workflow = read('.github/workflows/android-build.yml')
@@ -15,7 +17,7 @@ const packageJson = JSON.parse(read('package.json'))
 
 for (const path of [
   'src/lib/nativeNotificationRules.ts', 'src/lib/nativeNotifications.ts',
-  'src/lib/userSettings.ts', 'src/app/(app)/notification-center/page.tsx',
+  'src/lib/userSettings.ts', 'src/app/(app)/notification-center/page.tsx', 'src/components/NotificationPreferencesCard.tsx',
   'src/__tests__/nativeNotificationRules.test.ts',
 ]) {
   const source = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true,
@@ -28,7 +30,7 @@ assert(native.includes('LocalNotifications.requestPermissions()'), 'Pedido expl�
 assert(native.includes("DFL_NOTIFICATION_CHANNEL_ID = 'dfl-financial-alerts'"), 'Canal legado perdido')
 assert(native.includes("DFL_NOTIFICATION_PRIVATE_CHANNEL_ID = 'dfl-financial-private-v1'"), 'Canal privado novo ausente')
 assert(native.includes('visibility: 0'), 'Tela bloqueada pública')
-assert(native.includes("preferences.notification_privacy !== 'full'"), 'Privacidade não respeitada')
+assert(native.includes('financialNotificationContent(privacy, candidate') && native.includes('normalizeNotificationLockscreen(preferences.notification_lockscreen)'), 'Política de conteúdo e proteção da tela bloqueada não respeitadas')
 assert(native.includes('const cancelled = await cancelManagedNotifications()'), 'OFF não cancela agenda')
 assert(native.includes('const current = await LocalNotifications.getPending()'), 'Reconciliador sem pending')
 assert(native.includes('sameScheduledReminder'), 'Reagendamento integral pode ocorrer')
@@ -40,7 +42,10 @@ assert(native.includes('groupSummary: true') && native.includes("route: '/notifi
 assert(native.includes('normalizeNativeNotificationRoute('), 'Roteamento seguro perdido')
 assert(!/conciliatePendingTransaction\(|applyAccountCashDelta\(/.test(native), 'Proibido alterar saldo')
 assert(settings.includes('notification_rules: normalizeNotificationRules(raw.notification_rules)'), 'Persistência sem normalização')
-assert(settings.includes("notification_privacy: raw.notification_privacy === 'full' ? 'full' : 'private'"), 'Default privado ausente')
+assert(settings.includes('notification_privacy: normalizeNotificationPrivacy(raw.notification_privacy)') && settings.includes('notification_lockscreen: normalizeNotificationLockscreen(raw.notification_lockscreen)'), 'Preferências de privacidade sem normalização')
+const privacy = read('src/lib/notificationPrivacy.ts')
+assert(privacy.includes("value === 'full' || value === 'contextual' ? value : 'private'") && privacy.includes("value === 'public' ? 'public' : 'private'"), 'Default privado ausente')
+assert(page.includes('financialNotificationContent(prefs?.notification_privacy'), 'Prévia deve reutilizar a política real')
 assert(settings.includes(".from('user_settings').upsert"), 'Preferências não chegam ao Supabase')
 assert(rules.includes('reminderOccurrences(') && rules.includes('overdueMaxDays'), 'Recorrência diária não controlada')
 assert(page.includes('requestNativeNotificationPermission()') && page.includes('notification_onboarding_done'), 'Onboarding sem consentimento')

@@ -1,7 +1,7 @@
 // src/hooks/useLocalSync.ts
 'use client'
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { syncFailurePresentation } from '@/lib/syncSafetyPresentation'
 import { useToast } from '@/contexts/ToastContext'
@@ -28,6 +28,8 @@ const EMPTY_RESULT: SyncCycleResult = {
 export function useLocalSync() {
   const { user } = useAuth()
   const { showToast } = useToast()
+  const ownerRef = useRef(user?.id)
+  ownerRef.current = user?.id
 
   const syncSnapshot = useSyncExternalStore(
     subscribeSyncSnapshot,
@@ -40,12 +42,14 @@ export function useLocalSync() {
   }, [user?.id])
 
   const reconcileBalance = useCallback(async () => {
+    if (!user?.id || ownerRef.current !== user.id) return false
     configureSyncEngine(user?.id ?? null)
     if (!user?.id || !getSyncSnapshot().isOnline) return false
     return reconcileAccountBalancesFast(user.id)
   }, [user?.id])
 
   const forceSync = useCallback(async (options?: { silentSuccess?: boolean }): Promise<SyncCycleResult> => {
+    if (!user?.id || ownerRef.current !== user.id) return EMPTY_RESULT
     configureSyncEngine(user?.id ?? null)
 
     if (!user?.id) {
@@ -66,11 +70,14 @@ export function useLocalSync() {
      * O custo extra é intencional: o botão também recupera snapshots remotos
      * antigos que um cursor incremental já tenha ultrapassado.
      */
+    const epoch = getSyncSnapshot().sessionEpoch
+    const current = () => ownerRef.current === user.id && getSyncSnapshot().ownerId === user.id && getSyncSnapshot().sessionEpoch === epoch
     const result =
       await processSyncQueue(
         true,
         true
       ).catch((): SyncCycleResult => {
+        if (!current()) return EMPTY_RESULT
         showToast(
           'Erro inesperado na sincronização. Seus dados locais foram preservados.',
           'error'
@@ -81,6 +88,7 @@ export function useLocalSync() {
         }
       })
 
+    if (!current()) return EMPTY_RESULT
     if (!result.success && !result.pullSuccess && result.pendingCount === 0) {
       showToast(
         result.pullFailedTables.length > 0
@@ -97,10 +105,12 @@ export function useLocalSync() {
       try {
         diagnostics = await getSyncQueueDiagnostics(user.id)
       } catch {
+        if (!current()) return EMPTY_RESULT
         showToast('Não foi possível verificar a fila local. Nenhuma limpeza foi solicitada; tente novamente.', 'error')
         return { ...result, success: false }
       }
 
+      if (!current()) return EMPTY_RESULT
       const failed =
         diagnostics.filter(
           (item) =>
@@ -136,6 +146,7 @@ export function useLocalSync() {
   }, [showToast, user?.id])
 
   const forceFullResync = useCallback(async (): Promise<SyncCycleResult> => {
+    if (!user?.id || ownerRef.current !== user.id) return EMPTY_RESULT
     configureSyncEngine(user?.id ?? null)
 
     if (!user?.id) {
@@ -151,11 +162,14 @@ export function useLocalSync() {
       }
     }
 
+    const epoch = getSyncSnapshot().sessionEpoch
+    const current = () => ownerRef.current === user.id && getSyncSnapshot().ownerId === user.id && getSyncSnapshot().sessionEpoch === epoch
     const result =
       await processSyncQueue(
         true,
         true
       ).catch((): SyncCycleResult => {
+        if (!current()) return EMPTY_RESULT
         showToast(
           'Erro inesperado na sincronização. Seus dados locais foram preservados.',
           'error'
@@ -166,6 +180,7 @@ export function useLocalSync() {
         }
       })
 
+    if (!current()) return EMPTY_RESULT
     if (result.success) {
       showToast('Ressincronização completa concluída.', 'success')
       return result
@@ -201,11 +216,15 @@ export function useLocalSync() {
   }, [showToast, user?.id])
 
   const refreshPendingCountForUser = useCallback(async () => {
+    if (ownerRef.current !== user?.id) return
     await refreshPendingCount(user?.id ?? null)
   }, [user?.id])
 
+  const scoped = !!user?.id && syncSnapshot.ownerId === user.id
+  const visible = scoped ? syncSnapshot : {...getServerSyncSnapshot(), isOnline:syncSnapshot.isOnline}
   return {
-    ...syncSnapshot,
+    ...visible,
+    lastSuccessfulSyncAt: visible.pendingVerified ? visible.lastSuccessfulSyncAt : null,
     forceSync,
     forceFullResync,
     reconcileBalance,

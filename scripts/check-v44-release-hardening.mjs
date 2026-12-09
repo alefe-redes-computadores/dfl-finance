@@ -107,7 +107,7 @@ const component = manager.slice(
   manager.indexOf('export default function NativeNotificationManager')
 )
 ok(
-  /useEffect\(\(\)\s*=>\s*\{[\s\S]{0,1800}?consumeNotificationRoute\(\)/.test(component),
+  /useEffect\(\(\)\s*=>\s*\{[\s\S]{0,1800}?consumeNotificationRoute\(userId\)/.test(component),
   'consumeNotificationRoute não é chamado dentro de useEffect real'
 )
 

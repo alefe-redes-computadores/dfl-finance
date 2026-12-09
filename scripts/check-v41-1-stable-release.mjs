@@ -27,8 +27,8 @@ ok(native.includes("route: `/transactions/details?id=${transaction.id}`"), 'tran
 
 ok(manager.includes('lastNotificationRouteRef'), 'deduplicação de toque ausente')
 ok(manager.includes('DFL_NOTIFICATION_ROUTE_STORAGE_KEY'), 'fila curta de deep link ausente')
-ok(manager.includes('persistNotificationRoute(route)'), 'toque não é persistido antes da navegação')
-ok(manager.includes('consumeNotificationRoute()'), 'replay de deep link ausente')
+ok(manager.includes('persistNotificationRoute(route, userId, context)'), 'toque não é persistido antes da navegação')
+ok(manager.includes('consumeNotificationRoute(userId)'), 'replay de deep link ausente')
 ok(manager.includes('router.push(route)'), 'navegação de notificação ausente')
 
 ok(

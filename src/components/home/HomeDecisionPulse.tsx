@@ -13,13 +13,14 @@ type Props = HomeTrustInput & {
   transactions: HomeDecisionTransaction[]
   isDataReady: boolean
   upcomingAlerts: number
+  hideValues?:boolean
   onOpenAgenda: () => void
   onOpenSync: () => void
 }
 
 /** Resumo compacto; preserva Home, Comando e Centro Financeiro como autoridades. */
 export default function HomeDecisionPulse({
-  userId, context, transactions, isDataReady, upcomingAlerts, onOpenAgenda, onOpenSync,
+  userId, context, transactions, isDataReady, upcomingAlerts, onOpenAgenda, onOpenSync, hideValues=false,
   isOnline, isSyncing, hasSyncFailure, pendingCount, hasFinancialOutbox,
   isBalanceReconciling, balanceVerifiedAt, lastSuccessfulSyncAt,
 }: Props) {
@@ -73,7 +74,7 @@ export default function HomeDecisionPulse({
           <Activity size={17} className="mt-0.5 shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
           <div className="min-w-0">
             <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">O que mudou</p>
-            <p className="mt-0.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{activity}</p>
+            <p className="mt-0.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{hideValues?'Consulte os lançamentos para revisar as mudanças.':activity}</p>
             <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">Somente lançamentos deste dispositivo.</p>
           </div>
         </div>

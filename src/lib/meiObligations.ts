@@ -1,4 +1,6 @@
 /** R465 — apoio administrativo MEI. Não consulta nem substitui a Receita Federal. */
+import { isValidCnpj } from '@/lib/commercialIdentity'
+
 export type TaxRegime = 'unknown' | 'mei' | 'simples' | 'presumido' | 'real' | 'other'
 export type CommercialTaxProfile = {
   regime: TaxRegime
@@ -119,4 +121,20 @@ export function dasDisplayStatus(profile: CommercialTaxProfile, competence: stri
 
 export function estimatedDasnDue(year: number): string | null {
   return Number.isInteger(year) && year >= 2000 && year <= 2099 ? `${year + 1}-05-31` : null
+}
+
+/** A identificação cadastral é apenas estrutural; nunca confirma situação na Receita. */
+export function eligibleCommercialMeiProfiles(
+  rawProfiles: unknown,
+  organizations: readonly { id: string; owner_id: string; tax_id: string | null }[],
+  userId: string,
+): Array<{ organizationId: string; profile: CommercialTaxProfile }> {
+  if (!userId) return []
+  const profiles = normalizeCommercialTaxProfiles(rawProfiles)
+  return organizations.flatMap(org => {
+    if (org.owner_id !== userId || !ID.test(org.id) || !org.tax_id || !isValidCnpj(org.tax_id)) return []
+    const profile = profiles[org.id]
+    return profile?.regime === 'mei' && validCompetence(profile.startCompetence)
+      ? [{ organizationId: org.id, profile }] : []
+  })
 }

@@ -13,7 +13,15 @@ describe('R463 — acabamento visual sem mudança financeira', () => {
 
   test('Saldo continua acessível, privado e capaz de abrir as transações', () => {
     const code=read('src/app/(app)/home/page.tsx')
-    for (const anchor of ['data-r463-balance="compact"','setHideBalance(!hideBalance)','Saldo salvo no dispositivo','Saldo atualizado','formatCurrency(totalAccountsBalance)',"router.push('/transactions')"]) expect(code).toContain(anchor)
+    for (const anchor of ['data-r463-balance="compact"','void toggleOverviewPrivacy()','hide_overview_values:!hideBalance','preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values','aria-pressed={hideBalance}','Saldo salvo no dispositivo','Saldo atualizado','formatCurrency(totalAccountsBalance)',"router.push('/transactions')"]) expect(code).toContain(anchor)
+  })
+
+  test('Ocultação persiste e não exibe valores de compromissos antes de hidratar preferências',()=>{
+    const settings=read('src/lib/userSettings.ts')
+    expect(settings).toContain('hide_overview_values: raw.hide_overview_values === true')
+    const commitments=read('src/components/NotificationCommitmentsPanel.tsx')
+    expect(commitments).toContain("hideValues?'••••':money(item.amount)")
+    expect(commitments).toContain('loading||!settings||settings.preferences.hide_overview_values')
   })
 
   test('Nova despesa mantém edição, anexos, QR e CTA com safe-area', () => {

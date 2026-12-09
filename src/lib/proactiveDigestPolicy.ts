@@ -1,10 +1,12 @@
 /** R459 — decisão pura de agenda, sem I/O ou segunda contabilidade. */
 import type { ProactiveObservation, ProactiveFrequency } from '@/lib/proactiveObservations'
+import { normalizeNotificationLockscreen, type NotificationPrivacy, type NotificationLockscreen } from '@/lib/notificationPrivacy'
 
 export type ProactiveDigestSettings = {
   enabled: boolean
   frequency: ProactiveFrequency
-  privacy: 'private' | 'full'
+  privacy: NotificationPrivacy
+  lockscreen?: NotificationLockscreen
   hour: number
 }
 
@@ -15,6 +17,7 @@ export type ProactiveDigestPlan = {
   title: string
   body: string
   context: 'dfl' | 'personal'
+  lockscreen: NotificationLockscreen
   route: '/intelligence-center/observations'
 }
 
@@ -51,10 +54,13 @@ export function planProactiveDigest(
   // 2,050,000,000+ separa o ID do intervalo de IDs do motor antigo (<= 1,999,999,999).
   const id = 2050000000 + token % 40000000
   const fingerprint = stableHash(actionable.map(item => item.key).slice(0, 8).join('|')).toString(36)
-  const signature = `${context}:${day(at)}:${safeHour(settings.hour)}:${settings.frequency}:${fingerprint}:${settings.privacy}`
+  const lockscreen = normalizeNotificationLockscreen(settings.lockscreen)
+  const signature = `v2:${context}:${day(at)}:${safeHour(settings.hour)}:${settings.frequency}:${fingerprint}:${settings.privacy}:${lockscreen}`
   const title = settings.privacy === 'full'
     ? actionable[0].title.slice(0, 78)
     : 'Observações do Finance'
-  const body = `${actionable.length} ${actionable.length === 1 ? 'observação prioritária' : 'observações prioritárias'} ${context === 'dfl' ? 'da empresa' : 'pessoais'} para conferir. Abra para revisar dados atualizados.`
-  return { id, at, signature, title, body, context, route: '/intelligence-center/observations' }
+  const body = settings.privacy === 'private'
+    ? 'Há informações para conferir no DFL Finance.'
+    : `${actionable.length} ${actionable.length === 1 ? 'observação prioritária' : 'observações prioritárias'} ${context === 'dfl' ? 'da empresa' : 'pessoais'} para conferir. Abra para revisar dados atualizados.`
+  return { id, at, signature, title, body, context, lockscreen, route: '/intelligence-center/observations' }
 }

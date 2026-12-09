@@ -36,7 +36,8 @@ check('Scroll de página continua no layout',
   shell.includes("height: 'calc(68px + var(--safe-area-bottom) + 12px)'") &&
   !shell.includes('paddingBottom:'))
 const home=read(paths[1])
-for (const item of ['data-r463-balance="compact"','setHideBalance(!hideBalance)','totalAccountsBalance','balanceVerifiedAt','router.push(\'/transactions\')']) check(`Home preserva ${item}`,home.includes(item))
+for (const item of ['data-r463-balance="compact"','void toggleOverviewPrivacy()','hide_overview_values:!hideBalance','preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values','aria-pressed={hideBalance}','totalAccountsBalance','balanceVerifiedAt','router.push(\'/transactions\')']) check(`Home preserva ${item}`,home.includes(item))
+check('Privacidade usa a autoridade de preferências sem mudar cálculos', home.includes('await updateSettings({preferences:{hide_overview_values:!hideBalance}})') && read('src/lib/userSettings.ts').includes('hide_overview_values: raw.hide_overview_values === true') && tx.includes('privacyLoading||!privacySettings||privacySettings.preferences.hide_overview_values'))
 const nova=read(paths[2])
 for (const item of ['pb-[max(1.25rem,var(--safe-area-bottom))]','handleSave()','disabled={isSubmitting || uploading}','<MoneyInput','<ContextToggle />','setShowQRScanner(true)','setShowReceiptModal(true)']) check(`Formulário preserva ${item}`,nova.includes(item))
 const more=read(paths[3]);check('Mais compactado sem moldura duplicada',more.includes('data-r463-menu="compact"')&&!more.includes('rounded-[24px] border border-gray-200/70 dark:border-slate-700 shadow-sm p-2 space-y-1'))

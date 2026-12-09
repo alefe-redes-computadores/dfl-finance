@@ -110,12 +110,12 @@ ok(
 )
 
 ok(
-  manager.includes('persistNotificationRoute(route)'),
+  manager.includes('persistNotificationRoute(route, userId, context)'),
   'persistência do deep-link foi perdida'
 )
 
 ok(
-  manager.includes('consumeNotificationRoute()'),
+  manager.includes('consumeNotificationRoute(userId)'),
   'replay do deep-link foi perdido'
 )
 

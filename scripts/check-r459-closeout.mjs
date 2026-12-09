@@ -33,7 +33,7 @@ const checks = [
   ['Privacidade padrão', settings.includes("notification_privacy: 'private'") && policy.includes("settings.privacy === 'full'")],
   ['Teste nativo abre a Central', native.includes("managedBy: 'dfl-finance-test', route: '/notification-center'")],
   ['Replay de rota revalidado', manager.includes('normalizeNativeNotificationRoute(parsed.route)')],
-  ['Ação de navegação mantida', manager.includes('persistNotificationRoute(route)')],
+  ['Ação de navegação mantida', manager.includes('persistNotificationRoute(route, userId, context)')],
   ['Status da Action não é notificação', updates.includes('Última Action') && !service.includes('Notification.requestPermissions')],
   ['Falha e expiração distinguíveis', updates.includes("kind === 'failed'") && updates.includes("kind === 'expired'")],
   ['Sem token do GitHub', !/GITHUB_TOKEN|Bearer|service_role/.test(service)],

@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useContext_ } from '@/components/ContextToggle'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import {
@@ -42,12 +43,24 @@ const formatDate = (value: string) => {
 }
 
 export default function CommercialMeiPage() {
+  return <Suspense fallback={<p role="status" className="p-4 text-sm text-slate-500">Carregando controle fiscal…</p>}><CommercialMeiContent /></Suspense>
+}
+
+function CommercialMeiContent() {
   const router = useRouter()
+  const params = useSearchParams()
+  const requestedOrg = params.get('organizationId')
+  const requestedCompetence = params.get('competence')
+  const { appMode, effectiveContext, setContext } = useContext_()
   const { user } = useAuth()
   const { settings, loading: settingsLoading, updateSettings } = useUserSettings()
   const { showToast } = useToast()
   const haptic = useHapticFeedback()
-  const [organizations, setOrganizations] = useState<Organization[]>([])
+  const authorized = appMode === 'full' && effectiveContext === 'dfl' && !!user?.id && settings !== null && settings.user_id === user.id && settings.app_mode === 'full'
+  const requestScope = authorized ? JSON.stringify([user?.id, requestedOrg]) : ''
+  const [organizationSnapshot, setOrganizationSnapshot] = useState<{ scope: string; rows: Organization[] } | null>(null)
+  const organizations = requestScope && organizationSnapshot?.scope === requestScope ? organizationSnapshot.rows : []
+  const requestVersion = useRef(0)
   const [selectedId, setSelectedId] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -56,7 +69,8 @@ export default function CommercialMeiPage() {
   const [startDraft, setStartDraft] = useState('')
 
   const refresh = useCallback(async () => {
-    if (!user?.id) { setLoading(false); return }
+    const version = ++requestVersion.current
+    if (!user?.id || !requestScope) { setLoading(false); return }
     setLoading(true)
     setLoadError('')
     try {
@@ -65,25 +79,29 @@ export default function CommercialMeiPage() {
         .order('created_at', { ascending: false })
       if (error) throw error
       const rows = (data || []) as Organization[]
-      setOrganizations(rows)
-      setSelectedId(current => rows.some(item => item.id === current) ? current : rows[0]?.id || '')
+      if (version !== requestVersion.current) return
+      setOrganizationSnapshot({ scope: requestScope, rows })
+      setSelectedId(current => requestedOrg !== null
+        ? (rows.some(item => item.id === requestedOrg) ? requestedOrg : '')
+        : (rows.some(item => item.id === current) ? current : rows[0]?.id || ''))
     } catch {
-      setLoadError('Não foi possível consultar organizações. Verifique a conexão.')
-    } finally { setLoading(false) }
-  }, [user?.id])
-  useEffect(() => { void refresh() }, [refresh])
+      if (version === requestVersion.current) setLoadError('Não foi possível consultar organizações. Verifique a conexão.')
+    } finally { if (version === requestVersion.current) setLoading(false) }
+  }, [user?.id, requestScope, requestedOrg])
+  const invalidateRequest = useCallback(() => { requestVersion.current++ }, [])
+  useEffect(() => { void refresh(); return invalidateRequest }, [refresh, invalidateRequest])
 
   const profiles = useMemo(() => normalizeCommercialTaxProfiles(settings?.preferences.commercial_tax_profiles),
     [settings?.preferences.commercial_tax_profiles])
   const selected = organizations.find(item => item.id === selectedId)
-  const profile: CommercialTaxProfile = profiles[selectedId] || defaultTaxProfile()
+  const profile: CommercialTaxProfile = (selected && profiles[selected.id]) || defaultTaxProfile()
   useEffect(() => {
     setRegimeDraft(profile.regime)
     setStartDraft(profile.startCompetence)
   }, [selectedId, profile.regime, profile.startCompetence])
 
   const saveProfiles = async (next: CommercialTaxProfile, message: string) => {
-    if (!selectedId || !settings || busy) return
+    if (!authorized || !selected || !settings || busy || loading || loadError) return
     setBusy(true)
     try {
       const result = await updateSettings({ preferences: {
@@ -134,6 +152,8 @@ export default function CommercialMeiPage() {
   const alertEnabled = settings?.preferences.push_notifications === true &&
     settings?.preferences.notification_categories?.taxes === true
 
+  if (!authorized) return <main className="mx-auto max-w-2xl space-y-3 p-4"><section className={panel}><h1 className="font-bold">Obrigações do negócio</h1><p className="mt-2 text-sm text-slate-500">Disponível somente no contexto empresarial autorizado.</p>{appMode === 'full' && settings?.app_mode === 'full' && <button type="button" className="mt-3 min-h-11 rounded-xl bg-teal-600 px-4 text-sm font-bold text-white" onClick={() => setContext('dfl')}>Abrir contexto empresarial</button>}<button type="button" className="mt-3 block min-h-11 text-sm text-slate-500" onClick={() => router.back()}>Voltar</button></section></main>
+
   return (
     <main className="mx-auto max-w-2xl space-y-3.5 px-4 pb-32 pt-4 text-slate-900 dark:text-slate-100">
       <header className="flex items-center gap-3 pb-1">
@@ -154,6 +174,7 @@ export default function CommercialMeiPage() {
         </div>
         {loading && <p className="text-xs text-slate-500">Conferindo empresas cadastradas…</p>}
         {loadError && <p role="alert" className="text-xs text-rose-600">{loadError}</p>}
+        {!loading && !loadError && requestedOrg !== null && !organizations.some(item => item.id === requestedOrg) && <p role="alert" className="text-xs text-amber-600">A organização indicada pelo aviso não está disponível nesta conta. Selecione outra empresa apenas se desejar consultá-la.</p>}
         {!loading && !loadError && organizations.length === 0 && <div className="space-y-2">
           <p className="text-xs text-slate-500">Cadastre primeiro uma organização com CNPJ na Gestão Comercial.</p>
           <button type="button" onClick={() => router.push('/commercial')} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-600 text-xs font-bold text-white">Cadastrar organização <ChevronRight size={15}/></button>
@@ -209,13 +230,14 @@ export default function CommercialMeiPage() {
               <button type="button" onClick={() => void openOfficial(OFFICIAL_DAS_URL)}
                 className="flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-teal-600 px-3 text-[11px] font-bold text-white">Emitir no PGMEI <ArrowUpRight size={13}/></button>
             </div>
+            {selectedId === requestedOrg && validCompetence(requestedCompetence) && <p role="status" className="rounded-xl bg-teal-500/10 p-3 text-xs text-teal-700 dark:text-teal-300">{months.includes(requestedCompetence) ? `Competência do aviso: ${formatMonth(requestedCompetence)}` : `A competência ${formatMonth(requestedCompetence)} não está disponível no intervalo atual.`}</p>}
             {months.length === 0 && <p className="text-xs text-slate-500">Salve uma competência inicial válida para começar o acompanhamento.</p>}
             <div className="space-y-2">
               {months.map(month => {
                 const due = estimatedDasDue(month)
                 const status = dasDisplayStatus(profile, month)
                 const confirmed = status === 'confirmed-manually'
-                return <article key={month} className="flex min-h-18 items-center gap-3 rounded-[16px] border border-slate-200 p-3 dark:border-slate-700">
+                return <article key={month} className={`flex min-h-18 items-center gap-3 rounded-[16px] border p-3 ${selectedId === requestedOrg && month === requestedCompetence ? 'border-teal-500/60 bg-teal-500/5' : 'border-slate-200 dark:border-slate-700'}`}>
                   <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] ${confirmed ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>
                     {confirmed ? <ClipboardCheck size={18}/> : <CalendarClock size={18}/>}
                   </span>

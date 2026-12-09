@@ -67,6 +67,10 @@ type PullResult = {
 }
 
 type SyncSnapshot = {
+  ownerId: string | null
+  sessionEpoch: number
+  pendingVerified: boolean
+  lastSyncAttemptAt: string | null
   syncStatus: SyncStatus
   isOnline: boolean
   pendingCount: number
@@ -79,6 +83,10 @@ type SyncSnapshot = {
 }
 
 const SERVER_SNAPSHOT: SyncSnapshot = {
+  ownerId: null,
+  sessionEpoch: 0,
+  pendingVerified: false,
+  lastSyncAttemptAt: null,
   syncStatus: 'idle',
   isOnline: true,
   pendingCount: 0,
@@ -98,6 +106,11 @@ let snapshot: SyncSnapshot = {
 const listeners = new Set<() => void>()
 
 let currentUserId: string | null = null
+let sessionEpoch = 0
+let activeSyncEpoch = -1
+let balanceFlight: { epoch: number; promise: Promise<boolean> } | null = null
+const scopeCurrent = (userId: string, epoch: number) => currentUserId === userId && sessionEpoch === epoch
+const emptyScopeResult = (): SyncCycleResult => ({success:false,pushFailures:0,pendingCount:0,pullSuccess:false,pullFailedTables:[]})
 let runtimeInitialized = false
 let pendingSubscription: { unsubscribe: () => void } | null = null
 let activeSyncPromise: Promise<SyncCycleResult> | null = null
@@ -120,6 +133,10 @@ function setSnapshot(patch: Partial<SyncSnapshot>) {
   const next = { ...snapshot, ...patch }
 
   if (
+    next.ownerId === snapshot.ownerId &&
+    next.sessionEpoch === snapshot.sessionEpoch &&
+    next.pendingVerified === snapshot.pendingVerified &&
+    next.lastSyncAttemptAt === snapshot.lastSyncAttemptAt &&
     next.syncStatus === snapshot.syncStatus &&
     next.isOnline === snapshot.isOnline &&
     next.pendingCount === snapshot.pendingCount &&
@@ -231,16 +248,18 @@ function watchPendingCount(userId: string | null) {
     return
   }
 
+  const epoch = sessionEpoch
   pendingSubscription = liveQuery(async () => {
     const [count, outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).count(), db.financialOutbox.get(userId)])
     return { count, hasOutbox: Boolean(outbox) }
   }).subscribe({
     next: ({ count, hasOutbox }) => {
-      if (currentUserId === userId) {
-        setSnapshot({ pendingCount: count, hasFinancialOutbox: hasOutbox })
+      if (scopeCurrent(userId, epoch)) {
+        setSnapshot({ pendingCount: count, hasFinancialOutbox: hasOutbox, pendingVerified: true })
       }
     },
     error: (error) => {
+      if (scopeCurrent(userId, epoch)) setSnapshot({pendingVerified:false})
       console.error('[SYNC] Falha ao observar fila local:', error)
     },
   })
@@ -266,7 +285,13 @@ export function configureSyncEngine(userId: string | null) {
   }
 
   currentUserId = userId
-  setSnapshot({ lastSuccessfulSyncAt: null, lastSyncError: null, balanceVerifiedAt: null, pendingCount: 0, hasFinancialOutbox: false })
+  const epoch = ++sessionEpoch
+  // Pending forced requests belong to the previous session, never the next account.
+  queuedForceRequest = null
+  queuedForcePromise = null
+  setSnapshot({ ownerId:userId, sessionEpoch:epoch, pendingVerified:false, lastSyncAttemptAt:null,
+    lastSuccessfulSyncAt:null, lastSyncError:null, balanceVerifiedAt:null, pendingCount:0, hasFinancialOutbox:false,
+    isSyncing:false, isBalanceReconciling:false, syncStatus:online?'online':'offline' })
   watchPendingCount(userId)
 
   if (userId && online) {
@@ -279,7 +304,7 @@ export function configureSyncEngine(userId: string | null) {
      */
     void reconcileAccountBalancesFast(userId)
       .finally(() => {
-        void processSyncQueue(false)
+        if (scopeCurrent(userId, epoch)) void processSyncQueue(false)
       })
   }
 }
@@ -297,7 +322,7 @@ export function getServerSyncSnapshot() {
   return SERVER_SNAPSHOT
 }
 
-export async function refreshPendingCount(userId = currentUserId) {
+export async function refreshPendingCount(userId = currentUserId, epoch = sessionEpoch) {
   if (!userId) {
     if (!currentUserId) {
       setSnapshot({ pendingCount: 0, hasFinancialOutbox: false })
@@ -305,10 +330,10 @@ export async function refreshPendingCount(userId = currentUserId) {
     return 0
   }
 
-  const count = await db.syncQueue.where('user_id').equals(userId).count()
+  const [count, outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).count(),db.financialOutbox.get(userId)])
 
-  if (currentUserId === userId) {
-    setSnapshot({ pendingCount: count })
+  if (scopeCurrent(userId, epoch)) {
+    setSnapshot({ pendingCount: count, hasFinancialOutbox: Boolean(outbox), pendingVerified: true })
   }
 
   return count
@@ -340,10 +365,17 @@ function isRetryDue(item: LocalSyncQueue) {
 export async function reconcileAccountBalancesFast(
   userId = currentUserId
 ): Promise<boolean> {
-  if (!userId || !snapshot.isOnline) {
-    return false
-  }
+  if (!userId || currentUserId !== userId || !snapshot.isOnline) return false
+  const epoch = sessionEpoch
+  if (balanceFlight?.epoch === epoch) return balanceFlight.promise
+  const promise = performAccountReconciliation(userId,epoch)
+  const flight = {epoch,promise}
+  balanceFlight = flight
+  void promise.finally(()=>{if(balanceFlight===flight)balanceFlight=null})
+  return promise
+}
 
+async function performAccountReconciliation(userId: string, epoch: number): Promise<boolean> {
   setSnapshot({ isBalanceReconciling: true })
 
   try {
@@ -359,8 +391,9 @@ export async function reconcileAccountBalancesFast(
         pendingOutbox?.queue ?? []
       )
 
+    if (!scopeCurrent(userId, epoch)) return false
     const remoteAccounts = await fetchRemoteSyncRows('accounts', userId)
-    if (currentUserId !== userId) return false
+    if (!scopeCurrent(userId, epoch)) return false
     const remoteIds = new Set(
       remoteAccounts
         .map((item: any) => item?.id)
@@ -373,7 +406,7 @@ export async function reconcileAccountBalancesFast(
       db.syncQueue,
       db.financialOutbox,
       async () => {
-      if (currentUserId !== userId) {
+      if (!scopeCurrent(userId, epoch)) {
         throw new Error('Reconciliação interrompida por troca de usuário.')
       }
 
@@ -391,7 +424,7 @@ export async function reconcileAccountBalancesFast(
         )
 
       for (const remoteAccount of remoteAccounts) {
-        if (currentUserId !== userId) {
+        if (!scopeCurrent(userId, epoch)) {
           throw new Error('Reconciliação interrompida por troca de usuário.')
         }
 
@@ -410,6 +443,7 @@ export async function reconcileAccountBalancesFast(
           .first()
 
         if (activeQueue) continue
+        if (!scopeCurrent(userId, epoch)) throw new Error('Reconciliação interrompida por troca de sessão.')
 
         await db.accounts.put({
           ...remoteAccount,
@@ -438,7 +472,7 @@ export async function reconcileAccountBalancesFast(
         )
         .map((account: any) => account.id)
 
-      if (currentUserId !== userId) {
+      if (!scopeCurrent(userId, epoch)) {
         throw new Error('Reconciliação interrompida por troca de usuário.')
       }
 
@@ -448,7 +482,7 @@ export async function reconcileAccountBalancesFast(
     })
 
     const verifiedAt = new Date().toISOString()
-    if (currentUserId !== userId) return false
+    if (!scopeCurrent(userId, epoch)) return false
 
     const [remainingAccountQueue, remainingOutbox] = await Promise.all([
       db.syncQueue
@@ -465,7 +499,7 @@ export async function reconcileAccountBalancesFast(
         remainingOutbox?.queue ?? []
       ).size
 
-    if (currentUserId !== userId) return false
+    if (!scopeCurrent(userId, epoch)) return false
     setSnapshot({ balanceVerifiedAt: stillProtected ? null : verifiedAt })
     renderLog('Saldos das contas reconciliados com prioridade.', 'success')
     return true
@@ -476,12 +510,13 @@ export async function reconcileAccountBalancesFast(
     )
     return false
   } finally {
-    setSnapshot({ isBalanceReconciling: false })
+    if (scopeCurrent(userId, epoch)) setSnapshot({ isBalanceReconciling: false })
   }
 }
 
 async function healOrphanAccountSyncStates(
-  userId: string
+  userId: string,
+  epoch: number
 ): Promise<number> {
   /*
    * V67 — autocura explícita de contas órfãs.
@@ -527,6 +562,7 @@ async function healOrphanAccountSyncStates(
     return 0
   }
 
+  if (!scopeCurrent(userId,epoch)) return 0
   const { data, error } = await supabase
     .from('accounts')
     .select('*')
@@ -539,7 +575,7 @@ async function healOrphanAccountSyncStates(
     )
   }
 
-  if (currentUserId !== userId) return 0
+  if (!scopeCurrent(userId,epoch)) return 0
   const remoteAccounts = data ?? []
 
   if (remoteAccounts.length === 0) {
@@ -552,6 +588,7 @@ async function healOrphanAccountSyncStates(
     db.syncQueue,
     async () => {
       for (const remoteAccount of remoteAccounts) {
+        if (!scopeCurrent(userId,epoch)) throw new Error('Revisão interrompida por troca de sessão.')
         /*
          * Revalida dentro da transação: uma edição legítima pode ter
          * criado fila entre a leitura inicial e a aplicação da cura.
@@ -580,6 +617,7 @@ async function healOrphanAccountSyncStates(
         ) {
           continue
         }
+        if (!scopeCurrent(userId,epoch)) throw new Error('Revisão interrompida por troca de sessão.')
 
         await db.accounts.put({
           ...remoteAccount,
@@ -623,7 +661,8 @@ async function healOrphanAccountSyncStates(
 
 async function pullRemoteChanges(
   userId: string,
-  force = false
+  force = false,
+  epoch = sessionEpoch
 ): Promise<PullResult> {
   if (!snapshot.isOnline) {
     return {
@@ -649,6 +688,7 @@ async function pullRemoteChanges(
     let skippedProtectedRemoteRows = false
 
     for (const tableName of SYNC_TABLES) {
+      if (!scopeCurrent(userId,epoch)) return {success:false,failedTables:[]}
       let effectiveLastPull = storedLastPull
 
       try {
@@ -669,8 +709,9 @@ async function pullRemoteChanges(
       try {
         const overlap = effectiveLastPull === '2000-01-01T00:00:00.000Z' ? undefined :
           new Date(Math.max(0, Date.parse(effectiveLastPull) - 5 * 60_000)).toISOString()
+        if (!scopeCurrent(userId,epoch)) return {success:false,failedTables:[]}
         remoteData = await fetchRemoteSyncRows(tableName, userId, overlap)
-        if (currentUserId !== userId) return { success: false, failedTables: [] }
+        if (!scopeCurrent(userId,epoch)) return { success: false, failedTables: [] }
         for (const row of remoteData) {
           if (typeof row.updated_at === 'string' && Date.parse(row.updated_at) >= Date.parse(remoteHighWater)) remoteHighWater = row.updated_at
         }
@@ -684,6 +725,7 @@ async function pullRemoteChanges(
       await db.transaction('rw', db.table(tableName), db.syncQueue, async () => {
         const latestQueue = await db.syncQueue.where('user_id').equals(userId)
           .filter(item => item.table === tableName).toArray()
+        if (!scopeCurrent(userId,epoch)) throw new Error('Recebimento interrompido por troca de sessão.')
         const protectedNow = new Set(latestQueue.map(item => item.record_id))
         const safeRows = remoteData.filter(item => !protectedNow.has(item.id))
         if (safeRows.length < remoteData.length) skippedProtectedRemoteRows = true
@@ -696,12 +738,14 @@ async function pullRemoteChanges(
           const currentLocal = await db.table(tableName).where('user_id').equals(userId).toArray()
           const stale = currentLocal.filter(item => item.sync_status === 'synced' &&
             !remoteIds.has(item.id) && !protectedNow.has(item.id)).map(item => item.id)
+          if (!scopeCurrent(userId,epoch)) throw new Error('Recebimento interrompido por troca de sessão.')
           if (stale.length) await db.table(tableName).bulkDelete(stale)
         }
       })
 
     }
 
+    if (!scopeCurrent(userId,epoch)) return {success:false,failedTables:[]}
     if (failedTables.length === 0) {
       /*
        * Nunca avance o cursor além de uma linha remota que foi ignorada
@@ -753,10 +797,12 @@ async function pullRemoteChanges(
 async function runSyncCycle(
   userId: string,
   forcePull: boolean,
-  forcePushRetry = false
+  forcePushRetry = false,
+  epoch = sessionEpoch
 ): Promise<SyncCycleResult> {
+  if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
   if (!snapshot.isOnline) {
-    const pendingCount = await refreshPendingCount(userId)
+    const pendingCount = await refreshPendingCount(userId,epoch)
 
     return {
       success: false,
@@ -777,7 +823,9 @@ async function runSyncCycle(
   try {
     pushFailures = await pushAtomicFinancialBatch(userId, forcePushRetry, isRetryDue)
 
-    const pullResult = await pullRemoteChanges(userId, forcePull)
+    if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
+    const pullResult = await pullRemoteChanges(userId, forcePull,epoch)
+    if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
 
     /*
      * V67 — segunda barreira determinística.
@@ -786,7 +834,7 @@ async function runSyncCycle(
      */
     if (pullResult.success) {
       try {
-        await healOrphanAccountSyncStates(userId)
+        await healOrphanAccountSyncStates(userId,epoch)
       } catch (error: any) {
         renderLog(
           `Autocura de contas não concluída: ${error?.message || 'erro desconhecido'}`,
@@ -795,7 +843,8 @@ async function runSyncCycle(
       }
     }
 
-    const remainingPendingCount = await refreshPendingCount(userId)
+    if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
+    const remainingPendingCount = await refreshPendingCount(userId,epoch)
 
     const success =
       pushFailures === 0 &&
@@ -803,10 +852,13 @@ async function runSyncCycle(
       !(await db.financialOutbox.get(userId)) &&
       pullResult.success
 
-    if (currentUserId === userId) {
+    if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
+    if (scopeCurrent(userId,epoch)) {
       const pending = await getPendingSyncItems(userId)
+      if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
       const firstError = pending.find(item => item.last_error)?.last_error
       setSnapshot({
+        lastSyncAttemptAt: new Date().toISOString(),
         ...(success ? { lastSuccessfulSyncAt: new Date().toISOString() } : {}),
         lastSyncError: success ? null : firstError || (pullResult.success ? 'Confirmação remota pendente.' : 'Recebimento remoto incompleto.'),
       })
@@ -820,12 +872,13 @@ async function runSyncCycle(
     }
   } catch (error: any) {
     console.error('[SYNC] Falha crítica no ciclo:', error)
-    if (currentUserId === userId) setSnapshot({ lastSyncError: error?.message || 'Ciclo incompleto.' })
+    if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
+    setSnapshot({ lastSyncAttemptAt: new Date().toISOString(), lastSyncError: error?.message || 'Ciclo incompleto.' })
 
     return {
       success: false,
       pushFailures: pushFailures + 1,
-      pendingCount: await refreshPendingCount(userId),
+      pendingCount: await refreshPendingCount(userId,epoch),
       pullSuccess: false,
       pullFailedTables: [],
     }
@@ -833,7 +886,7 @@ async function runSyncCycle(
     const online =
       typeof navigator !== 'undefined' ? navigator.onLine : snapshot.isOnline
 
-    setSnapshot({
+    if (scopeCurrent(userId,epoch)) setSnapshot({
       isSyncing: false,
       isOnline: online,
       syncStatus: online ? 'online' : 'offline',
@@ -856,10 +909,13 @@ function startSyncCycle(
   }
 
   const userId = currentUserId
+  const epoch = sessionEpoch
+  activeSyncEpoch = epoch
   const running = runSyncCycle(
     userId,
     forcePull,
-    forcePushRetry
+    forcePushRetry,
+    epoch
   )
   const wrapped = running.finally(() => {
     if (activeSyncPromise === wrapped) {
@@ -878,6 +934,14 @@ export function processSyncQueue(
   ensureRuntime()
 
   if (activeSyncPromise) {
+    const owner = currentUserId
+    const epoch = sessionEpoch
+    if (!owner) return Promise.resolve(emptyScopeResult())
+    if (activeSyncEpoch !== epoch) {
+      // Keep the global single-flight, but never return another account's ACK.
+      const afterPrevious = () => scopeCurrent(owner,epoch) ? processSyncQueue(forcePull,forcePushRetry) : emptyScopeResult()
+      return activeSyncPromise.then(afterPrevious,afterPrevious)
+    }
     if (
       !forcePull &&
       !forcePushRetry
@@ -898,6 +962,7 @@ export function processSyncQueue(
       const running = activeSyncPromise
 
       const runQueued = () => {
+        if (!scopeCurrent(owner,epoch)) return emptyScopeResult()
         const request = queuedForceRequest ?? {
           forcePull: false,
           forcePushRetry: false,

@@ -6,12 +6,13 @@ import { ToastProvider, useToast } from '@/contexts/ToastContext'
 
 jest.mock('@/lib/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'test-user' } }) }))
 jest.mock('@/lib/syncEngine', () => {
-  const snapshot = { isOnline: true, pendingCount: 2 }
+  const snapshot = { ownerId:'test-user', sessionEpoch:1, pendingVerified:true, isOnline: true, pendingCount: 2, lastSuccessfulSyncAt:'2026-12-09T12:00:00Z' }
+  const serverSnapshot={ownerId:null,sessionEpoch:0,pendingVerified:false,isOnline:true,pendingCount:0,lastSuccessfulSyncAt:null}
   return {
     configureSyncEngine: jest.fn(),
     subscribeSyncSnapshot: () => () => {},
     getSyncSnapshot: () => snapshot,
-    getServerSyncSnapshot: () => snapshot,
+    getServerSyncSnapshot: () => serverSnapshot,
     processSyncQueue: jest.fn().mockRejectedValue(new Error('offline race')),
     getSyncQueueDiagnostics: jest.fn().mockResolvedValue([]),
   }

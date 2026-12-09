@@ -104,12 +104,12 @@ ok(
   'deep links contextuais de notificação incompletos'
 )
 ok(
-  /useEffect\(\(\)\s*=>\s*\{[\s\S]{0,1800}?consumeNotificationRoute\(\)/.test(manager),
+  /useEffect\(\(\)\s*=>\s*\{[\s\S]{0,1800}?consumeNotificationRoute\(userId\)/.test(manager),
   'replay real do deep link de notificação ausente'
 )
 ok(
   manager.includes('lastNotificationRouteRef') &&
-  manager.includes('persistNotificationRoute(route)'),
+  manager.includes('persistNotificationRoute(route, userId, context)'),
   'deduplicação/persistência de toque ausentes'
 )
 

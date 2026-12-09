@@ -1,7 +1,8 @@
 /** R458 — apresentação proativa derivada somente dos motores financeiros oficiais.
  * Não calcula saldos, não persiste movimentações e não envia dados ao provedor IA.
  */
-import type { FinancialIntelligenceOutput, InsightConfidence, InsightSeverity } from '@/lib/financial-intelligence'
+import type { FinancialIntelligenceOutput, InsightConfidence, InsightSeverity, InsightRecordRef } from '@/lib/financial-intelligence'
+import { selectInsightComparison, selectInsightRecordRefs, type InsightComparison } from '@/lib/insightEvidencePresentation'
 import type { MonthlyReview } from '@/lib/financeMonthlyReview'
 
 export type ProactiveFrequency = 'daily' | 'weekly' | 'off'
@@ -16,6 +17,8 @@ export type ProactiveObservation = {
   confidence: InsightConfidence
   priority: number
   evidence: string
+  comparison?: InsightComparison
+  relatedRecords?: InsightRecordRef[]
   route: string
   actionLabel: string
 }
@@ -106,7 +109,8 @@ export function buildProactiveObservations(
       why: insight.explanation?.why || 'Sinal calculado pelo motor de inteligência a partir dos registros disponíveis neste dispositivo.',
       period: insight.explanation?.period || monthLabel(current.month),
       severity, confidence, priority: Math.min(100, Math.max(0, Number(insight.priorityScore) || 50)),
-      evidence, route: safeRoute(insight.explanation?.actionRoute),
+      evidence, comparison: selectInsightComparison(insight), relatedRecords: selectInsightRecordRefs(insight.relatedRecords, context),
+      route: safeRoute(insight.explanation?.actionRoute),
       actionLabel: insight.explanation?.actionRoute ? (insight.explanation.actionLabel || 'Entender observação') : 'Entender na Central',
     })
   }
@@ -159,4 +163,22 @@ export function observationVisibility(
   if (item.snoozedUntil && Date.parse(item.snoozedUntil) > now.getTime()) return 'snoozed'
   const windowMs = frequency === 'weekly' ? 7 * 86400000 : 86400000
   return now.getTime() - Date.parse(item.seenAt) < windowMs ? 'reviewed' : 'active'
+}
+
+/** FIN-B01: historical review metadata survives disappearance or reappearance of a signal.
+ * No old amount, explanation, severity or evidence is reconstructed.
+ */
+export function historicalReviewRows(history: readonly ProactiveHistoryEntry[], displayedKeys: readonly string[], context: 'dfl'|'personal', now: Date) {
+  const displayed=new Set(displayedKeys)
+  return normalizeProactiveHistory(history,now)
+    .filter(entry=>entry.key.startsWith(context+':')&&!displayed.has(entry.key))
+    .map(entry=>{
+      const [,source,period]=entry.key.split(':')
+      return {
+        key:entry.key,seenAt:entry.seenAt,
+        title:source==='monthly-close'?'Fechamento mensal revisado':source==='data-quality'?'Qualidade dos registros revisada':'Observação financeira revisada',
+        period:isoMonth(period||'')?monthLabel(period):null,
+        snoozedUntil:entry.snoozedUntil&&Date.parse(entry.snoozedUntil)>now.getTime()?entry.snoozedUntil:undefined,
+      }
+    })
 }

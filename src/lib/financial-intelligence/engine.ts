@@ -19,6 +19,7 @@ import type {
   FinancialIntelligenceOutput,
   InsightConfidence,
   IntelligenceTransactionLike,
+  InsightRecordRef,
 } from './types'
 
 const safeNumber = (value: unknown) => {
@@ -415,6 +416,17 @@ export function buildFinancialIntelligence({
         budget.context === context
     )
 
+  // FIN-PERF01: the same immutable projection feeds every budget calculation.
+  // calculateBudgetMetrics filters into its own arrays and does not mutate inputs.
+  const budgetTransactions = contextBudgets.length ? realized.map(transaction => ({
+    id: transaction.id,
+    context: transaction.context || undefined,
+    category_id: transaction.category_id,
+    type: transaction.type || undefined,
+    status: transaction.status || undefined,
+    date: transaction.date || undefined,
+    amount: safeNumber(transaction.amount),
+  })) : []
   const budgetSnapshots =
     contextBudgets.map((budget) => {
       const metrics =
@@ -433,31 +445,7 @@ export function buildFinancialIntelligence({
             created_at:
               budget.created_at,
           },
-          transactions:
-            realized.map(
-              (transaction) => ({
-                id:
-                  transaction.id,
-                context:
-                  transaction.context ||
-                  undefined,
-                category_id:
-                  transaction.category_id,
-                type:
-                  transaction.type ||
-                  undefined,
-                status:
-                  transaction.status ||
-                  undefined,
-                date:
-                  transaction.date ||
-                  undefined,
-                amount:
-                  safeNumber(
-                    transaction.amount
-                  ),
-              })
-            ),
+          transactions: budgetTransactions,
           referenceDate: now,
         })
 
@@ -815,6 +803,22 @@ export function buildFinancialIntelligence({
 
   const insights: FinancialInsight[] = []
 
+  const reference = (kind: InsightRecordRef['kind'], id: unknown): InsightRecordRef[] =>
+    typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id) ? [{kind,id,context}] : []
+  const transactionReferences = (rows: readonly { id?: string; context?: string | null; type?: string | null; category_id?: string | null }[], predicate: (row: typeof rows[number]) => boolean = () => true): InsightRecordRef[] => {
+    const result: InsightRecordRef[] = []
+    const seen = new Set<string>()
+    for (const row of rows) {
+      if (row.context !== context || !predicate(row) || !row.id || seen.has(row.id)) continue
+      const refs = reference('transaction', row.id)
+      if (!refs.length) continue
+      seen.add(row.id)
+      result.push(...refs)
+      if (result.length >= 8) break
+    }
+    return result
+  }
+
   const addInsight = (
     insight:
       Omit<FinancialInsight, 'sampleSize' | 'confidence'> & {
@@ -954,6 +958,7 @@ export function buildFinancialIntelligence({
     if (expenseMonthDelta >= 20) {
       addInsight({
         id: 'expense-month-spike',
+        relatedRecords: transactionReferences(currentMonth, isExpenseTransaction),
         type: 'expense_trend',
         severity:
           expenseMonthDelta >= 40
@@ -973,6 +978,7 @@ export function buildFinancialIntelligence({
     } else if (expenseMonthDelta <= -15) {
       addInsight({
         id: 'expense-month-improvement',
+        relatedRecords: transactionReferences(currentMonth, isExpenseTransaction),
         type: 'expense_trend',
         severity: 'opportunity',
         title: 'Despesas recuaram',
@@ -1001,6 +1007,7 @@ export function buildFinancialIntelligence({
     if (incomeMonthDelta <= -20) {
       addInsight({
         id: 'income-month-drop',
+        relatedRecords: transactionReferences(currentMonth, row => row.type === 'income'),
         type: 'income_trend',
         severity:
           incomeMonthDelta <= -40
@@ -1020,6 +1027,7 @@ export function buildFinancialIntelligence({
     } else if (incomeMonthDelta >= 20) {
       addInsight({
         id: 'income-month-growth',
+        relatedRecords: transactionReferences(currentMonth, row => row.type === 'income'),
         type: 'income_trend',
         severity: 'opportunity',
         title: 'Receitas ganharam força',
@@ -1048,6 +1056,7 @@ export function buildFinancialIntelligence({
   ) {
     addInsight({
       id: 'expense-week-spike',
+        relatedRecords: transactionReferences(currentWeek, isExpenseTransaction),
       type: 'weekly_expense',
       severity: 'attention',
       title: 'Semana mais cara',
@@ -1122,6 +1131,7 @@ export function buildFinancialIntelligence({
   ) {
     addInsight({
       id: 'category-concentration',
+      relatedRecords: transactionReferences(currentMonth, row => isExpenseTransaction(row) && (row.category_id || '__uncategorized__') === leadingCategory.id),
       type: 'category_concentration',
       severity:
         leadingCategory.share >= 0.65
@@ -1151,6 +1161,7 @@ export function buildFinancialIntelligence({
 
     addInsight({
       id: `category-spike-${category.id}`,
+      relatedRecords: transactionReferences(currentMonth, row => isExpenseTransaction(row) && (row.category_id || '__uncategorized__') === category.id),
       type: 'category_spike',
       severity: 'attention',
       title: `${category.name} acelerou`,
@@ -1237,6 +1248,7 @@ export function buildFinancialIntelligence({
       addInsight({
         id:
           `budget-over-${budget.id || name}`,
+        relatedRecords: [...reference('budget', budget.id), ...transactionReferences(metrics.transactions)],
         type: 'budget_risk',
         severity: 'warning',
         confidence: 'high',
@@ -1275,6 +1287,7 @@ export function buildFinancialIntelligence({
       addInsight({
         id:
           `budget-warning-${budget.id || name}`,
+        relatedRecords: [...reference('budget', budget.id), ...transactionReferences(metrics.transactions)],
         type: 'budget_risk',
         severity:
           metrics.percent >= 90
@@ -1320,6 +1333,7 @@ export function buildFinancialIntelligence({
       addInsight({
         id:
           `budget-pace-${budget.id || name}`,
+        relatedRecords: [...reference('budget', budget.id), ...transactionReferences(metrics.transactions)],
         type: 'budget_pace',
         severity: 'attention',
         confidence: 'medium',
@@ -1380,6 +1394,7 @@ export function buildFinancialIntelligence({
     addInsight({
       id:
         `goal-overdue-${first.goal.id || 'goal'}`,
+      relatedRecords: reference('goal', first.goal.id),
       type: 'goal_progress',
       severity:
         overdueGoals.length >= 2
@@ -1444,6 +1459,7 @@ export function buildFinancialIntelligence({
     addInsight({
       id:
         `goal-near-${first.goal.id || 'goal'}`,
+      relatedRecords: reference('goal', first.goal.id),
       type: 'goal_progress',
       severity:
         first.daysLeft !== null &&

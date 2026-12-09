@@ -11,7 +11,8 @@ import { useUserSettings } from '@/hooks/useUserSettings'
 import { useToast } from '@/contexts/ToastContext'
 import { defaultAccountPatch, validDefaultAccountId, type AccountContext } from '@/lib/defaultAccount'
 import { financialVoiceFabEnabled, setFinancialVoiceFabEnabled } from '@/lib/voicePreferences'
-import { Mic } from 'lucide-react'
+import { Mic, SlidersHorizontal } from 'lucide-react'
+import type { UserPreferences } from '@/lib/userSettings'
 
 const surface = 'rounded-[22px] border border-black/5 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-800/90'
 
@@ -53,6 +54,18 @@ export default function FinanceSettingsPage() {
     }
   }
 
+  const saveAppearance = async (preferences: Partial<Pick<UserPreferences, 'experience_density' | 'haptic_enabled' | 'reduced_motion' | 'hide_overview_values'>>) => {
+    if (!settings || saving) return
+    setSaving(true)
+    try {
+      const result = await updateSettings({ preferences })
+      showToast(result.synced ? 'Preferência de experiência atualizada.' : 'Preferência salva neste aparelho; aguardando sincronização.', result.synced ? 'success' : 'info')
+    } catch {
+      showToast('Não foi possível atualizar a preferência.', 'error')
+    } finally { setSaving(false) }
+  }
+  const density = settings?.preferences.experience_density || 'comfort'
+
   const accountGroup = (context: AccountContext, title: string, list: any[]) => {
     const items = list.filter((a) => a && !a.is_archived && (a.context || context) === context)
     const valid = validDefaultAccountId(settings, context, items)
@@ -82,6 +95,19 @@ export default function FinanceSettingsPage() {
       </header>
       {loading && <p role="status" className="mb-3 text-[12px] text-gray-400">Carregando suas preferências…</p>}
       <div className="space-y-4">
+        <section className={surface} aria-label="Aparência e experiência">
+          <div className="mb-3 flex items-center gap-2"><SlidersHorizontal size={18} className="text-teal-600"/><h2 className="text-[15px] font-bold text-gray-900 dark:text-white">Aparência e experiência</h2></div>
+          <p className="text-xs leading-5 text-gray-500 dark:text-gray-400">Personalize a densidade das listagens de transações e compromissos sem reduzir as áreas de toque.</p>
+          <div role="group" aria-label="Densidade visual" className="mt-3 grid grid-cols-2 gap-1 rounded-2xl bg-gray-100 p-1 dark:bg-slate-900">
+            {([['comfort','Conforto'],['compact','Compacto']] as const).map(([value,label])=><button key={value} type="button" disabled={!settings||saving} aria-pressed={density===value} onClick={()=>void saveAppearance({experience_density:value})} className={`min-h-11 rounded-xl text-sm font-semibold disabled:opacity-60 ${density===value?'bg-white shadow-sm text-teal-700 dark:bg-slate-700 dark:text-teal-300':'text-gray-500 dark:text-gray-400'}`}>{label}</button>)}
+          </div>
+          <div className="mt-3 rounded-2xl border border-gray-100 bg-gray-50 p-3 dark:border-slate-700 dark:bg-slate-900" aria-label="Prévia ilustrativa">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Prévia · exemplos</p>
+            {([{title:'Internet',detail:'Moradia · Pendente',amount:'R$ 119,90',tone:'text-rose-600 dark:text-rose-400'},{title:'Recebimento',detail:'Receita · Realizado',amount:'R$ 350,00',tone:'text-emerald-600 dark:text-emerald-400'}]).map(item=><div key={item.title} className={`flex min-h-11 items-center gap-2 border-b border-gray-200 last:border-0 dark:border-slate-700 ${density==='compact'?'py-2':'py-3.5'}`}><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{item.title}</p><p className="text-xs text-gray-500">{item.detail}</p></div><span className={`shrink-0 text-xs font-bold ${item.tone}`}>{item.amount}</span></div>)}
+          </div>
+          {([{key:'hide_overview_values',title:'Ocultar valores nas visões rápidas',detail:'Oculta valores calculados na Home, listagem de transações e compromissos da central. Detalhes, formulários, texto livre e exportações não são protegidos por este controle.'},{key:'haptic_enabled',title:'Feedback tátil',detail:'Vibração nas interações quando suportada pelo aparelho.'},{key:'reduced_motion',title:'Reduzir movimento',detail:'Reduz animações e transições, preservando a informação.'}] as const).map(item=><div key={item.key} className="flex items-center gap-3 border-t border-gray-100 py-3 dark:border-slate-700"><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{item.title}</p><p className="text-xs leading-5 text-gray-500">{item.detail}</p></div><button type="button" role="switch" aria-label={item.title} aria-checked={settings?.preferences[item.key]===true} disabled={!settings||saving} onClick={()=>void saveAppearance({[item.key]:settings?.preferences[item.key]!==true})} className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${settings?.preferences[item.key]?'bg-teal-600':'bg-gray-300 dark:bg-slate-600'}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm ${settings?.preferences[item.key]?'left-6':'left-1'}`}/></button></div>)}
+          <p className="text-[11px] text-gray-500">Preferências salvas na conta, com continuidade local durante indisponibilidade de conexão.</p>
+        </section>
         <section className={surface} aria-label="Voz e comandos financeiros">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">

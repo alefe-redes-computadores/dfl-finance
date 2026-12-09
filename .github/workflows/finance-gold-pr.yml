@@ -43,11 +43,13 @@ jobs:
       - name: Freeze main and backend ownership
         shell: bash
         run: |
-          git diff --check
+          git diff --check origin/main...HEAD
           git diff --name-only origin/main...HEAD > /tmp/finance-gold-changed.txt
           echo "Changed files:"
           cat /tmp/finance-gold-changed.txt
-          if grep -E '^(supabase/|native/|src/lib/(db|syncEngine|supabase)|src/app/api/)' /tmp/finance-gold-changed.txt; then
+          # FIN-SY01 authorizes only the existing engine's session/evidence fencing.
+          # Preserve the freeze on every other backend, DB, native and API authority.
+          if grep -E '^(supabase/|native/|src/lib/(db|syncEngine|supabase)|src/app/api/)' /tmp/finance-gold-changed.txt | grep -v -x 'src/lib/syncEngine.ts'; then
             echo "Finance GOLD: backend / shared resource touched unexpectedly"
             exit 1
           fi
@@ -115,5 +117,15 @@ jobs:
         run: node scripts/check-r472-bottom-reachability.mjs
       - name: Complete Jest suite
         run: npm test -- --runInBand
+      - name: FIN-PERF01 reproducible isolated Brain benchmark
+        run: node scripts/finance-gold-brain-benchmark.mjs
+      - name: Preserve performance raw samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finance-gold-brain-benchmark
+          path: artifacts/finance-gold-brain-benchmark.json
+          retention-days: 30
+          if-no-files-found: warn
       - name: Production-shaped build with dummy lab-only origins
         run: npm run build

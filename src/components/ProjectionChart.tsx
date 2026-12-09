@@ -259,7 +259,7 @@ export default function ProjectionChart({ hideBalance = false, formatCurrency = 
       {/* Recomendação */}
       {projection.recommendation && (
         <p className="mt-3 text-[11px] font-medium text-gray-500 dark:text-gray-400 leading-relaxed">
-          {projection.recommendation}
+          {hideBalance?'Consulte a projeção completa para revisar a recomendação.':projection.recommendation}
         </p>
       )}
     </div>

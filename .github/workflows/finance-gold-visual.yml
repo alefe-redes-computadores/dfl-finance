@@ -13,6 +13,14 @@ on:
       - 'src/app/(app)/search/page.tsx'
       - 'src/app/(app)/transactions/new/page.tsx'
       - 'src/components/NetworkStatus.tsx'
+      - 'src/components/IntegratedHealthPanel.tsx'
+      - 'src/components/WhatsAppAccessCard.tsx'
+      - 'src/components/NotificationPreferencesCard.tsx'
+      - 'src/components/NotificationCommitmentsPanel.tsx'
+      - 'src/app/(app)/assistant/**'
+      - 'src/app/(app)/data-safety/page.tsx'
+      - 'src/app/(app)/notifications/page.tsx'
+      - 'src/app/(app)/notification-center/page.tsx'
   workflow_dispatch:
 
 permissions:

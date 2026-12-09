@@ -1,5 +1,6 @@
 // src/lib/userSettings.ts
 import { supabase } from '@/lib/supabase'
+import { normalizeNotificationPrivacy, normalizeNotificationLockscreen, type NotificationPrivacy, type NotificationLockscreen } from '@/lib/notificationPrivacy'
 import { normalizeProactiveHistory, type ProactiveHistoryEntry, type ProactiveFrequency } from '@/lib/proactiveObservations'
 import { normalizeNotificationRules, type NotificationRuleOverrides } from '@/lib/nativeNotificationRules'
 import { normalizeCommercialTaxProfiles, type CommercialTaxProfiles } from '@/lib/meiObligations'
@@ -17,6 +18,10 @@ export interface UserPreferences {
   planning_groups: PlanningGroupMap
   planning_reserves: PlanningReserve[]
   planning_flex_limits: SpendingLimitMap
+  hide_overview_values: boolean
+  experience_density: 'comfort' | 'compact'
+  haptic_enabled: boolean
+  reduced_motion: boolean
   ai_enabled: boolean
   auto_categorize: boolean
   weekly_report: boolean
@@ -28,7 +33,8 @@ export interface UserPreferences {
   notification_grouping: boolean
   notification_action_open: boolean
   notification_rules: NotificationRuleOverrides
-  notification_privacy: 'private' | 'full'
+  notification_privacy: NotificationPrivacy
+  notification_lockscreen: NotificationLockscreen
   notification_onboarding_done: boolean
   commercial_tax_profiles: CommercialTaxProfiles
   proactive_frequency: ProactiveFrequency
@@ -76,6 +82,10 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   planning_groups: { dfl: {}, personal: {} },
   planning_reserves: [],
   planning_flex_limits: { dfl: 0, personal: 0 },
+  hide_overview_values: false,
+  experience_density: 'comfort',
+  haptic_enabled: true,
+  reduced_motion: false,
   ai_enabled: true,
   auto_categorize: true,
   weekly_report: true,
@@ -88,6 +98,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   notification_action_open: true,
   notification_rules: {},
   notification_privacy: 'private',
+  notification_lockscreen: 'private',
   notification_onboarding_done: false,
   commercial_tax_profiles: {},
   proactive_frequency: 'daily',
@@ -175,6 +186,10 @@ function normalizePreferences(value: unknown): UserPreferences {
     planning_groups: normalizePlanningGroups(raw.planning_groups),
     planning_reserves: normalizePlanningReserves(raw.planning_reserves),
     planning_flex_limits: normalizePlanningFlexLimits(raw.planning_flex_limits),
+    hide_overview_values: raw.hide_overview_values === true,
+    experience_density: raw.experience_density === 'compact' ? 'compact' : 'comfort',
+    haptic_enabled: raw.haptic_enabled !== false,
+    reduced_motion: raw.reduced_motion === true,
     ai_enabled:
       typeof raw.ai_enabled === 'boolean'
         ? raw.ai_enabled
@@ -213,7 +228,8 @@ function normalizePreferences(value: unknown): UserPreferences {
     notification_grouping: typeof raw.notification_grouping === 'boolean' ? raw.notification_grouping : true,
     notification_action_open: typeof raw.notification_action_open === 'boolean' ? raw.notification_action_open : true,
     notification_rules: normalizeNotificationRules(raw.notification_rules),
-    notification_privacy: raw.notification_privacy === 'full' ? 'full' : 'private',
+    notification_privacy: normalizeNotificationPrivacy(raw.notification_privacy),
+    notification_lockscreen: normalizeNotificationLockscreen(raw.notification_lockscreen),
     notification_onboarding_done: raw.notification_onboarding_done === true,
     commercial_tax_profiles: normalizeCommercialTaxProfiles(raw.commercial_tax_profiles),
     proactive_frequency: raw.proactive_frequency === 'weekly' || raw.proactive_frequency === 'off' ? raw.proactive_frequency : 'daily',
@@ -332,9 +348,20 @@ function getPendingSettings(userId: string): UserSettingsSnapshot | null {
   return safeParse<UserSettingsSnapshot>(localStorage.getItem(pendingKey(userId)))
 }
 
-function clearPendingSettings(userId: string) {
-  if (!canUseStorage()) return
+/** An ACK may only retire the exact snapshot sent, never a newer local edit. */
+function clearPendingSettings(userId: string, expected: UserSettingsSnapshot): boolean {
+  if (!canUseStorage()) return false
+  const raw = localStorage.getItem(pendingKey(userId))
+  if (raw !== JSON.stringify(expected)) return false
   localStorage.removeItem(pendingKey(userId))
+  return true
+}
+
+function latestSettingsIfChanged(userId: string, baseline: UserSettingsSnapshot): UserSettingsSaveResult | null {
+  const latest = getCachedUserSettings(userId)
+  const pending = getPendingSettings(userId)
+  if (!pending && JSON.stringify(latest) === JSON.stringify(baseline)) return null
+  return { settings: latest, synced: !pending }
 }
 
 function mergeSettings(
@@ -430,16 +457,16 @@ export async function saveUserSettings(
 
   const next = mergeSettings(base, patch)
 
-  cacheUserSettings(next, true)
-
   if (canUseStorage()) {
     localStorage.setItem(pendingKey(userId), JSON.stringify(next))
   }
-
-  const remote = await persistSnapshotSerialized(next)
+  cacheUserSettings(next)
+  const write = persistSnapshotSerialized(next)
+  dispatchSettingsChanged(next)
+  const remote = await write
 
   if (remote.synced) {
-    clearPendingSettings(userId)
+    clearPendingSettings(userId, next)
   }
 
   return {
@@ -467,10 +494,11 @@ export async function flushPendingUserSettings(
 
   const remote = await persistSnapshotSerialized(normalized)
 
-  if (remote.synced) {
-    clearPendingSettings(userId)
+  if (remote.synced && clearPendingSettings(userId, pending)) {
     cacheUserSettings(normalized, true)
   }
+  const latest = latestSettingsIfChanged(userId, normalized)
+  if (latest && JSON.stringify(latest.settings) !== JSON.stringify(normalized)) return latest
 
   return {
     settings: normalized,
@@ -482,12 +510,10 @@ export async function flushPendingUserSettings(
 async function loadUserSettingsInternal(
   userId: string
 ): Promise<UserSettingsSaveResult> {
-  const cached = getCachedUserSettings(userId)
-
   const flushed = await flushPendingUserSettings(userId)
-
-  if (flushed && !flushed.synced) {
-    return flushed
+  const cached = getCachedUserSettings(userId)
+  if ((flushed && !flushed.synced) || getPendingSettings(userId)) {
+    return { settings: cached, synced: false, error: flushed?.error }
   }
 
   try {
@@ -496,6 +522,9 @@ async function loadUserSettingsInternal(
       .select('user_id, theme, app_mode, preferences, updated_at')
       .eq('user_id', userId)
       .maybeSingle()
+
+    const interveningEdit = latestSettingsIfChanged(userId, cached)
+    if (interveningEdit) return interveningEdit
 
     if (error) {
       return {
@@ -513,6 +542,8 @@ async function loadUserSettingsInternal(
 
       const remote = await persistSnapshotSerialized(created)
 
+      const interveningEdit = latestSettingsIfChanged(userId, cached)
+      if (interveningEdit) return interveningEdit
       if (!remote.synced && canUseStorage()) {
         localStorage.setItem(pendingKey(userId), JSON.stringify(created))
       }
@@ -543,7 +574,7 @@ async function loadUserSettingsInternal(
     }
   } catch (error: any) {
     return {
-      settings: cached,
+      settings: getCachedUserSettings(userId),
       synced: false,
       error: error?.message || 'Falha ao carregar configurações.',
     }

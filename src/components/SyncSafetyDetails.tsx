@@ -18,9 +18,9 @@ export default function SyncSafetyDetails() {
       const kind = syncFailurePresentation(item.last_error)?.kind
       return kind === 'conflict' || kind === 'legacy' || kind === 'ledger' || kind === 'backend'
     }).length
-    return { pending: queue.length, outbox: Boolean(outbox), errors, reviewCount }
+    return { ownerId: user.id, pending: queue.length, outbox: Boolean(outbox), errors, reviewCount }
   }, [user?.id])
-  if (!data) return null
+  if (!data || data.ownerId !== user?.id) return null
   return <div className="mb-4 space-y-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
     {data.reviewCount > 0 && <p role="status" className="rounded-xl bg-amber-50 p-3 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300">{data.reviewCount} operação(ões) precisam de revisão antes de nova tentativa. Os registros permanecem preservados.</p>}
     {data.outbox && <p>Existe um lote preservado aguardando confirmação. Repetir a sincronização reutiliza sua identidade.</p>}

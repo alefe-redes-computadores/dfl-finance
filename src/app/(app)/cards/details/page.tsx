@@ -138,7 +138,17 @@ function CardDetailContent() {
   const { showToast } = useToast()
   const { vibrate, success, error: hapticError } = useHapticFeedback()
 
-  const [currentMonth, setCurrentMonth] = useState(new Date())
+  const requestedMonth = searchParams.get('month')
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    if (!requestedMonth || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(requestedMonth)) return new Date()
+    const [year,month] = requestedMonth.split('-').map(Number)
+    return new Date(year, month-1, 15, 12)
+  })
+  useEffect(() => {
+    if (!requestedMonth || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(requestedMonth)) return
+    const [year,month] = requestedMonth.split('-').map(Number)
+    setCurrentMonth(previous => format(previous,'yyyy-MM') === requestedMonth ? previous : new Date(year,month-1,15,12))
+  }, [requestedMonth, id])
   const [refreshing, setRefreshing] = useState(false)
   const [showPayModal, setShowPayModal] = useState(false)
   const [paying, setPaying] = useState(false)
