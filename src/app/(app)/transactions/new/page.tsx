@@ -1434,7 +1434,7 @@ function NewTransactionContent() {
               {showDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
 
-            <div id="dfl-transaction-advanced" aria-hidden={!showDetails} {...(!showDetails ? { inert: true } : {})} className={showDetails ? 'mt-4' : 'hidden'}>
+            <div id="dfl-transaction-advanced" hidden={!showDetails} aria-hidden={!showDetails} {...(!showDetails ? { inert: true } : {})} className={showDetails ? 'mt-4' : 'hidden'}>
               <div className="space-y-4">
                 <div className="bg-white dark:bg-slate-800 rounded-[20px] border border-gray-200/70 dark:border-slate-700 shadow-sm p-5 space-y-4">
                   {/* Observações */}
