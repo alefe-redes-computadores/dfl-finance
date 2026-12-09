@@ -31,18 +31,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const scopeRef=useRef({owner,epoch:0})
   if(scopeRef.current.owner!==owner)scopeRef.current={owner,epoch:scopeRef.current.epoch+1}
   const epoch=scopeRef.current.epoch
+  // UI-only identity, independent from financial identifiers.
+  const toastSequence=useRef(0)
   const [state,setToasts]=useState<{epoch:number;items:ToastItem[]}>({epoch,items:[]})
   const toasts=state.epoch===epoch?state.items:[]
 
   const showToast = useCallback((message: string, type: ToastType = 'success', details?: FinanceToastDetails) => {
     const cleanMessage = normalizeToastMessage(message)
     if (!cleanMessage||scopeRef.current.epoch!==epoch) return
+    const id=`${epoch}:${++toastSequence.current}`
 
     setToasts(previous=>{
       if(scopeRef.current.epoch!==epoch)return previous
       const current=previous.epoch===epoch?previous.items:[]
       return {epoch,items:enqueueFinanceToast(current,{
-        id:crypto.randomUUID(),message:cleanMessage,type,...(details?{details}:{})
+        id,message:cleanMessage,type,...(details?{details}:{})
       })}
     })
   }, [epoch])

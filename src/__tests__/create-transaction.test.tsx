@@ -76,12 +76,15 @@ describe('Create Transaction Integration', () => {
     if (screen.queryByRole('button', { name: 'Marcar como pendente' })) {
       fireEvent.click(screen.getByRole('button', { name: 'Marcar como pendente' }))
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar despesa' }))
-    await waitFor(() => expect(mockShowToast).toHaveBeenCalled())
-    expect(mockShowToast).toHaveBeenCalledWith(expect.stringContaining('adicionada'), 'success')
+    const submit=screen.getByRole('button', { name: 'Adicionar despesa' })
+    fireEvent.click(submit)
+    fireEvent.click(submit)
+    await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith('Despesa registrada neste aparelho.', 'success', expect.objectContaining({title:'Gravação local concluída',lines:expect.arrayContaining(['1 lançamento confirmado no armazenamento local.','A confirmação remota será verificada pela sincronização.'])})))
+    expect(mockShowToast).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button',{name:'Registro salvo neste aparelho'})).toBeDisabled()
     await waitFor(async () => {
       const rows = await db.transactions.where('user_id').equals('user-123').toArray()
-      expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ description: 'Supermercado', amount: 150, status: 'pending', context: 'dfl' })]))
+      expect(rows.filter(row=>row.description==='Supermercado')).toEqual([expect.objectContaining({ description: 'Supermercado', amount: 150, status: 'pending', context: 'dfl' })])
     })
   })
 })
