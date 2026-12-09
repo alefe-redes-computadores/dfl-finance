@@ -11,6 +11,13 @@ import NativeNotificationManager from '@/components/NativeNotificationManager'
 import AppUpdateBanner from '@/components/AppUpdateBanner'
 import ExperiencePreferencesBridge from '@/components/ExperiencePreferencesBridge'
 
+// Exact routes audited with a slate-950 premium root. Editors and nested details
+// retain their own surface; the shared fallback inherits the shell.
+const premiumSurfaceRoutes = new Set([
+  '/analysis', '/budgets', '/monthly-review', '/search', '/accounts', '/cards',
+  '/data-safety', '/intelligence-center/observations',
+])
+
 function AppContent({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
   const router = useRouter()
@@ -51,7 +58,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      data-r470-surface={pathname === '/analysis' || pathname === '/budgets' ? 'premium' : undefined}
+      data-r470-surface={premiumSurfaceRoutes.has(pathname) ? 'premium' : undefined}
       className="app-page flex h-[100dvh] flex-col overflow-y-auto overscroll-y-contain"
       style={{
         WebkitOverflowScrolling: 'touch',
