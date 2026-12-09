@@ -37,3 +37,17 @@ test('older read cannot overwrite an edit saved while the remote query was in fl
   expect((await loading).settings.preferences.reduced_motion).toBe(true)
   expect(getCachedUserSettings(owner).preferences.reduced_motion).toBe(true)
 })
+
+test('overview masking persists locally while offline, retries the same preference, and remains owner scoped',async()=>{
+ const other='synthetic-other'
+ mockUpsert.mockResolvedValueOnce({error:{message:'offline'}})
+ const result=await saveUserSettings(owner,{preferences:{hide_overview_values:true}})
+ expect(result.synced).toBe(false)
+ expect(getCachedUserSettings(owner).preferences.hide_overview_values).toBe(true)
+ expect(getCachedUserSettings(other).preferences.hide_overview_values).toBe(false)
+ mockUpsert.mockResolvedValueOnce({error:null})
+ expect((await flushPendingUserSettings(owner))?.synced).toBe(true)
+ expect(mockUpsert.mock.calls[1][0].preferences.hide_overview_values).toBe(true)
+ expect(getCachedUserSettings(owner).preferences.hide_overview_values).toBe(true)
+ expect(getCachedUserSettings(other).preferences.hide_overview_values).toBe(false)
+})

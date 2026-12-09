@@ -32,3 +32,14 @@ export function sessionSyncEvidence(input: {ownerId:string|null; pendingVerified
   if (!failed && (input.pendingCount>0||input.hasFinancialOutbox||input.isSyncing)) return undefined
   return {service:'sync',state:failed?(input.isSyncing?'recovering':'degraded'):'operational',observedAt,validUntil:new Date(observed+10*60_000).toISOString(),source:'Ciclo desta conta neste dispositivo'}
 }
+
+/** Earliest expiry of a valid observation; a UI deadline, not a network polling schedule. */
+export function nextEvidenceExpiry(rows:readonly HealthEvidence[],now:number):number|null{
+ let next:number|null=null
+ for(const row of rows){
+  if(!['operational','degraded','unavailable','recovering'].includes(row.state))continue
+  const expires=Date.parse(row.validUntil||'')
+  if(Number.isFinite(expires)&&expires>now&&(next===null||expires<next))next=expires
+ }
+ return next
+}

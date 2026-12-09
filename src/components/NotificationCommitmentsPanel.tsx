@@ -17,7 +17,8 @@ export default function NotificationCommitmentsPanel({ compact = false, onNaviga
   const router = useRouter()
   const { effectiveContext, appMode } = useContext_()
   const { user } = useAuth()
-  const { settings } = useUserSettings()
+  const { settings,loading } = useUserSettings()
+  const hideValues=loading||!settings||settings.preferences.hide_overview_values
   const [expanded, setExpanded] = useState(true)
   const [term, setTerm] = useState('')
   const tx = useLocalData({ table: 'transactions', filters: { context: effectiveContext } })
@@ -66,7 +67,7 @@ export default function NotificationCommitmentsPanel({ compact = false, onNaviga
           const groupStart = !compact && (index === 0 || shown[index-1].overdue !== item.overdue || (!item.overdue && shown[index-1].date !== item.date))
           return <div key={item.id} className="space-y-2">{groupStart && <h3 className="mt-4 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{item.overdue ? 'Vencidos' : dateLabel}</h3>}<button data-finance-list-row type="button" onClick={() => navigate(item.href)} className={`w-full rounded-[20px] border p-4 text-left ${surface}`}>
             <div className="flex items-center gap-3"><Icon size={20} className={`shrink-0 ${tone}`}/><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{item.label}</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{dateLabel} · {item.direction === 'income' ? 'Recebimento previsto' : 'A pagar'}</p></div><ChevronRight size={17} className="shrink-0 text-slate-500"/></div>
-            <div className="mt-3 flex items-center justify-between gap-2"><span className={`text-lg font-bold ${tone}`}>{settings?.preferences.hide_overview_values?'••••':money(item.amount)}</span><span className={`text-xs ${tone}`}>Consultar registro</span></div>
+            <div className="mt-3 flex items-center justify-between gap-2"><span className={`text-lg font-bold ${tone}`}>{hideValues?'••••':money(item.amount)}</span><span className={`text-xs ${tone}`}>Consultar registro</span></div>
           </button></div>
         })}
         {agenda.warnings.length > 0 && <details className="text-xs text-slate-500 dark:text-slate-400"><summary>Sobre as informações disponíveis</summary>{agenda.warnings.map(warning => <p key={warning} className="mt-1">{warning}</p>)}</details>}

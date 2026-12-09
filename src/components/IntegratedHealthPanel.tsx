@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect,useState } from 'react'
 import Link from 'next/link'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Activity, Brain, ChevronRight, Cloud, Database, HardDrive, History, MessageCircle, RefreshCw, ShieldCheck, Wallet } from 'lucide-react'
@@ -7,7 +7,7 @@ import { db } from '@/lib/db'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useLocalSync } from '@/hooks/useLocalSync'
 import { syncFailurePresentation } from '@/lib/syncSafetyPresentation'
-import { evaluateServiceEvidence, summarizeServiceEvidence, sessionSyncEvidence, SERVICE_KEYS, HEALTH_LABELS, type HealthEvidence } from '@/lib/serviceHealthEvidence'
+import { evaluateServiceEvidence, summarizeServiceEvidence, sessionSyncEvidence, nextEvidenceExpiry, SERVICE_KEYS, HEALTH_LABELS, type HealthEvidence } from '@/lib/serviceHealthEvidence'
 
 const services = {
   database:{label:'Banco de dados',icon:Database}, sync:{label:'Sincronização financeira',icon:RefreshCw},
@@ -16,6 +16,10 @@ const services = {
 }
 const panel = 'rounded-[24px] border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900'
 export default function IntegratedHealthPanel() {
+  const {user}=useAuth()
+  return <ScopedIntegratedHealthPanel key={user?.id||'anonymous'}/>
+}
+function ScopedIntegratedHealthPanel(){
   const { user } = useAuth()
   const sync = useLocalSync()
   const [tab,setTab] = useState<'services'|'data'|'history'>('services')
@@ -33,6 +37,16 @@ export default function IntegratedHealthPanel() {
   const evidence: Partial<Record<typeof SERVICE_KEYS[number], HealthEvidence>> = {sync:sessionSyncEvidence(sync,user?.id,now)}
   const rows = SERVICE_KEYS.map(key=>evaluateServiceEvidence(key,evidence[key],now))
   const syncEvidence=rows.find(row=>row.service==='sync')
+  // Expire existing observations locally. Never poll or create another health authority.
+  const expiry=nextEvidenceExpiry(rows,now)
+  const [,setClock]=useState(0)
+  useEffect(()=>{
+    const tick=()=>setClock(value=>value+1)
+    const timeout=expiry===null?undefined:window.setTimeout(tick,Math.max(0,expiry-Date.now())+1)
+    window.addEventListener('focus',tick)
+    document.addEventListener('visibilitychange',tick)
+    return()=>{window.clearTimeout(timeout);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick)}
+  },[expiry])
   const ack=sync.ownerId===user?.id?sync.lastSuccessfulSyncAt:null
   const tone=(state:string)=>state==='operational'?'text-teal-600 dark:text-teal-400':state==='unavailable'?'text-rose-600 dark:text-rose-400':state==='degraded'||state==='recovering'?'text-amber-600 dark:text-amber-400':'text-slate-500'
   const summary = summarizeServiceEvidence(rows)
