@@ -253,6 +253,73 @@ async function auditR472LastRow(page, route, suffix) {
   }
 }
 
+// AD03: exercise actual screens, with fabricated auth and no live service requests.
+async function auditIntegratedExperience(page, port, suffix) {
+  const fits = async (label) => {
+    const geometry = await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}))
+    record('candidate:ad03:'+label+':'+suffix,geometry.width<=geometry.viewport+3,JSON.stringify(geometry))
+  }
+  await go(page,port,'/data-safety')
+  const tabs=page.getByRole('group',{name:'Seções do diagnóstico'})
+  await tabs.waitFor({timeout:45000})
+  for(const label of ['Banco de dados','Sincronização financeira','Infraestrutura','Assistente WhatsApp','Serviços de IA','Proteção e backup']){
+    await page.getByText(label,{exact:true}).waitFor({timeout:15000})
+    record('candidate:ad03:service:'+label+':'+suffix,true)
+  }
+  record('candidate:ad03:no-false-infrastructure-green:'+suffix,await page.getByText('Infraestrutura compartilhada: fonte ainda não aferida.',{exact:true}).isVisible())
+  await fits('health-services');await shoot(page,'candidate-ad03-services-'+suffix)
+  for(const [tab,heading,file] of [['Dados','Integridade dos registros','data'],['Histórico','Eventos disponíveis nesta conta','history']]){
+    await tabs.getByRole('button',{name:tab,exact:true}).click()
+    await page.getByRole('heading',{name:heading}).waitFor({timeout:15000})
+    record('candidate:ad03:health-tab:'+file+':'+suffix,await tabs.getByRole('button',{name:tab,exact:true}).getAttribute('aria-pressed')==='true')
+    await fits('health-'+file);await shoot(page,'candidate-ad03-'+file+'-'+suffix)
+  }
+  await go(page,port,'/notifications')
+  const notificationTabs=page.getByRole('group',{name:'Seções de notificações'})
+  await notificationTabs.waitFor({timeout:45000})
+  for(const tab of ['Avisos','Preferências','Compromissos']){
+    await notificationTabs.getByRole('button',{name:tab,exact:true}).click()
+    record('candidate:ad03:notification-tab:'+tab+':'+suffix,await notificationTabs.getByRole('button',{name:tab,exact:true}).getAttribute('aria-pressed')==='true')
+    if(tab==='Preferências'){
+      await page.getByRole('heading',{name:'Meus alertas',exact:true}).waitFor({timeout:30000})
+      await page.getByRole('button',{name:'Fiscais · MEI',exact:true}).click()
+      const fiscal=page.getByRole('switch',{name:'Ativar MEI · DAS mensal'})
+      await fiscal.waitFor({timeout:15000})
+      record('candidate:ad03:fiscal-opt-in:'+suffix,await fiscal.getAttribute('aria-checked')==='false')
+      await fits('notification-preferences');await shoot(page,'candidate-ad03-preferences-'+suffix)
+    }
+  }
+  // Only the isolated .invalid REST fixture is allowed through this interception.
+  // The number is deliberately non-dialable; no WhatsApp message, link or request is made.
+  const pattern='https://supabase.invalid/rest/v1/user_phones?*'
+  let mode='empty'
+  const mock=async route=>{
+    if(route.request().method()!=='GET')return route.abort('blockedbyclient')
+    const body=mode==='registered'?[{phone:'5500000000000'}]:mode==='empty'?[]:{message:'Synthetic unavailable'}
+    await route.fulfill({status:mode==='error'?503:200,contentType:'application/json',body:JSON.stringify(body)})
+  }
+  await page.route(pattern,mock)
+  try{
+    await go(page,port,'/assistant/settings')
+    const card=page.getByRole('region',{name:'Acesso ao assistente WhatsApp'})
+    await card.getByText('Ainda não ativado',{exact:true}).waitFor({timeout:45000})
+    record('candidate:ad03:unlinked-no-activation:'+suffix,await card.getByText(/Nenhuma vinculação será criada sem verificação/).isVisible())
+    await fits('whatsapp-unlinked');await shoot(page,'candidate-ad03-wa-unlinked-'+suffix)
+    mode='registered'
+    await card.getByRole('button',{name:'Consultar cadastro novamente'}).click()
+    await card.getByText('Cadastro existente',{exact:true}).waitFor({timeout:15000})
+    const body=await card.innerText()
+    record('candidate:ad03:legacy-registration-masked:'+suffix,body.includes('•••••-0000')&&!body.includes('5500000000000'))
+    record('candidate:ad03:no-false-permissions:'+suffix,await card.getByText('Não aferida',{exact:true}).count()===5 && await card.locator('a[href*="wa.me"], a[href*="whatsapp.com"]').count()===0)
+    await fits('whatsapp-registered');await shoot(page,'candidate-ad03-wa-registered-'+suffix)
+    mode='error'
+    await card.getByRole('button',{name:'Consultar cadastro novamente'}).click()
+    await card.getByText('Vínculo não aferido',{exact:true}).waitFor({timeout:15000})
+    record('candidate:ad03:failed-read-not-unlinked:'+suffix,await card.getByText('Ainda não ativado',{exact:true}).count()===0)
+    await shoot(page,'candidate-ad03-wa-unavailable-'+suffix)
+  }finally{await page.unroute(pattern,mock)}
+}
+
 async function runVisual(browser, { version, port, assertCandidate }) {
   for (const [width, height, scale] of [[360, 760, 1], [390, 844, 1], [412, 892, 1], [390, 844, 1.25]]) {
     const suffix = width + (scale !== 1 ? '-125pct' : '')
@@ -430,6 +497,9 @@ async function runVisual(browser, { version, port, assertCandidate }) {
           await shoot(page, 'candidate-smoke-' + route.slice(1))
         } catch (err) { record('candidate:smoke:' + route, false, String(err).slice(0, 330)) }
       }
+    }
+    if(version==='candidate' && (width===360 || (width===390 && scale===1.25))){
+      try{await auditIntegratedExperience(page,port,suffix)}catch(error){record('candidate:ad03:'+suffix,false,error.stack?.slice(0,1000)||String(error));try{await shoot(page,'candidate-ad03-error-'+suffix)}catch{}}
     }
     await context.close()
   }

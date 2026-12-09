@@ -743,10 +743,10 @@ function AssistantContent() {
                 <h2 className="text-[15px] font-bold text-gray-900 dark:text-white">Bot Finance no WhatsApp</h2>
               </div>
               <p className="text-[12px] leading-5 text-gray-500 dark:text-gray-400">
-                Diferente do chat Gemini acima. Use seu número já vinculado ao Finance para consultar e preparar lançamentos por mensagem.
+                Diferente do chat Gemini acima. O canal depende de vinculação verificada, disponibilidade e permissões autorizadas. Um cadastro existente não comprova que o assistente esteja ativo.
               </p>
               <div className="mt-3 space-y-2 rounded-[18px] bg-gray-50 p-3 dark:bg-slate-800/70">
-                <p className="text-[11px] font-semibold text-gray-700 dark:text-gray-200">Exemplos de mensagens</p>
+                <p className="text-[11px] font-semibold text-gray-700 dark:text-gray-200">Exemplos de mensagens (quando autorizado)</p>
                 <p className="text-[12px] text-gray-600 dark:text-gray-300">• gastei 45 no posto pela Nubank</p>
                 <p className="text-[12px] text-gray-600 dark:text-gray-300">• pendências novembro empresa</p>
                 <p className="text-[12px] text-gray-600 dark:text-gray-300">• João me deve 150 vence 29/02/2028</p>
@@ -758,6 +758,7 @@ function AssistantContent() {
               <p className="mt-3 text-[11px] leading-4 text-gray-500 dark:text-gray-400">
                 Revise as confirmações. Um valor a receber não vira saldo disponível só por ter sido cadastrado.
               </p>
+              <button type="button" onClick={()=>router.push('/assistant/settings')} className="mt-3 flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl bg-teal-500/10 px-3 text-left text-sm font-semibold text-teal-700 dark:text-teal-300">Consultar vínculo e disponibilidade<ChevronRight size={17}/></button>
             </section>
           </>
         )}
