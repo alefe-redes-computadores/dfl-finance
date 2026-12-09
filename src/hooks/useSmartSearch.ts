@@ -41,7 +41,7 @@ export function useSmartSearch(
     // useLiveQuery pode manter a última resposta enquanto troca dependências.
     // Nunca publicar sugestões de outro escopo ou de uma consulta anterior.
     if (!userId || !active || term !== debounced ||
-        snapshot?.userId !== userId || snapshot.context !== context) return []
+        !snapshot || snapshot.userId !== userId || snapshot.context !== context) return []
     return collectSmartSearchSuggestions(snapshot.rows, debounced, type)
   }, [userId, context, active, term, debounced, snapshot, type])
 }
