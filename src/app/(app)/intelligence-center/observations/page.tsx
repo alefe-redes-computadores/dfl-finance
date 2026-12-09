@@ -145,8 +145,9 @@ export default function ProactiveObservationsPage() {
       enabled: preferences.proactive_android_enabled === true,
       frequency,
       privacy: preferences.notification_privacy,
+      lockscreen: preferences.notification_lockscreen,
       hour: preferences.notification_hour,
-    }).then(status => {
+    }, () => active).then(status => {
       if (!active) return
       const labels: Record<typeof status, string> = {
         unsupported: 'Disponível apenas no APK Android.',
@@ -155,6 +156,7 @@ export default function ProactiveObservationsPage() {
         unchanged: 'Próximo resumo já está agendado.',
         scheduled: 'Próximo resumo Android agendado.',
         'nothing-to-remind': 'Sem sinais prioritários para agendar.',
+        superseded: 'Preferências alteradas. Confira novamente as observações.',
       }
       setNativeMessage(labels[status])
     }).catch(() => { if (active) setNativeMessage('Não foi possível agendar. Abra esta tela para tentar novamente.') })

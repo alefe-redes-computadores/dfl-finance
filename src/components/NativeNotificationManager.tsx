@@ -58,6 +58,7 @@ export default function NativeNotificationManager({
   const router = useRouter()
   const { settings } = useUserSettings()
   const { appMode, setContext } = useContext_()
+  const digestPolicy = useRef<{owner:string; key:string} | null>(null)
   const contextSetter = useRef(setContext)
   useEffect(() => { contextSetter.current = setContext }, [setContext])
   const lastNotificationRouteRef = useRef<{
@@ -205,10 +206,19 @@ export default function NativeNotificationManager({
   }, [router, settings, userId, appMode])
 
   useEffect(() => {
+    if (!userId || settings?.user_id !== userId) return
+    const p = settings.preferences
+    const key = JSON.stringify([p.notification_privacy, p.notification_lockscreen, p.notification_hour, p.proactive_frequency, p.proactive_android_enabled, settings.app_mode])
+    const previous = digestPolicy.current
+    digestPolicy.current = {owner:userId,key}
+    if (previous?.owner === userId && previous.key !== key) void clearProactiveNativeDigest(userId).catch(() => undefined)
+  }, [userId, settings])
+
+  useEffect(() => {
     if (!userId) return undefined
     return () => {
       void clearNativeFinancialReminders(userId).catch(() => undefined)
-      void clearProactiveNativeDigest().catch(() => undefined)
+      void clearProactiveNativeDigest(userId).catch(() => undefined)
     }
   }, [userId])
 

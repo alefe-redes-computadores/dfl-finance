@@ -276,7 +276,7 @@ async function collectReminderCandidates(
         body: `${formatMoney(remaining)} em aberto`,
         amount: remaining,
         dueDate: invoice.due_date,
-        route: `/cards/details?id=${invoice.credit_card_id}`,
+        route: `/cards/details?id=${invoice.credit_card_id}${typeof invoice.closing_date === 'string' && /^20\d{2}-(0[1-9]|1[0-2])-\d{2}$/.test(invoice.closing_date) ? '&month='+invoice.closing_date.slice(0,7) : ''}`,
         category: 'invoices',
       })
     }

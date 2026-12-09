@@ -34,7 +34,8 @@ export default function NotificationGroupPanel({ group, onClose }: { group: { co
       }
       const title = row.description || row.name || row.person_name || label
       const date = row.due_date || row.next_due_date || row.deadline || row.date
-      return { key: member.key, label: String(title), detail: [label, typeof date === 'string' ? date.slice(0,10).split('-').reverse().join('/') : '', row.status === 'paid' || row.status === 'done' ? 'Registro atualizado' : 'Consultar situação atual'].filter(Boolean).join(' · '), href: id ? ROUTES[member.kind] + '?id=' + encodeURIComponent(id) : null }
+      const month = member.kind === 'invoice' && typeof row.closing_date === 'string' && /^20\d{2}-(0[1-9]|1[0-2])-\d{2}$/.test(row.closing_date) ? '&month='+row.closing_date.slice(0,7) : ''
+      return { key: member.key, label: String(title), detail: [label, typeof date === 'string' ? date.slice(0,10).split('-').reverse().join('/') : '', row.status === 'paid' || row.status === 'done' ? 'Registro atualizado' : 'Consultar situação atual'].filter(Boolean).join(' · '), href: id ? ROUTES[member.kind] + '?id=' + encodeURIComponent(id) + month : null }
     }))
     return { scope, rows }
   }, [scope, authorized, effectiveContext])

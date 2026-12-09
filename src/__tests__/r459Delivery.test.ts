@@ -68,3 +68,15 @@ describe('R459 — diagnóstico GitHub não oferece APK falho', () => {
       expired: false, expires_at: '2026-11-24T03:00:00Z' }] }, Date.parse('2026-11-20T00:00:00Z')).kind).toBe('ready')
   })
 })
+
+ test('discrete digest hides scope and count; independent lockscreen changes invalidate schedule', () => {
+ const privatePlan=planProactiveDigest('user','dfl',[insight],config,now)!
+ expect(privatePlan.body).not.toMatch(/empresa|pessoais|prioritária|1 /)
+ expect(privatePlan.lockscreen).toBe('private')
+ const contextual=planProactiveDigest('user','dfl',[insight],{...config,privacy:'contextual'},now)!
+ expect(contextual.title).toBe('Observações do Finance')
+ expect(contextual.body).toContain('empresa')
+ const publicPlan=planProactiveDigest('user','dfl',[insight],{...config,lockscreen:'public'},now)!
+ expect(publicPlan.signature).not.toBe(privatePlan.signature)
+ expect(publicPlan.body).toBe(privatePlan.body)
+})

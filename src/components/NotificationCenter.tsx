@@ -63,14 +63,13 @@ interface NotificationCenterProps {
 }
 
 function groupNotifications(notifs: Notification[]): NotificationGroup[] {
-  const groups: Record<string, NotificationGroup> = {}
+  const groups: Record<string, NotificationGroup> = Object.create(null)
 
-  notifs.forEach((n) => {
+  notifs.forEach((n, index) => {
     const safeId = String(n.id || '')
-    let key = safeId.split('-')[0] || safeId || crypto.randomUUID()
-
-    if (n.route) key = n.route
-    if (n.cardId || n.budgetId || n.financingId || n.debtId) key = safeId || key
+    // IDs and destinations are explicit identities. Never group unrelated UUID prefixes.
+    const entity = n.cardId || n.budgetId || n.financingId || n.debtId || n.txId || n.subId
+    const key = entity ? `id:${safeId || index}` : n.route ? `route:${n.route}` : `id:${safeId || index}`
 
     if (!groups[key]) {
       groups[key] = {
