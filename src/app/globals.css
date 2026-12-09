@@ -722,14 +722,18 @@ html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
  * exclusively on descendant selector invalidation or color transitions.
  * Editors, nested details, dialogs and cards retain their original surfaces.
  */
-.app-page[data-r470-surface="premium"] {
-  background-color: #f8fafc;
+:root {
+  --dfl-premium-route-surface: #f8fafc;
 }
-html.dark .app-page[data-r470-surface="premium"] {
-  background-color: #020617;
+html.dark {
+  --dfl-premium-route-surface: #020617;
+}
+.app-page[data-r470-surface="premium"] {
+  background-color: var(--dfl-premium-route-surface);
+  transition-property: none;
 }
 html.dark .app-page[data-r470-surface="premium"] > .page-transition > :where(main, div, section):not([data-finance-route-loading]) {
-  background-color: #020617;
+  background-color: var(--dfl-premium-route-surface);
   transition-property: none;
 }
 /* DFL_FINANCE_R470_VIEWPORT_CONTINUITY_END */

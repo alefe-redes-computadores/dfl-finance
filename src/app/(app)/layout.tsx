@@ -25,6 +25,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false)
 
   const bottomNavVisible = useBottomNavVisible()
+  const premiumSurface = premiumSurfaceRoutes.has(pathname)
 
   useEffect(() => {
     setMounted(true)
@@ -58,9 +59,10 @@ function AppContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      data-r470-surface={premiumSurfaceRoutes.has(pathname) ? 'premium' : undefined}
+      data-r470-surface={premiumSurface ? 'premium' : undefined}
       className="app-page flex h-[100dvh] flex-col overflow-y-auto overscroll-y-contain"
       style={{
+        backgroundColor: premiumSurface ? 'var(--dfl-premium-route-surface)' : undefined,
         WebkitOverflowScrolling: 'touch',
         touchAction: 'pan-y',
       }}

@@ -127,6 +127,10 @@ async function auditR470Viewport(page, route, suffix) {
       nestedShells,
       footerGap,
       shellColor, rootColor, transparent,
+      surfaceIdentity:shell.getAttribute('data-r470-surface'),
+      themeDark:document.documentElement.classList.contains('dark'),
+      surfaceToken:style.getPropertyValue('--dfl-premium-route-surface').trim(),
+      shellInlineColor:shell.style.backgroundColor,
       bottomPadding, routePadding, availableHeight, surfaceHeight, clearanceHeight,
       shellScrollHeight: shell.scrollHeight,
       shellClientHeight: shell.clientHeight,
@@ -153,6 +157,12 @@ async function auditR470Viewport(page, route, suffix) {
   record(label + ':continuous-background',
     metrics.transparent || metrics.shellColor === metrics.rootColor,
     'shell=' + metrics.shellColor + ' route=' + metrics.rootColor)
+  if (['/analysis','/budgets','/monthly-review','/search','/accounts','/cards','/data-safety','/intelligence-center/observations'].includes(route)) {
+    record(label + ':explicit-premium-dark-surface',
+      metrics.themeDark && metrics.surfaceIdentity==='premium' &&
+      metrics.surfaceToken==='#020617' && metrics.shellColor==='rgb(2, 6, 23)' &&
+      (metrics.transparent || metrics.rootColor==='rgb(2, 6, 23)'), JSON.stringify(metrics))
+  }
   record(label + ':no-document-level-scroll', !metrics.htmlScroll, JSON.stringify(metrics))
   if (metrics.nav) {
     record(label + ':in-flow-clearance',

@@ -42,7 +42,8 @@ const premiumRoutes = layout.match(/const premiumSurfaceRoutes = new Set\(\[([\s
 const explicitRoutes = [...(premiumRoutes || '').matchAll(/'([^']+)'/g)].map(match=>match[1])
 const expectedPremiumRoutes=['/analysis','/budgets','/monthly-review','/search','/accounts','/cards','/data-safety','/intelligence-center/observations']
 verify('Audited premium routes have exact scope, preserving editors/details',
-  layout.includes("premiumSurfaceRoutes.has(pathname) ? 'premium' : undefined") &&
+  layout.includes('const premiumSurface = premiumSurfaceRoutes.has(pathname)') &&
+  layout.includes("data-r470-surface={premiumSurface ? 'premium' : undefined}") &&
   explicitRoutes.length===expectedPremiumRoutes.length &&
   expectedPremiumRoutes.every(route=>explicitRoutes.includes(route)) &&
   css.includes('app-page[data-r470-surface="premium"]'))
@@ -52,7 +53,9 @@ for(const route of expectedPremiumRoutes){
 }
 verify('Premium dark shell and direct root are stable through hydration without touching nested components',
   css.includes('html.dark .app-page[data-r470-surface="premium"] > .page-transition > :where(main, div, section):not([data-finance-route-loading])') &&
-  css.includes('background-color: #020617;\n  transition-property: none;'))
+  layout.includes("backgroundColor: premiumSurface ? 'var(--dfl-premium-route-surface)' : undefined") &&
+  css.includes('background-color: var(--dfl-premium-route-surface);\n  transition-property: none;') &&
+  css.includes('--dfl-premium-route-surface: #020617;') && css.includes('--dfl-premium-route-surface: #f8fafc;'))
 verify('App skin retains original dark colors',root.includes('dark:bg-slate-900') && search.includes('className="app-premium-page'))
 verify('Search has a true flexible footer instead of a dead block below',
   search.includes('app-premium-page flex flex-col px-4 pb-5 pt-3') &&
