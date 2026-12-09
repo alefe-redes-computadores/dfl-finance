@@ -1,12 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ContextProvider } from '@/components/ContextToggle'
 
 let mockLocalRows: any[] = []
+let mockSearchParams = new URLSearchParams()
+const mockReload = jest.fn().mockResolvedValue(undefined)
 
 // Notifications are local-first.  Mock the repository boundary instead of an
 // obsolete Supabase query chain that this page no longer calls.
 jest.mock('@/hooks/useLocalData', () => ({
-  useLocalData: () => ({ data: mockLocalRows, reload: jest.fn().mockResolvedValue(undefined) }),
+  useLocalData: () => ({ data: mockLocalRows, reload: mockReload }),
 }))
 jest.mock('@/hooks/useSafeDb', () => ({
   useSafeDb: () => ({ safeDelete: jest.fn(), safeUpdate: jest.fn() }),
@@ -20,7 +22,8 @@ jest.mock('@/lib/hooks/useAuth', () => ({
 
 // Mock do useRouter
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), back: jest.fn(), refresh: jest.fn() })
+  useRouter: () => ({ push: jest.fn(), back: jest.fn(), refresh: jest.fn(), replace: jest.fn() }),
+  useSearchParams: () => mockSearchParams
 }))
 
 // Mock do useToast
@@ -40,9 +43,10 @@ import NotificationsPage from '@/app/(app)/notifications/page'
 describe('NotificationsPage', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    mockSearchParams = new URLSearchParams()
   })
 
-  it('deve exibir mensagem de "Tudo sob controle" quando não há notificações', async () => {
+  it('deve exibir mensagem de "Tudo sob controle" na aba Avisos quando não há notificações', async () => {
     mockLocalRows = []
 
     render(
@@ -50,6 +54,9 @@ describe('NotificationsPage', () => {
         <NotificationsPage />
       </ContextProvider>
     )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Avisos' }))
+    expect(screen.getByRole('button', { name: 'Avisos' })).toHaveAttribute('aria-pressed', 'true')
 
     await waitFor(() => {
       expect(screen.getByText('Nenhuma notificação')).toBeInTheDocument()
@@ -64,6 +71,9 @@ describe('NotificationsPage', () => {
         <NotificationsPage />
       </ContextProvider>
     )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Avisos' }))
+    expect(screen.getByRole('button', { name: 'Avisos' })).toHaveAttribute('aria-pressed', 'true')
 
     await waitFor(() => {
       expect(screen.getByText('Fatura vencida')).toBeInTheDocument()
