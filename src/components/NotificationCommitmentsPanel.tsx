@@ -63,7 +63,7 @@ export default function NotificationCommitmentsPanel({ compact = false, onNaviga
           const tone = item.overdue ? 'text-rose-600 dark:text-rose-400' : item.direction === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
           const surface = item.overdue ? 'bg-rose-500/5 border-rose-500/25' : item.direction === 'income' ? 'bg-emerald-500/5 border-emerald-500/25' : 'bg-amber-500/5 border-amber-500/25'
           const dateLabel = item.overdue ? 'Vencido' : item.today ? 'Hoje' : item.date === addCivilDays(agenda.today, 1) ? 'Amanhã' : item.date.split('-').reverse().join('/')
-          return <button key={item.id} type="button" onClick={() => navigate(item.href)} className={`w-full rounded-[20px] border p-4 text-left ${surface}`}>
+          return <button key={item.id} data-finance-list-row type="button" onClick={() => navigate(item.href)} className={`w-full rounded-[20px] border p-4 text-left ${surface}`}>
             <div className="flex items-center gap-3"><Icon size={20} className={`shrink-0 ${tone}`}/><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{item.label}</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{dateLabel} · {item.direction === 'income' ? 'Recebimento previsto' : 'A pagar'}</p></div><ChevronRight size={17} className="shrink-0 text-slate-500"/></div>
             <div className="mt-3 flex items-center justify-between gap-2"><span className={`text-lg font-bold ${tone}`}>{money(item.amount)}</span><span className={`text-xs ${tone}`}>Consultar registro</span></div>
           </button>

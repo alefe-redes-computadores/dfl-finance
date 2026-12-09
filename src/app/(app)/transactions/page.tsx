@@ -385,7 +385,7 @@ function TransactionItem({ transaction, index, totalItems }: { transaction: any;
     const from = transaction._fromAccount
     const to = transaction._toAccount
     return (
-      <button type="button" onClick={() => transaction.id && router.push(`/transactions/details?id=${transaction.id}`)} className={`w-full px-4 py-4 text-left transition active:bg-slate-100/70 dark:active:bg-slate-700/50 ${index !== totalItems - 1 ? 'border-b border-gray-100 dark:border-slate-700/55' : ''}`}>
+      <button data-finance-list-row type="button" onClick={() => transaction.id && router.push(`/transactions/details?id=${transaction.id}`)} className={`w-full px-4 py-4 text-left transition active:bg-slate-100/70 dark:active:bg-slate-700/50 ${index !== totalItems - 1 ? 'border-b border-gray-100 dark:border-slate-700/55' : ''}`}>
         <div className="flex items-center gap-3">
           <div className="flex shrink-0 items-center -space-x-2">
             <div className="relative z-10 rounded-[14px] bg-white p-0.5 shadow-sm dark:bg-slate-800"><BankLogo color={from?.color} name={from?.name || 'Conta'} size="sm" /></div>
@@ -412,6 +412,7 @@ function TransactionItem({ transaction, index, totalItems }: { transaction: any;
           router.push(`/transactions/details?id=${transaction.id}`)
         }
       }}
+      data-finance-list-row
       className={`group relative w-full px-4 py-3.5 text-left transition-colors active:bg-gray-100/80 dark:active:bg-slate-700/70 ${
         isPending
           ? 'bg-amber-50/45 dark:bg-amber-950/10'
@@ -1661,6 +1662,7 @@ export default function TransactionsPage() {
                               `/debts/details?id=${encodeURIComponent(debt.id)}`
                             )
                           }
+                          data-finance-list-row
                           className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-emerald-50/40 active:bg-emerald-50 dark:hover:bg-emerald-500/5 ${
                             index !==
                             visibleDebtReceivables.length -

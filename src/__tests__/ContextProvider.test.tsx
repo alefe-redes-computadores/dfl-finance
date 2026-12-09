@@ -98,3 +98,13 @@ describe('ContextToggle', () => {
     expect(screen.getByText('Pessoal')).toBeInTheDocument()
   })
 })
+
+
+test('nested route providers preserve the global session context', () => {
+  localStorage.clear()
+  render(<ContextProvider><TestConsumer/><ContextProvider><TestConsumer/></ContextProvider></ContextProvider>)
+  fireEvent.click(screen.getAllByTestId('set-personal')[0])
+  expect(screen.getAllByTestId('context-value').map(node => node.textContent)).toEqual(['personal','personal'])
+  fireEvent.click(screen.getAllByTestId('set-mode-personal-only')[1])
+  expect(screen.getAllByTestId('appmode-value').map(node => node.textContent)).toEqual(['personal_only','personal_only'])
+})

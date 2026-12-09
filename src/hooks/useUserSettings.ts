@@ -1,7 +1,7 @@
 // src/hooks/useUserSettings.ts
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
   getCachedUserSettings,
@@ -17,6 +17,8 @@ export function useUserSettings() {
   const { user } = useAuth()
   const [settings, setSettings] = useState<UserSettingsSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
+  const owner = useRef(user?.id)
+  owner.current = user?.id
 
   const refresh = useCallback(async () => {
     if (!user?.id) {
@@ -30,8 +32,10 @@ export function useUserSettings() {
     setLoading(true)
 
     const result = await loadUserSettings(user.id)
-    setSettings(result.settings)
-    setLoading(false)
+    if (owner.current === user.id) {
+      setSettings(getCachedUserSettings(user.id))
+      setLoading(false)
+    }
 
     return result
   }, [user?.id])
@@ -49,9 +53,9 @@ export function useUserSettings() {
 
     let active = true
 
-    loadUserSettings(user.id).then((result) => {
-      if (!active) return
-      setSettings(result.settings)
+    loadUserSettings(user.id).then(() => {
+      if (!active || owner.current !== user.id) return
+      setSettings(getCachedUserSettings(user.id))
       setLoading(false)
     })
 
@@ -61,9 +65,9 @@ export function useUserSettings() {
     })
 
     const handleOnline = () => {
-      loadUserSettings(user.id).then((result) => {
-        if (!active) return
-        setSettings(result.settings)
+      loadUserSettings(user.id).then(() => {
+        if (!active || owner.current !== user.id) return
+        setSettings(getCachedUserSettings(user.id))
       })
     }
 
@@ -83,7 +87,7 @@ export function useUserSettings() {
       }
 
       const result = await saveUserSettings(user.id, patch)
-      setSettings(result.settings)
+      if (owner.current === user.id) setSettings(getCachedUserSettings(user.id))
       return result
     },
     [user?.id]

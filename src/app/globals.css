@@ -728,3 +728,7 @@ html.dark .app-page[data-r470-surface="premium"] {
   background-color: #020617;
 }
 /* DFL_FINANCE_R470_VIEWPORT_CONTINUITY_END */
+
+/* FIN-P01: scoped density, touch targets preserved; reduced motion also covers portals. */
+html[data-finance-density="compact"] [data-finance-list-row] { padding-block: .5rem; min-height: 44px; }
+html[data-finance-motion="reduced"] *, html[data-finance-motion="reduced"] *::before, html[data-finance-motion="reduced"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

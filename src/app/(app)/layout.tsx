@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react'
 import { useBottomNavVisible } from '@/hooks/useBottomNavVisible'
 import NativeNotificationManager from '@/components/NativeNotificationManager'
 import AppUpdateBanner from '@/components/AppUpdateBanner'
+import ExperiencePreferencesBridge from '@/components/ExperiencePreferencesBridge'
 
 function AppContent({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -57,6 +58,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
         touchAction: 'pan-y',
       }}
     >
+      <ExperiencePreferencesBridge />
       <NativeNotificationManager userId={user.id} />
       <AppUpdateBanner />
       <div className="page-transition flex w-full flex-1 shrink-0 flex-col">

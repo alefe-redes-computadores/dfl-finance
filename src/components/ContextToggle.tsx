@@ -32,7 +32,15 @@ const ContextCtx = createContext<ContextCtx>({
 
 export const useContext_ = () => useContext(ContextCtx)
 
+const ContextAuthority = createContext(false)
+
+/** Legacy route wrappers inherit the single AppShell authority. */
 export function ContextProvider({ children }: { children: React.ReactNode }) {
+  const inherited = useContext(ContextAuthority)
+  return inherited ? <>{children}</> : <ContextAuthority.Provider value={true}><ContextRoot>{children}</ContextRoot></ContextAuthority.Provider>
+}
+
+function ContextRoot({ children }: { children: React.ReactNode }) {
   const [appMode, setAppModeState] = useState<AppMode | null>(null)
   const [context, setContextState] = useState<Context>('dfl')
   const [userId, setUserId] = useState<string | null>(null)
@@ -93,7 +101,7 @@ export function ContextProvider({ children }: { children: React.ReactNode }) {
 
     loadUserSettings(userId).then((result) => {
       if (!active) return
-      applyAppMode(result.settings.app_mode, true)
+      applyAppMode(result.settings.app_mode)
     })
 
     const unsubscribe = subscribeToUserSettings((settings) => {
