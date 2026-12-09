@@ -56,7 +56,7 @@ function CommercialMeiContent() {
   const { settings, loading: settingsLoading, updateSettings } = useUserSettings()
   const { showToast } = useToast()
   const haptic = useHapticFeedback()
-  const authorized = appMode === 'full' && effectiveContext === 'dfl' && !!user?.id && settings?.user_id === user.id && settings.app_mode === 'full'
+  const authorized = appMode === 'full' && effectiveContext === 'dfl' && !!user?.id && settings !== null && settings.user_id === user.id && settings.app_mode === 'full'
   const requestScope = authorized ? JSON.stringify([user?.id, requestedOrg]) : ''
   const [organizationSnapshot, setOrganizationSnapshot] = useState<{ scope: string; rows: Organization[] } | null>(null)
   const organizations = requestScope && organizationSnapshot?.scope === requestScope ? organizationSnapshot.rows : []
