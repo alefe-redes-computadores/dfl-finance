@@ -7,7 +7,7 @@ const cases=[
  ['Agrupamento é escolha do usuário',u.includes('notification_grouping: boolean')],
  ['Ação Abrir é escolha do usuário',u.includes('notification_action_open: boolean')],
  ['Preferências normalizadas',u.includes('typeof raw.notification_grouping')&&u.includes('typeof raw.notification_action_open')],
- ['Grupo Android isolado por data e hora',n.includes('`dfl-finance-${toISODate(when)}-${when.getHours()}`')],
+ ['Grupo Android isolado por contexto, data e hora',n.includes('`dfl-finance-${notification.extra?.context}-${toISODate(when)}-${when.getHours()}`')],
  ['Apenas grupos com mais de um lembrete',n.includes('groupItems.length < 2')],
  ['Capacidade máxima de notificações preservada',n.includes('notifications.length >= 60')],
  ['Resumo roteado à central',n.includes("route: '/notifications'")],
