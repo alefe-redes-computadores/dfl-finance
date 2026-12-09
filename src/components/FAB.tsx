@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import FinanceActionButton from '@/components/FinanceActionButton'
 import {
   Plus, X, Zap, Wallet, Check,
   Coffee, ShoppingCart, Car, Home, Smartphone, Utensils, Heart,
-  Briefcase, Gamepad2, BookOpen, Loader2, ChevronRight,
+  Briefcase, Gamepad2, BookOpen, ChevronRight,
   TrendingUp, PiggyBank, Gift, Repeat, Coins, Shield
 } from 'lucide-react'
 import { format } from 'date-fns'
@@ -48,6 +49,9 @@ export default function FAB({
   const [showModal, setShowModal] = useState(isOpen)
   const [showAccModal, setShowAccModal] = useState(false)
   const savingRef = useRef(false)
+  const completedRef = useRef(false)
+  const ownerRef = useRef(user?.id)
+  ownerRef.current = user?.id
   const operationId = useRef<string | null>(null)
 
   const [quickType, setQuickType] = useState<QuickType>(initialType)
@@ -66,6 +70,7 @@ export default function FAB({
     setShowModal(isOpen)
 
     if (isOpen) {
+      completedRef.current = false
       setQuickType(initialType)
       setQuickContext(effectiveContext)
       setAmount(0)
@@ -123,7 +128,7 @@ export default function FAB({
   }, [onClose])
 
   const save = async () => {
-    if (savingRef.current) return
+    if (savingRef.current || completedRef.current) return
     if (!user?.id) {
       hapticError()
       showToast('Faça login para salvar.', 'warning')
@@ -146,6 +151,7 @@ export default function FAB({
         type: quickType, amount: Number(amount), accountId, categoryId: category || null,
         date: format(new Date(), 'yyyy-MM-dd'),
       })
+      completedRef.current = true
 
     } catch (err: any) {
       if (process.env.NODE_ENV !== 'production') console.error('FAB save error:', err)
@@ -158,12 +164,13 @@ export default function FAB({
     }
 
     // The ledger is already committed. A UI callback must never report it as a failed save.
+    if(ownerRef.current!==user.id)return
     setShowAccModal(false)
     setShowModal(false)
     resetForm()
     try {
       success()
-      showToast(`${quickType === 'income' ? 'Receita' : 'Despesa'} salva com sucesso.`, 'success')
+      showToast(`${quickType === 'income' ? 'Receita' : 'Despesa'} registrada neste aparelho.`, 'success',{title:'Registro local concluído',lines:['Lançamento registrado com sua identidade única.','A confirmação remota depende da sincronização.']})
       onClose?.()
       onSave?.()
     } catch {
@@ -367,24 +374,7 @@ export default function FAB({
                 {!amount ? 'Informe o valor do lançamento.' : 'Selecione a conta para salvar.'}
               </p>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                vibrate([10, 50])
-                save()
-              }}
-              disabled={saving || !Number.isFinite(amount) || Number(amount) <= 0 || !selectedAccount}
-              className="w-full bg-teal-600 hover:bg-teal-700 text-white py-4 rounded-[24px] font-bold text-[16px] disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform shadow-lg shadow-teal-600/30"
-            >
-              {saving ? (
-                <Loader2 size={24} className="animate-spin" />
-              ) : (
-                <>
-                  <Zap size={22} />
-                  Salvar lançamento
-                </>
-              )}
-            </button>
+            <FinanceActionButton tone={quickType} busy={saving} disabled={!Number.isFinite(amount)||Number(amount)<=0||!selectedAccount} onClick={()=>{vibrate([10,50]);void save()}} icon={<Zap size={22}/>} label="Salvar lançamento" busyLabel={quickType==='income'?'Registrando receita…':'Registrando despesa…'}/>
             </fieldset>
           </div>
         </div>

@@ -22,6 +22,8 @@ import QRCodeScanner from '@/components/QRCodeScanner'
 import { useLocalSync } from '@/hooks/useLocalSync'
 import IconPicker from '@/components/IconPicker'
 import MoneyInput from '@/components/MoneyInput'
+import FinanceActionButton from '@/components/FinanceActionButton'
+import TransferModal from '@/components/TransferModal'
 import BankLogo from '@/components/BankLogo'
 import { useToast } from '@/contexts/ToastContext'
 import ModalFinancing from '@/components/ModalFinancing'
@@ -87,7 +89,7 @@ function NewTransactionContent() {
   const effectiveContext = appMode === 'personal_only' ? 'personal' : globalContext
   const { settings } = useUserSettings()
   const manualAccountRef = useRef(false)
-  const [type, setType] = useState<TxType>((searchParams.get('type') as TxType) || 'expense')
+  const [type, setType] = useState<TxType>(searchParams.get('type') === 'income' ? 'income' : 'expense')
   // R411: somente preenchimento inicial mediante escolha explicita na Busca.
   // Nao confirma, nao categoriza e nao grava sem submit do usuario.
   const [amountNum, setAmountNum] = useState(() => {
@@ -120,11 +122,19 @@ function NewTransactionContent() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   // R394: trava sincrona entre eventos do mesmo formulario.
   const submitLockRef = useRef(false)
+  const committedFlight = useRef(false)
+  const mountedRef = useRef(true)
+  const receiptFlight = useRef(false)
+  const scope = JSON.stringify([user?.id,effectiveContext,type])
+  const scopeRef = useRef(scope)
+  scopeRef.current = scope
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       const staged = stagedReceiptUrlRef.current
-      if (staged && staged !== committedReceiptUrlRef.current) {
+      if (!submitLockRef.current && !receiptFlight.current && staged && staged !== committedReceiptUrlRef.current) {
         void removeReceiptFileQuiet(staged)
       }
     }
@@ -272,6 +282,9 @@ function NewTransactionContent() {
     setCreditCardId('')
     setContactId('')
     setSelectedTags([])
+    setFinancingId(null)
+    setLoanId(null)
+    setIsReimbursable(false)
   }, [effectiveContext])
 
   useEffect(() => {
@@ -307,7 +320,7 @@ function NewTransactionContent() {
   const isIncome = type === 'income'
 
   const handleTypeChange = useCallback((nextType: 'income' | 'expense') => {
-    if (type === nextType) return
+    if (type === nextType || submitLockRef.current || committedFlight.current) return
 
     vibrate([10])
 
@@ -424,24 +437,26 @@ function NewTransactionContent() {
   }, [categoryId, amountNum, type, budgets, budgetTransactions])
 
   const uploadFile = async (file: File) => {
-    if (!user?.id) return
-
+    if (!user?.id || receiptFlight.current || submitLockRef.current || committedFlight.current) return
+    receiptFlight.current = true
+    const startedScope = scope
+    const active = () => mountedRef.current && scopeRef.current === startedScope
+    const previousReceipt = stagedReceiptUrlRef.current
     setUploading(true)
 
     try {
-      if (stagedReceiptUrlRef.current) {
-        await removeReceiptFileQuiet(stagedReceiptUrlRef.current)
-      }
-
       const uploaded = await uploadReceiptFile({ userId: user.id, file })
+      if (!active()) { await removeReceiptFileQuiet(uploaded.path); return }
       stagedReceiptUrlRef.current = uploaded.path
+      if (previousReceipt && previousReceipt !== uploaded.path) await removeReceiptFileQuiet(previousReceipt)
+      if (!active()) return
       setReceiptUrl(uploaded.path)
       setReceiptName(uploaded.displayName)
       setReceiptType(uploaded.kind)
 
       if (uploaded.kind === 'image') {
         const reader = new FileReader()
-        reader.onload = (event) => setReceiptPreview(event.target?.result as string)
+        reader.onload = (event) => { if(active()) setReceiptPreview(event.target?.result as string) }
         reader.readAsDataURL(file)
       } else {
         setReceiptPreview(null)
@@ -453,6 +468,7 @@ function NewTransactionContent() {
       if (uploaded.kind === 'image') {
         try {
           const ocrData = await analyzeReceiptImage(uploaded.url)
+          if (!active()) return
 
           if (Number(ocrData.amount) > 0) setAmountNum(Number(ocrData.amount))
           if (typeof ocrData.date === 'string' && ocrData.date) setDate(ocrData.date)
@@ -474,23 +490,20 @@ function NewTransactionContent() {
           showToast('Sugestões extraídas. Revise antes de salvar.', 'success')
         } catch (ocrError) {
           console.error('Erro OCR:', ocrError)
-          showToast('Comprovante anexado. A leitura automática não ficou disponível.', 'warning')
+          if(active()) showToast('Comprovante anexado. A leitura automática não ficou disponível.', 'warning')
         }
       }
     } catch (err: any) {
-      hapticError()
-      showToast(`Erro ao anexar comprovante: ${err.message}`, 'error')
-      setReceiptUrl(null)
-      stagedReceiptUrlRef.current = null
-      setReceiptPreview(null)
-      setReceiptName('')
-      setReceiptType(null)
+      if(active()) { hapticError(); showToast('Não foi possível anexar o novo comprovante. Confira o arquivo selecionado.', 'error') }
     } finally {
-      setUploading(false)
+      receiptFlight.current = false
+      if (mountedRef.current) setUploading(false)
+      else if (stagedReceiptUrlRef.current && stagedReceiptUrlRef.current !== committedReceiptUrlRef.current) void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
     }
   }
 
   const handleRemoveReceipt = async () => {
+    if (receiptFlight.current || submitLockRef.current || committedFlight.current) return
     vibrate([10])
     if (stagedReceiptUrlRef.current) {
       await removeReceiptFileQuiet(stagedReceiptUrlRef.current)
@@ -727,9 +740,9 @@ function NewTransactionContent() {
 
   // FUNÇÃO HANDLE SAVE CORRIGIDA (COM VALIDAÇÃO DE CONTA OBRIGATÓRIA)
   const handleSave = useCallback(async () => {
-    if (submitLockRef.current || isSubmitting) return
+    if (submitLockRef.current || isSubmitting || committedFlight.current || receiptFlight.current) return
     if (!user?.id) { showToast('Sessão expirada. Entre novamente.', 'error'); return }
-    if (amountNum <= 0) { hapticError(); showToast('Informe um valor maior que zero.', 'warning'); return }
+    if (!Number.isFinite(amountNum) || amountNum <= 0) { hapticError(); showToast('Informe um valor maior que zero.', 'warning'); return }
 
     // Conta só é obrigatória quando a movimentação já foi efetivada.
     // Pendências podem existir antes de sabermos em qual conta serão
@@ -754,7 +767,11 @@ function NewTransactionContent() {
       return
     }
 
+    if (type !== 'income' && type !== 'expense') { showToast('Use a transferência entre contas para este movimento.','warning'); return }
+    if (isReimbursable && appMode !== 'full') { showToast('O reembolso entre contextos exige o modo Pessoal + Empresa.','warning');return }
+    submitLockRef.current = true
     setIsSubmitting(true)
+    try {
     const finalDescription = desc.trim() || selectedCat?.name || 'Transação sem nome'
 
     let finalNotes = notes
@@ -795,20 +812,19 @@ function NewTransactionContent() {
             () => amountNum
           )
 
-    if (submitLockRef.current) return
-    submitLockRef.current = true
-
-    try {
       const baseDate = createLocalDate(date)
 
       await db.transaction(
         'rw',
-        db.accounts,
-        db.credit_cards,
-        db.credit_invoices,
-        db.transactions,
-        db.syncQueue,
+        [db.accounts,db.credit_cards,db.credit_invoices,db.transactions,db.syncQueue,db.categories,db.contacts,db.tags,db.financings,db.loans],
         async () => {
+          const owned = (row: {user_id?:string;context?:string;is_archived?:boolean}|undefined) => !!row && row.user_id===user.id && row.context===effectiveContext && !row.is_archived
+          if (accountId && !creditCardId && !owned(await db.accounts.get(accountId))) throw new Error('Selecione uma conta ativa do contexto deste lançamento.')
+          if (categoryId) { const row=await db.categories.get(categoryId); if(!owned(row)||row?.type!==type) throw new Error('Selecione uma categoria válida deste contexto.') }
+          if (contactId && !owned(await db.contacts.get(contactId))) throw new Error('Contato não pertence ao contexto deste lançamento.')
+          for (const tagId of selectedTags) if(!owned(await db.tags.get(tagId))) throw new Error('Uma tag não pertence ao contexto deste lançamento.')
+          if (financingId && !owned(await db.financings.get(financingId))) throw new Error('Financiamento não pertence ao contexto deste lançamento.')
+          if (loanId && !owned(await db.loans.get(loanId))) throw new Error('Empréstimo não pertence ao contexto deste lançamento.')
           let freshCard: any = null
 
           if (creditCardId) {
@@ -819,7 +835,7 @@ function NewTransactionContent() {
 
             if (
               !freshCard ||
-              freshCard.user_id !== user.id
+              freshCard.user_id !== user.id || freshCard.context !== effectiveContext || freshCard.is_archived
             ) {
               throw new Error(
                 'Cartão selecionado não está disponível.'
@@ -952,25 +968,26 @@ function NewTransactionContent() {
         }
       })
 
+      committedFlight.current = true
       committedReceiptUrlRef.current = receiptUrl
       stagedReceiptUrlRef.current = null
+      if (!mountedRef.current) return
       success()
       const transactionLabel = type === 'income' ? 'Receita' : 'Despesa'
       showToast(
-        isOnline
-          ? `${transactionLabel} adicionada.`
-          : `${transactionLabel} salva no dispositivo e aguardando sincronização.`,
-        'success'
+        totalParcels > 1 ? `${totalParcels} lançamentos registrados neste aparelho.` : `${transactionLabel} registrada neste aparelho.`,
+        'success',
+        {title:'Gravação local concluída',lines:[`${totalParcels} ${totalParcels===1?'lançamento confirmado':'lançamentos confirmados'} no armazenamento local.`,isOnline?'A confirmação remota será verificada pela sincronização.':'Sem conexão: confirmação remota pendente.',...(isReimbursable?['Reembolso vinculado criado no lote local.']:[])]}
       )
       router.replace('/transactions')
     } catch (e: any) {
-      hapticError()
-      showToast(`Erro ao salvar transação: ${e.message}`, 'error')
+      if(mountedRef.current) { hapticError(); showToast(committedFlight.current?'Lançamento já registrado. Retorne às transações para conferir.':`Erro ao salvar transação: ${e.message}`,committedFlight.current?'warning':'error') }
     } finally {
       submitLockRef.current = false
-      setIsSubmitting(false)
+      if (mountedRef.current && !committedFlight.current) setIsSubmitting(false)
+      if (!mountedRef.current && !committedFlight.current && stagedReceiptUrlRef.current) void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
     }
-  }, [isSubmitting, user, amountNum, type, categoryId, desc, repetition, installments, frequency, creditCardId, isRefund, isPaid, accountId, contactId, selectedTags, receiptUrl, notes, financingId, loanId, isReimbursable, isOnline, router, showToast, effectiveContext, customInterval, customParcels, success, hapticError, safeAdd, safeUpdate, date, selectedCat, isIncome])
+  }, [isSubmitting, user, amountNum, type, categoryId, desc, repetition, installments, frequency, creditCardId, isRefund, isPaid, accountId, contactId, selectedTags, receiptUrl, notes, financingId, loanId, isReimbursable, isOnline, router, showToast, effectiveContext, customInterval, customParcels, success, hapticError, safeAdd, safeUpdate, date, selectedCat, isIncome, appMode])
 
   const AttachmentIcon = useMemo(() => {
     if (uploading) return <Loader2 size={20} className="animate-spin text-teal-600" />
@@ -1001,12 +1018,13 @@ function NewTransactionContent() {
                 {isIncome ? 'Nova receita' : 'Nova despesa'}
               </h1>
               <div className="mt-1 flex justify-center">
-                <ContextToggle />
+                <fieldset disabled={isSubmitting} className="min-w-0"><ContextToggle /></fieldset>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <button
+                disabled={isSubmitting || uploading}
                 onClick={() => { setShowQRScanner(true); vibrate([10]) }}
                 className="h-11 w-11 flex items-center justify-center rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                type="button" aria-label="Ler QR Code" title="Ler QR Code">
@@ -1014,6 +1032,7 @@ function NewTransactionContent() {
               </button>
 
               <button
+                disabled={isSubmitting || uploading}
                 onClick={() => { !receiptUrl && setShowReceiptModal(true); vibrate([10]) }}
                 className="h-11 w-11 flex items-center justify-center rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                type="button" aria-label="Adicionar comprovante" title="Adicionar comprovante">
@@ -1026,7 +1045,7 @@ function NewTransactionContent() {
 
       {/* CORPO DO FORMULÁRIO - COM pb-40 PARA O BOTÃO FICAR VISÍVEL */}
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-40">
-        <div className="space-y-3">
+        <fieldset disabled={isSubmitting} className="min-w-0 space-y-3">
 
           {/* TIPO DA TRANSAÇÃO */}
           <div className="rounded-[20px] border border-gray-200/70 bg-white p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
@@ -1408,29 +1427,13 @@ function NewTransactionContent() {
               onClick={() => { vibrate([5]); setShowDetails(!showDetails) }}
               className="w-full rounded-[20px] bg-white dark:bg-slate-800 border border-gray-200/70 dark:border-slate-700 shadow-sm px-4 py-3 text-[13px] font-bold text-teal-600 dark:text-teal-400 flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
             >
-              {showDetails ? 'Ocultar opções avançadas' : 'Mais opções'}
+              <span className="flex-1 text-left"><span className="block font-bold">Informações complementares</span><span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">Recorrência, observações e vínculos</span></span>
               {showDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
 
-            <div id="dfl-transaction-advanced" aria-hidden={!showDetails} {...(!showDetails ? { inert: true } : {})} className={`overflow-hidden transition-all duration-300 ease-in-out motion-reduce:transition-none ${showDetails ? 'max-h-[1400px] opacity-100 mt-4' : 'max-h-0 opacity-0 mt-0'}`}>
+            <div id="dfl-transaction-advanced" aria-hidden={!showDetails} {...(!showDetails ? { inert: true } : {})} className={showDetails ? 'mt-4' : 'hidden'}>
               <div className="space-y-4">
                 <div className="bg-white dark:bg-slate-800 rounded-[20px] border border-gray-200/70 dark:border-slate-700 shadow-sm p-5 space-y-4">
-                  {/* Data */}
-                  <div>
-                    <label className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1 block">
-                      Data
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => { vibrate([5]); setShowDatePicker(true) }}
-                      className="flex w-full items-center gap-3 rounded-[16px] border border-gray-200 bg-gray-50 px-4 py-3 text-left active:scale-[0.99] dark:border-slate-700 dark:bg-slate-900"
-                    >
-                      <Calendar size={18} className="shrink-0 text-gray-400" />
-                      <span className="flex-1 text-[14px] font-semibold text-gray-800 dark:text-gray-200">{formatDateLabel(date)}</span>
-                      <ChevronRight size={17} className="text-gray-300 dark:text-slate-600" />
-                    </button>
-                  </div>
-
                   {/* Observações */}
                   <div>
                     <label className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1 block">
@@ -1608,33 +1611,12 @@ function NewTransactionContent() {
               </div>
             </div>
           </div>
-        </div>
+        </fieldset>
       </div>
 
       {/* CTA FIXO INFERIOR - COM Z-INDEX MAIOR */}
       <div className="sticky bottom-0 z-50 bg-gradient-to-t from-[#f8f9fa] dark:from-slate-900 via-[#f8f9fa]/90 dark:via-slate-900/90 to-transparent px-4 pt-2 pb-[max(1.25rem,var(--safe-area-bottom))]">
-        <button
-          onClick={() => { vibrate([10, 50]); handleSave() }}
-          disabled={isSubmitting || uploading}
-          aria-live="polite"
-          className={`w-full h-14 rounded-[20px] flex items-center justify-center gap-2 text-white font-bold text-[15px] shadow-lg transition-all active:scale-[0.98] ${
-            isIncome
-              ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
-              : 'bg-teal-600 hover:bg-teal-700 shadow-teal-600/20'
-          }`}
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="animate-spin motion-reduce:animate-none" size={20} />
-              Salvando...
-            </>
-          ) : (
-            <>
-              <Check size={20} />
-              {isIncome ? 'Adicionar receita' : 'Adicionar despesa'}
-            </>
-          )}
-        </button>
+        <FinanceActionButton tone={isIncome?'income':'expense'} busy={isSubmitting} disabled={isSubmitting||uploading} onClick={()=>{vibrate([10,50]);void handleSave()}} icon={<Check size={20}/>} label={isIncome?'Adicionar receita':'Adicionar despesa'} busyLabel={isIncome?'Registrando receita…':'Registrando despesa…'}/>
       </div>
 
       {/* ============================================================
@@ -2007,6 +1989,15 @@ function NewTransactionContent() {
   )
 }
 
+function NewTransactionRoute() {
+  const params=useSearchParams()
+  const router=useRouter()
+  const { user }=useAuth()
+  const { effectiveContext }=useContext_()
+  if(params.get('type')==='transfer') return <TransferModal key={user?.id||'anonymous'} isOpen context={effectiveContext} onClose={()=>router.replace('/transactions')}/>
+  return <NewTransactionContent key={user?.id||'anonymous'}/>
+}
+
 // EXPORTAÇÃO CORRETA
 export default function NewTransactionPage() {
   return (
@@ -2015,7 +2006,7 @@ export default function NewTransactionPage() {
         <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
       </div>
     }>
-      <NewTransactionContent />
+      <NewTransactionRoute />
     </Suspense>
   )
 }

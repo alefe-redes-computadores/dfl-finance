@@ -46,7 +46,8 @@ const NotificationsSkeleton = () => (
 )
 
 export default function NotificationsPage() {
-  return <Suspense fallback={<NotificationsSkeleton />}><NotificationsContent /></Suspense>
+  const { user }=useAuth()
+  return <Suspense fallback={<NotificationsSkeleton />}><NotificationsContent key={user?.id||'anonymous'}/></Suspense>
 }
 
 function NotificationsContent() {

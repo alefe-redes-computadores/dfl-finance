@@ -70,6 +70,8 @@ export default function ImportCSVPage() {
   const [previewData, setPreviewData] = useState<Record<string, string>[]>([])
   const [loading, setLoading] = useState(false)
   const [importing, setImporting] = useState(false)
+  const importFlight = useRef(false)
+  const importCommitted = useRef(false)
   const [importProgress, setImportProgress] = useState(0)
   const [importedCount, setImportedCount] = useState(0)
   const [errorCount, setErrorCount] = useState(0)
@@ -161,6 +163,8 @@ export default function ImportCSVPage() {
   }
 
   const handleReset = () => {
+    if(importFlight.current)return
+    importCommitted.current=false
     vibrate([5])
     setFile(null)
     setFileContent('')
@@ -178,6 +182,7 @@ export default function ImportCSVPage() {
   }
 
   const handleImport = async () => {
+    if(importFlight.current||importCommitted.current)return
     if (!user?.id) {
       errorHaptic()
       showToast('Sessão expirada.', 'error')
@@ -196,6 +201,7 @@ export default function ImportCSVPage() {
       return
     }
 
+    importFlight.current=true
     setImporting(true)
     setStatus('importing')
     setImportProgress(0)
@@ -355,6 +361,7 @@ export default function ImportCSVPage() {
         transactions: candidates,
       })
 
+      importCommitted.current=true
       setImportProgress(100)
 
       const successCount = result.imported
@@ -388,6 +395,7 @@ export default function ImportCSVPage() {
       )
       setStatus('error')
     } finally {
+      importFlight.current=false
       setImporting(false)
     }
   }

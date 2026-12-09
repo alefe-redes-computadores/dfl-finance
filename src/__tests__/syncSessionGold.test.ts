@@ -4,10 +4,10 @@ const mockFetch=jest.fn()
 const mockCount=jest.fn().mockResolvedValue(0)
 const mockOutbox=jest.fn().mockResolvedValue(undefined)
 const mockRows=jest.fn().mockResolvedValue([])
-const mockCollection={count:()=>mockCount(),toArray:()=>mockRows(),filter:()=>mockCollection}
+const mockCollection: {count:()=>Promise<number>;toArray:()=>Promise<any[]>;filter:()=>any}={count:()=>mockCount(),toArray:()=>mockRows(),filter:()=>mockCollection}
 const mockTable={where:()=>({equals:()=>mockCollection}),bulkPut:jest.fn(),bulkDelete:jest.fn()}
 jest.mock('dexie',()=>({liveQuery:()=>({subscribe:()=>({unsubscribe:()=>{}})})}))
-jest.mock('@/lib/db',()=>({db:{accounts:mockTable,syncQueue:mockTable,financialOutbox:{get:(id:string)=>mockOutbox(id)},table:()=>mockTable,transaction:async(...args:any[])=>args[args.length-1]()},getPendingSyncItems:async()=>[]}))
+jest.mock('@/lib/db',()=>({db:{get accounts(){return mockTable},get syncQueue(){return mockTable},financialOutbox:{get:(id:string)=>mockOutbox(id)},table:()=>mockTable,transaction:async(...args:any[])=>args[args.length-1]()},getPendingSyncItems:async()=>[]}))
 jest.mock('@/lib/atomicFinancialSync',()=>({pushAtomicFinancialBatch:(...args:unknown[])=>mockPush(...args)}))
 jest.mock('@/lib/remoteSyncPages',()=>({fetchRemoteSyncRows:(...args:unknown[])=>mockFetch(...args)}))
 jest.mock('@/lib/supabase',()=>({supabase:{}}))

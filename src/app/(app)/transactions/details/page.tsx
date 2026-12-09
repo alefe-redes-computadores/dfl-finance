@@ -92,6 +92,8 @@ function EditTransactionContent() {
   // TODOS OS HOOKS E USECALLBACK PRIMEIRO, ANTES DE QUALQUER RETURN CONDICIONAL
   const [saving, setSaving] = useState(false)
   const saveFlight = useRef(false)
+  const committedFlight = useRef(false)
+  const mountedRef = useRef(true)
   const loadedTransaction = useRef<any>(null)
   const [saved, setSaved] = useState(false)
   const [isNew, setIsNew] = useState(false)
@@ -174,8 +176,10 @@ function EditTransactionContent() {
   const [initialized, setInitialized] = useState(!id || id === 'new')
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
-      if (stagedReceiptUrlRef.current) {
+      mountedRef.current = false
+      if (!saveFlight.current && stagedReceiptUrlRef.current) {
         void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
       }
     }
@@ -214,7 +218,7 @@ function EditTransactionContent() {
   const handleSave = useCallback(async (
     seriesScope: TransactionSeriesScope = 'single'
   ) => {
-    if (saveFlight.current) return
+    if (saveFlight.current || committedFlight.current) return
     if (!user?.id) { showToast('Sessão expirada. Entre novamente.', 'error'); return }
     if (!isNew && (tx?.type === 'transfer' || tx?.transfer_group_id)) {
       hapticError()
@@ -697,12 +701,14 @@ function EditTransactionContent() {
           })
       }
 
+      committedFlight.current = true
       const originalReceiptUrl = originalReceiptUrlRef.current
+      originalReceiptUrlRef.current = receiptUrl
+      stagedReceiptUrlRef.current = null
       if (originalReceiptUrl && originalReceiptUrl !== receiptUrl) {
         await removeReceiptFileQuiet(originalReceiptUrl)
       }
-      originalReceiptUrlRef.current = receiptUrl
-      stagedReceiptUrlRef.current = null
+      if (!mountedRef.current) return
 
       vibrate([10, 50])
       setSaved(true)
@@ -721,18 +727,18 @@ function EditTransactionContent() {
           : ''
 
       showToast(
-        `${baseMessage}${scopeMessage}${historyMessage}`,
-        'success'
+        `${baseMessage} Neste aparelho.`,
+        'success',
+        {title:'Registro local confirmado',lines:[baseMessage,...[scopeMessage,historyMessage].map(s=>s.trim()).filter(Boolean),'A confirmação remota depende da sincronização.']}
       )
-      setTimeout(() => {
-        router.replace('/transactions')
-      }, 500)
+      router.replace('/transactions')
     } catch (err: any) {
       hapticError()
-      showToast(`Erro ao salvar transação: ${err.message}`, 'error')
+      if(mountedRef.current)showToast(committedFlight.current?'Registro já salvo. Retorne às transações para conferir.':`Erro ao salvar transação: ${err.message}`,committedFlight.current?'warning':'error')
     } finally {
       saveFlight.current = false
-      setSaving(false)
+      if(mountedRef.current&&!committedFlight.current)setSaving(false)
+      if(!mountedRef.current&&!committedFlight.current&&stagedReceiptUrlRef.current)void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
     }
   }, [user, amountInput, categoryId, subcategories, description, notes, isRefund, financingId, loanId, txType, creditCardId, isPaid, accountId, contactId, selectedTags, receiptUrl, isReimbursable, isNew, tx, effectiveContext, date, vibrate, showToast, router, safeAdd, safeUpdate, safeDelete, id, hapticError, categories])
 
@@ -997,7 +1003,8 @@ function EditTransactionContent() {
     seriesKind === 'installments'
 
   const confirmDelete = async (mode: 'single' | 'future' | 'all') => {
-    if (!user?.id) return
+    if (!user?.id || saveFlight.current || committedFlight.current) return
+    saveFlight.current = true
     setSaving(true)
     setShowDeleteModal(false)
 
@@ -1165,14 +1172,17 @@ function EditTransactionContent() {
         }
       })
 
+      committedFlight.current = true
+      if(!mountedRef.current)return
       success()
-      showToast('Transação excluída.', 'success')
+      showToast('Exclusão registrada neste aparelho.', 'success',{title:'Exclusão local concluída',lines:['Os registros selecionados foram tratados pelo lote local.','A confirmação remota depende da sincronização.']})
       router.replace('/transactions')
     } catch (err: any) {
       hapticError()
-      showToast(`Erro ao excluir transação: ${err.message}`, 'error')
+      if(mountedRef.current)showToast(committedFlight.current?'Exclusão já registrada. Confira as transações.':`Erro ao excluir transação: ${err.message}`,committedFlight.current?'warning':'error')
     } finally {
-      setSaving(false)
+      saveFlight.current=false
+      if(mountedRef.current&&!committedFlight.current)setSaving(false)
     }
   }
 
@@ -1874,11 +1884,13 @@ function EditTransactionContent() {
               )
             }
           }}
-          disabled={saving || saved}
+          disabled={saving || saved || uploading}
+          aria-busy={saving}
+          aria-label={saving?'Salvando alterações':'Salvar alterações'}
           className={`w-[70px] h-[70px] rounded-full flex items-center justify-center text-white pointer-events-auto transition-all duration-300 shadow-[0_10px_30px_rgba(15,118,110,0.28)] ${
             saved
-              ? 'bg-emerald-500 scale-110'
-              : 'bg-teal-600 hover:bg-teal-700 active:scale-90'
+              ? 'bg-emerald-500'
+              : isIncome?'bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98]':'bg-rose-600 hover:bg-rose-700 active:scale-[0.98]'
           }`}
         >
           {saving ? (
