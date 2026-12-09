@@ -22,6 +22,7 @@ import {
 } from '@/lib/notificationUtils'
 import { useIsAdmin } from '@/hooks/useAdmin'
 import NotificationPreferencesCard from '@/components/NotificationPreferencesCard'
+import NotificationCommitmentsPanel from '@/components/NotificationCommitmentsPanel'
 
 // SKELETON ATUALIZADO
 const NotificationsSkeleton = () => (
@@ -54,6 +55,7 @@ export default function NotificationsPage() {
   const [loadingPulse, setLoadingPulse] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [showClearAllSheet, setShowClearAllSheet] = useState(false)
+  const [tab, setTab] = useState<'commitments' | 'notices' | 'preferences'>('commitments')
   const [filter, setFilter] = useState<'all' | 'unread' | 'critical'>('all')
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -329,13 +331,13 @@ export default function NotificationsPage() {
                   Notificações
                 </h2>
                 <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                  Avisos recebidos e histórico do app
+                  Compromissos, avisos e preferências
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {isAdmin && (
+              {tab === 'notices' && isAdmin && (
                 <button
                   onClick={handleClearAll}
                   disabled={processing}
@@ -345,7 +347,7 @@ export default function NotificationsPage() {
                 </button>
               )}
 
-              {unreadCount > 0 && (
+              {tab === 'notices' && unreadCount > 0 && (
                 <button
                   onClick={markAllAsRead}
                   className="h-10 px-3 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 text-[12px] font-semibold text-teal-700 dark:text-teal-400 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
@@ -356,7 +358,8 @@ export default function NotificationsPage() {
             </div>
           </div>
 
-          <div className="flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-900" role="group" aria-label="Seções de notificações">{([['commitments', 'Compromissos'], ['notices', 'Avisos'], ['preferences', 'Preferências']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)} className={`min-h-11 rounded-xl px-1 text-[11px] font-semibold ${tab === key ? 'bg-white shadow-sm text-slate-900 dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>{label}</button>)}</div>
+          {tab === 'notices' && <div className="mt-3 flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
             {[
               { key: 'all', label: 'Todas' },
               { key: 'unread', label: 'Não lidas' },
@@ -379,15 +382,14 @@ export default function NotificationsPage() {
                 )}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       </div>
 
       <div className="px-4 pt-3">
-        <div className="mb-3 rounded-[17px] border border-teal-500/20 bg-teal-500/5 px-3.5 py-3 text-[11px] leading-5 text-slate-600 dark:text-slate-300">
-          Aqui ficam as <strong>notificações recebidas</strong>. Para programar vencimentos financeiros e alertas de MEI, use as regras de lembretes abaixo.
-        </div>
-        <NotificationPreferencesCard />
+        {tab === 'commitments' && <NotificationCommitmentsPanel />}
+        {tab === 'preferences' && <NotificationPreferencesCard />}
+        {tab === 'notices' && <>
         {loading ? (
           <NotificationsSkeleton />
         ) : filteredNotifications.length === 0 ? (
@@ -469,6 +471,7 @@ export default function NotificationsPage() {
             })}
           </div>
         )}
+        </>}
       </div>
       {showClearAllSheet &&
         createPortal(

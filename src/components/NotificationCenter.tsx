@@ -1,7 +1,8 @@
 // src/components/NotificationCenter.tsx
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import NotificationCommitmentsPanel from '@/components/NotificationCommitmentsPanel'
 import { createPortal } from 'react-dom'
 import {
   X,
@@ -104,6 +105,7 @@ export default function NotificationCenter({
 
   const [localNotifs, setLocalNotifs] = useState<Notification[]>([])
   const [processing, setProcessing] = useState(false)
+  const readFlight = useRef(false)
   const [mounted, setMounted] = useState(false)
 
   // Evita hidratação incorreta
@@ -142,9 +144,11 @@ export default function NotificationCenter({
 
   // Função robusta para marcar como lida no Dexie e na fila
   const markAsRead = useCallback(async (notifIds: string[]) => {
-    if (!user?.id || processing || !Array.isArray(notifIds) || notifIds.length === 0) return
+    if (!user?.id || readFlight.current || !Array.isArray(notifIds) || notifIds.length === 0) return false
 
+    readFlight.current = true
     setProcessing(true)
+    const confirmed = new Set<string>()
 
     try {
       for (const notifId of notifIds) {
@@ -160,6 +164,7 @@ export default function NotificationCenter({
         if (!result.success) {
           throw new Error(result.error || 'Falha ao atualizar notificação')
         }
+        confirmed.add(notifId)
       }
 
       // Atualiza a interface otimisticamente (instantâneo)
@@ -174,13 +179,19 @@ export default function NotificationCenter({
         is_read: n.is_read,
       })).length
       emitReadChange(unread)
+      return true
     } catch (err: any) {
       console.error('Erro ao marcar como lida:', err)
-      showToast(`Erro ao processar: ${err?.message || 'Erro desconhecido'}`, 'error')
+      const updated = localNotifs.map(n => confirmed.has(n.id) ? { ...n, is_read: true, read: true } : n)
+      setLocalNotifs(updated)
+      emitReadChange(updated.filter(n => !isNotificationRead({ read: n.read ?? false, is_read: n.is_read })).length)
+      showToast(confirmed.size ? `${confirmed.size} de ${notifIds.length} avisos marcados como lidos. Tente novamente para os restantes.` : 'Não foi possível marcar os avisos como lidos.', 'error')
+      return false
     } finally {
+      readFlight.current = false
       setProcessing(false)
     }
-  }, [user?.id, processing, localNotifs, emitReadChange, showToast])
+  }, [user?.id, localNotifs, emitReadChange, showToast])
 
   const markAllAsRead = useCallback(async () => {
     if (!user?.id) return
@@ -191,8 +202,8 @@ export default function NotificationCenter({
       })).map((n) => n.id)
 
     if (unreadIds.length > 0) {
+      if (!await markAsRead(unreadIds)) return
       success()
-      await markAsRead(unreadIds)
       showToast('Notificações marcadas como lidas!', 'success')
       vibrate([10])
     }
@@ -220,7 +231,7 @@ export default function NotificationCenter({
     vibrate([5])
 
     const notifIds = group.items.map((n) => n.id).filter(Boolean)
-    await markAsRead(notifIds)
+    if (!await markAsRead(notifIds)) return
 
     if (group.route) {
       router.push(group.route)
@@ -281,7 +292,7 @@ export default function NotificationCenter({
               <Bell size={22} className="text-purple-600 dark:text-purple-400" />
             </div>
             <div>
-              <h3 className="font-bold text-[18px] text-gray-800 dark:text-gray-100 tracking-tight">Notificações</h3>
+              <h3 className="font-bold text-[18px] text-gray-800 dark:text-gray-100 tracking-tight">Central de alertas</h3>
               <p className="text-[12px] font-medium text-gray-400 dark:text-gray-500">
                 {unreadCount} não lida{unreadCount !== 1 ? 's' : ''}
               </p>
@@ -323,14 +334,16 @@ export default function NotificationCenter({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          <NotificationCommitmentsPanel compact onNavigate={onClose} />
+          <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-700"><h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">Avisos recentes</h4><span className="text-xs text-slate-500">{unreadCount} não lidos</span></div>
           {grouped.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <div className="w-16 h-16 rounded-[24px] bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center mb-4">
                 <CheckCircle size={32} className="text-emerald-500" />
               </div>
-              <p className="font-bold text-[16px] text-gray-800 dark:text-gray-200">Tudo em dia!</p>
-              <p className="text-[13px] font-medium text-gray-400 dark:text-gray-500 mt-1">Nenhum alerta no momento.</p>
+              <p className="font-bold text-[16px] text-gray-800 dark:text-gray-200">Nenhum aviso não lido</p>
+              <p className="text-[13px] font-medium text-gray-400 dark:text-gray-500 mt-1">Os compromissos financeiros permanecem disponíveis acima.</p>
             </div>
           ) : (
             displayedGroups.map((group) => (

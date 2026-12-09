@@ -90,8 +90,8 @@ export function useUserSettings() {
   )
 
   return {
-    settings,
-    loading,
+    settings: user?.id && settings?.user_id === user.id ? settings : null,
+    loading: loading || (!!user?.id && settings?.user_id !== user.id),
     refresh,
     updateSettings,
   }
