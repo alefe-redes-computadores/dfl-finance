@@ -75,7 +75,7 @@ import FinancialHealthCenter from '@/components/financial/FinancialHealthCenter'
 
 // SKELETON ATUALIZADO
 const AnalysisSkeleton = () => (
-  <div className="space-y-5 animate-pulse">
+  <div className="mx-auto min-h-full max-w-2xl space-y-5 animate-pulse bg-gray-50 px-4 pb-8 pt-2 dark:bg-slate-950">
     <div className="grid grid-cols-2 gap-3">
       {[1, 2, 3, 4].map((i) => (
         <div
@@ -747,7 +747,7 @@ function AnalysisContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-full max-w-2xl bg-gray-50 px-4 pb-8 pt-2 font-sans transition-colors duration-300 dark:bg-slate-950"
+      className="mx-auto min-h-full max-w-2xl bg-gray-50 px-4 pb-8 pt-2 font-sans dark:bg-slate-950"
     >
       {loadingPulse && (
         <div className="fixed top-6 right-5 z-50">
@@ -1605,7 +1605,7 @@ export default function AnalysisPage() {
   const [isClient, setIsClient] = useState(false)
   useEffect(() => setIsClient(true), [])
 
-  if (!isClient) return <div className="min-h-screen bg-[#f8f9fa] dark:bg-slate-900" />
+  if (!isClient) return <div className="min-h-full bg-gray-50 dark:bg-slate-950" aria-busy="true" />
 
   return (
     <AnalysisContent />

@@ -38,8 +38,8 @@ verify('Remove duplicate 7rem home reserved space',css.includes('[class~="pb-[ca
 verify('Normalize legacy 28 and 32 root paddings',css.includes('[class~="pb-28"]') && css.includes('[class~="pb-32"]') && css.includes('padding-bottom: max(1.25rem, var(--safe-area-bottom))'))
 verify('No nested modal or sticky CTA override',css.includes('Only direct route roots are normalized') && !css.includes('.app-page * { padding-bottom'))
 verify('Premium viewport matches nested slate-950',css.includes('.app-page:has(> .page-transition > .app-premium-page)') && css.includes('[class~="dark:bg-slate-950"]'))
-verify('Budgets-only premium surface does not bleed into editors',
-  layout.includes("pathname === '/budgets' ? 'premium' : undefined") &&
+verify('Analysis and budgets premium surfaces remain scoped to their index routes',
+  layout.includes("pathname === '/analysis' || pathname === '/budgets' ? 'premium' : undefined") &&
   css.includes('app-page[data-r470-surface="premium"]'))
 verify('App skin retains original dark colors',root.includes('dark:bg-slate-900') && search.includes('className="app-premium-page'))
 verify('Search has a true flexible footer instead of a dead block below',
@@ -51,3 +51,6 @@ verify('All 4 main tabs preserved', ['/home','/transactions','/analysis','/more'
 verify('Keyboard-sensitive editor routes remain nav-free',nav.includes("'/transactions/new'") && nav.includes("'/transactions/edit'"))
 verify('No financial engine modified in contract', ![layout,css].some(s=>s.includes('dfl_commercial_allocate(')))
 console.log('R470 VIEWPORT CONTINUITY: ' + approved + ' strict contracts approved.')
+
+const analysis = read('src/app/(app)/analysis/page.tsx')
+verify('Analysis starts and loads on the same dark premium surface', analysis.includes('min-h-full bg-gray-50 dark:bg-slate-950') && analysis.includes('space-y-5 animate-pulse bg-gray-50 px-4 pb-8 pt-2 dark:bg-slate-950') && !layout.includes('overflow-y-auto overscroll-y-contain transition-colors'))

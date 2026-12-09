@@ -10,7 +10,7 @@ jest.mock('@/contexts/ToastContext',()=>({useToast:()=>({showToast:mockToast})})
 jest.mock('@/hooks/useHapticFeedback',()=>({useHapticFeedback:()=>({light:()=>{},success:()=>{},error:()=>{}})}))
 jest.mock('@/lib/nativeNotifications',()=>({getNativeNotificationPermission:async()=> 'denied',requestNativeNotificationPermission:()=>mockPermission(),sendNativeNotificationTest:jest.fn()}))
 jest.mock('@/hooks/useUserSettings',()=>({useUserSettings:()=>mockSettingsHook()}))
-function mockSettingsHook(){
+const mockSettingsHook = function useMockSettings(){
  const [settings,setSettings]=useState<UserSettingsSnapshot>({user_id:'synthetic',theme:'dark',app_mode:'full',updated_at:null,preferences:{...DEFAULT_USER_PREFERENCES,notification_rules:{debts:{hour:18}},notification_hour:9}})
  return {settings,loading:false,updateSettings:async(patch:UserSettingsPatch)=>{
    mockSave(patch)

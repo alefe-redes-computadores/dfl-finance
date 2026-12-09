@@ -51,8 +51,8 @@ function AppContent({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      data-r470-surface={pathname === '/budgets' ? 'premium' : undefined}
-      className="app-page flex h-[100dvh] flex-col overflow-y-auto overscroll-y-contain transition-colors duration-300"
+      data-r470-surface={pathname === '/analysis' || pathname === '/budgets' ? 'premium' : undefined}
+      className="app-page flex h-[100dvh] flex-col overflow-y-auto overscroll-y-contain"
       style={{
         WebkitOverflowScrolling: 'touch',
         touchAction: 'pan-y',
