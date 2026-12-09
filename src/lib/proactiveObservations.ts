@@ -164,3 +164,21 @@ export function observationVisibility(
   const windowMs = frequency === 'weekly' ? 7 * 86400000 : 86400000
   return now.getTime() - Date.parse(item.seenAt) < windowMs ? 'reviewed' : 'active'
 }
+
+/** FIN-B01: historical review metadata survives disappearance or reappearance of a signal.
+ * No old amount, explanation, severity or evidence is reconstructed.
+ */
+export function historicalReviewRows(history: readonly ProactiveHistoryEntry[], displayedKeys: readonly string[], context: 'dfl'|'personal', now: Date) {
+  const displayed=new Set(displayedKeys)
+  return normalizeProactiveHistory(history,now)
+    .filter(entry=>entry.key.startsWith(context+':')&&!displayed.has(entry.key))
+    .map(entry=>{
+      const [,source,period]=entry.key.split(':')
+      return {
+        key:entry.key,seenAt:entry.seenAt,
+        title:source==='monthly-close'?'Fechamento mensal revisado':source==='data-quality'?'Qualidade dos registros revisada':'Observação financeira revisada',
+        period:isoMonth(period||'')?monthLabel(period):null,
+        snoozedUntil:entry.snoozedUntil&&Date.parse(entry.snoozedUntil)>now.getTime()?entry.snoozedUntil:undefined,
+      }
+    })
+}

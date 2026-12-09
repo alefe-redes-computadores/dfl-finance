@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -11,6 +11,7 @@ import {
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useLocalData } from '@/hooks/useLocalData'
 import { useUserSettings } from '@/hooks/useUserSettings'
+import { getCachedUserSettings } from '@/lib/userSettings'
 import { useToast } from '@/contexts/ToastContext'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { Capacitor } from '@capacitor/core'
@@ -21,7 +22,7 @@ import InsightComparisonPanel from '@/components/InsightComparisonPanel'
 import { buildMonthlyReview, type MonthlyRow, type MonthlyCategory } from '@/lib/financeMonthlyReview'
 import {
   buildProactiveObservations, normalizeProactiveHistory, reviewObservation,
-  observationVisibility, type ProactiveFrequency, type ProactiveObservation,
+  observationVisibility, historicalReviewRows, type ProactiveFrequency, type ProactiveObservation,
 } from '@/lib/proactiveObservations'
 
 const panel = 'rounded-[23px] border border-slate-200/75 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900'
@@ -42,12 +43,25 @@ const month = (date: Date, offset: number) => {
 }
 
 export default function ProactiveObservationsPage() {
+  const {user}=useAuth()
+  const {effectiveContext}=useContext_()
+  return <ScopedObservationsPage key={JSON.stringify([user?.id,effectiveContext])}/>
+}
+
+function ScopedObservationsPage(){
   const router = useRouter()
   const { user } = useAuth()
   const { effectiveContext } = useContext_()
   const { settings, loading: preferencesLoading, updateSettings } = useUserSettings()
   const { showToast } = useToast()
-  const [reference] = useState(() => new Date())
+  const [reference,setReference] = useState(() => new Date())
+  const savingFlight=useRef(false)
+  useEffect(()=>{
+    const refresh=()=>{if(document.visibilityState!=='hidden')setReference(new Date())}
+    window.addEventListener('focus',refresh)
+    document.addEventListener('visibilitychange',refresh)
+    return()=>{window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}
+  },[])
   const [view, setView] = useState<'new' | 'history'>('new')
   const [busy, setBusy] = useState(false)
   const [nativeMessage, setNativeMessage] = useState('')
@@ -104,9 +118,11 @@ export default function ProactiveObservationsPage() {
   const visible = useMemo(() => observations.filter(item =>
     observationVisibility(history, item.key, frequency, reference) === 'active'),
     [observations, history, frequency, reference])
-  const prior = useMemo(() => observations.filter(item =>
-    observationVisibility(history, item.key, frequency, reference) !== 'active'),
-    [observations, history, frequency, reference])
+  const prior = useMemo(() => {
+    const reviewed=new Set(history.map(entry=>entry.key))
+    return observations.filter(item=>reviewed.has(item.key)&&observationVisibility(history,item.key,frequency,reference)!=='active')
+  },[observations,history,frequency,reference])
+  const historical=useMemo(()=>historicalReviewRows(history,prior.map(item=>item.key),effectiveContext,reference),[history,prior,effectiveContext,reference])
   const selected = view === 'new' ? visible : prior
   const priorityCount = visible.filter(item => item.severity === 'critical' || item.severity === 'warning').length
   const relatedLookup = useMemo(() => {
@@ -122,18 +138,22 @@ export default function ProactiveObservationsPage() {
   }, [user?.id, effectiveContext, transactions.data, budgets.data, goals.data])
 
   const save = async (changes: Record<string, unknown>, message: string) => {
-    if (!settings || busy) return
+    if (!settings || busy || savingFlight.current) return
+    savingFlight.current=true
     setBusy(true)
     try {
       const result = await updateSettings({ preferences: changes })
+      setReference(new Date())
       showToast(result.synced ? message : 'Preferência salva neste aparelho. Sincronização pendente.',
         result.synced ? 'success' : 'info')
     } catch {
       showToast('Não consegui salvar esta preferência.', 'error')
-    } finally { setBusy(false) }
+    } finally { savingFlight.current=false;setBusy(false) }
   }
   const changeHistory = (item: ProactiveObservation, action: 'seen'|'snooze'|'reopen') => {
-    void save({ proactive_history: reviewObservation(history, item.key, action, new Date()) },
+    if(!user?.id||!settings||settings.user_id!==user.id||!item.key.startsWith(effectiveContext+':')||savingFlight.current)return
+    const latest=getCachedUserSettings(user.id).preferences.proactive_history
+    void save({ proactive_history: reviewObservation(latest, item.key, action, new Date()) },
       action === 'seen' ? 'Observação revisada.' : action === 'snooze' ? 'Adiada por 7 dias.' : 'Observação reaberta.')
   }
 
@@ -214,7 +234,7 @@ export default function ProactiveObservationsPage() {
       </div>
 
       {loading ? <section role="status" className={panel}><p className="text-[12px] text-slate-500">Conferindo os dados disponíveis neste dispositivo…</p></section>
-        : selected.length === 0 ? <section className={panel}>
+        : selected.length === 0 && (view!=='history'||historical.length===0) ? <section className={panel}>
           <div className="flex items-center gap-2 text-teal-600"><CalendarCheck2 size={20}/><h2 className="text-[14px] font-bold">{frequency==='off' && view==='new' ? 'Observações pausadas' : view==='new' ? 'Nenhuma observação nova' : 'Histórico vazio'}</h2></div>
           <p className="mt-2 text-[12px] leading-5 text-slate-500">{view==='new' ? 'Sinais revisados, adiados ou sem base suficiente não geram alertas fictícios. Confira novamente após sincronizar seus dados.' : 'As observações revisadas ou adiadas aparecem aqui, sem armazenar cópias dos seus valores.'}</p>
           <Link href="/monthly-review" className="mt-3 inline-flex min-h-10 items-center gap-2 text-[12px] font-bold text-teal-700 dark:text-teal-300">Abrir revisão mensal <ChevronRight size={15}/></Link>
@@ -226,8 +246,9 @@ export default function ProactiveObservationsPage() {
                 {item.severity==='critical'||item.severity==='warning' ? <AlertTriangle size={18}/> : <BrainCircuit size={18}/>}</span>
               <div className="min-w-0 flex-1"><span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{severityLabel[item.severity]} · {item.period}</span>
                 <h3 className="mt-1 text-[15px] font-bold leading-5 text-slate-900 dark:text-slate-100">{item.title}</h3>
-                {status !== 'active' && <p className="mt-1 text-[10px] font-semibold text-teal-700 dark:text-teal-300">{status==='snoozed' ? 'Adiada por 7 dias' : status==='paused' ? 'Pausada' : 'Revisada recentemente'}</p>}</div>
+                {status !== 'active' && <p className="mt-1 text-[10px] font-semibold text-teal-700 dark:text-teal-300">{status==='snoozed' ? 'Adiada por 7 dias' : status==='paused' ? 'Reapresentação pausada' : 'Revisada recentemente'}</p>}</div>
             </div>
+            {view==='history'&&<p className="text-[11px] text-slate-500">Evidência recalculada a partir dos registros atuais; não é uma cópia do valor anterior.</p>}
             <p className="text-[12px] leading-5 text-slate-700 dark:text-slate-300">{item.message}</p>
             {item.comparison && <InsightComparisonPanel comparison={item.comparison} />}
             <div className="rounded-[15px] bg-slate-50 p-3 dark:bg-slate-800/70">
@@ -249,6 +270,8 @@ export default function ProactiveObservationsPage() {
             </div>
           </article>
         })}
+
+      {!loading&&view==='history'&&historical.length>0&&<section className={panel}><h2 className="flex items-center gap-2 text-sm font-bold"><History size={18} className="text-violet-500"/>Revisões anteriores</h2><p className="mt-2 text-xs leading-5 text-slate-500">Registro de revisão preservado, mesmo quando o sinal muda ou deixa de aparecer. Não representa o estado financeiro atual.</p><div className="mt-3 space-y-2">{historical.map(row=><article key={row.key} className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-800"><p className="text-sm font-semibold">{row.title}</p>{row.period&&<p className="mt-1 text-xs text-slate-500">{row.period}</p>}<p className="mt-1 text-xs text-slate-500">Revisão: {new Date(row.seenAt).toLocaleString('pt-BR')}</p>{row.snoozedUntil&&<p className="mt-1 text-xs text-slate-500">Adiamento até {new Date(row.snoozedUntil).toLocaleDateString('pt-BR')}</p>}</article>)}</div></section>}
 
       <details className={panel}><summary className="cursor-pointer text-sm font-bold text-slate-800 dark:text-slate-100">Preferências das observações</summary><div className="mt-3 space-y-3">
       <section className={panel}>
