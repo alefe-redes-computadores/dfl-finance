@@ -55,7 +55,7 @@ export async function syncProactiveNativeDigest(
     if (owned.length) await LocalNotifications.cancel({ notifications: owned.map(item => ({ id: item.id })) })
     return 'not-permitted'
   }
-  const matches = owned.length === 1 && owned[0].id === planned.id && owned[0].extra?.signature === planned.signature
+  const matches = owned.length === 1 && owned[0].id === planned.id && owned[0].extra?.signature === planned.signature && owned[0].extra?.ownerId === userId
   if (matches) return 'unchanged'
   if (owned.length) await LocalNotifications.cancel({ notifications: owned.map(item => ({ id: item.id })) })
   await LocalNotifications.createChannel({
@@ -67,7 +67,7 @@ export async function syncProactiveNativeDigest(
     id: planned.id, title: planned.title, body: planned.body,
     schedule: { at: planned.at, allowWhileIdle: true },
     channelId: CHANNEL, smallIcon: 'ic_stat_dfl_finance', iconColor: '#0f766e',
-    extra: { managedBy: OWNER, signature: planned.signature, route: planned.route, context },
+    extra: { managedBy: OWNER, ownerId: userId, signature: planned.signature, route: planned.route, context },
   }] })
   return 'scheduled'
 }

@@ -18,7 +18,7 @@ export type NotificationContentCategory = keyof typeof categoryLabels
 
 export function financialNotificationContent(
   privacy: unknown,
-  candidate: { category: NotificationContentCategory; title: string; body: string; dueDate: string },
+  candidate: { category: NotificationContentCategory; title: string; body: string; dueDate: string; context?: 'dfl' | 'personal' },
   occurrence: { leadDays: number; overdue: boolean },
 ): { title: string; body: string } {
   const mode = normalizeNotificationPrivacy(privacy)
@@ -35,7 +35,8 @@ export function financialNotificationContent(
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(candidate.dueDate)
   const date = match ? `${match[3]}/${match[2]}/${match[1]}` : ''
   const due = date ? `${candidate.category === 'taxes' ? 'Data estimada' : 'Vencimento'}: ${date}` : 'Consulte o prazo no Finance.'
+  const scope = candidate.context === 'dfl' ? 'Empresarial' : candidate.context === 'personal' ? 'Pessoal' : ''
   return mode === 'contextual'
-    ? { title: label + timing, body: due }
-    : { title: candidate.title + timing, body: [candidate.body, due].filter(Boolean).join(' · ') }
+    ? { title: label + timing, body: [due, scope].filter(Boolean).join(' · ') }
+    : { title: candidate.title + timing, body: [candidate.body, due, scope].filter(Boolean).join(' · ') }
 }

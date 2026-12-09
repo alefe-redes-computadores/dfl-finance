@@ -2,9 +2,11 @@
 
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { db } from '@/lib/db'
+import { supabase } from '@/lib/supabase'
+import { resolveNativeNotificationAction, type NotificationContext } from '@/lib/nativeNotificationScope'
 import { financialNotificationContent, normalizeNotificationLockscreen, normalizeNotificationPrivacy, type NotificationPrivacy, type NotificationLockscreen } from '@/lib/notificationPrivacy'
 import { reminderOccurrences, resolveNotificationRule, sameScheduledReminder, type NotificationRuleOverrides } from '@/lib/nativeNotificationRules'
-import { normalizeCommercialTaxProfiles, reminderDasCompetences, estimatedDasDue } from '@/lib/meiObligations'
+import { normalizeCommercialTaxProfiles, reminderDasCompetences, estimatedDasDue, eligibleCommercialMeiProfiles } from '@/lib/meiObligations'
 
 export const DFL_NOTIFICATION_CHANNEL_ID = 'dfl-financial-alerts'
 const DFL_NOTIFICATION_PRIVATE_CHANNEL_ID = 'dfl-financial-private-v1'
@@ -108,6 +110,7 @@ export interface NativeNotificationPreferences {
 }
 
 interface ReminderCandidate {
+  context: NotificationContext
   key: string
   title: string
   body: string
@@ -225,8 +228,9 @@ function nextMonthlyDueDate(dueDay: number) {
 
 async function collectReminderCandidates(
   userId: string,
-  preferences: NativeNotificationPreferences
-): Promise<ReminderCandidate[]> {
+  preferences: NativeNotificationPreferences,
+  appMode: 'full' | 'personal_only'
+) {
   const [
     invoices,
     cards,
@@ -248,7 +252,7 @@ async function collectReminderCandidates(
   ])
 
   const cardNames = new Map(
-    cards.map((card) => [card.id, card.name || 'Cartão'])
+    cards.map((card) => [`${card.context}:${card.id}`, card.name || 'Cartão'])
   )
 
   const reminders: ReminderCandidate[] = []
@@ -266,8 +270,9 @@ async function collectReminderCandidates(
       if (remaining <= 0) continue
 
       reminders.push({
+        context: invoice.context,
         key: `invoice:${invoice.id}`,
-        title: `Fatura ${cardNames.get(invoice.credit_card_id) || 'Cartão'}`,
+        title: `Fatura ${cardNames.get(`${invoice.context}:${invoice.credit_card_id}`) || 'Cartão'}`,
         body: `${formatMoney(remaining)} em aberto`,
         amount: remaining,
         dueDate: invoice.due_date,
@@ -296,6 +301,7 @@ async function collectReminderCandidates(
       if (remaining <= 0) continue
 
       reminders.push({
+        context: debt.context,
         key: `debt:${debt.id}`,
         title: debt.person_name || 'Quem me deve',
         body: `${formatMoney(remaining)} a receber`,
@@ -317,6 +323,7 @@ async function collectReminderCandidates(
       }
 
       reminders.push({
+        context: financing.context,
         key: `financing:${financing.id}`,
         title: financing.name || 'Financiamento',
         body: `${formatMoney(
@@ -336,6 +343,7 @@ async function collectReminderCandidates(
       if (!loan.due_date || loan.status === 'paid') continue
 
       reminders.push({
+        context: loan.context,
         key: `loan:${loan.id}`,
         title: 'Empréstimo',
         body: `${formatMoney(loan.remaining_amount)} restante${
@@ -368,6 +376,7 @@ async function collectReminderCandidates(
       }
 
       reminders.push({
+        context: subscription.context,
         key: `subscription:${subscription.id}`,
         title: subscription.name || 'Assinatura',
         body: `${formatMoney(subscription.amount)} previsto`,
@@ -399,6 +408,7 @@ async function collectReminderCandidates(
       if (remaining <= 0) continue
 
       reminders.push({
+        context: goal.context,
         key: `goal:${goal.id}`,
         title: goal.name || 'Meta financeira',
         body: `${formatMoney(remaining)} para concluir`,
@@ -421,6 +431,7 @@ async function collectReminderCandidates(
       }
 
       reminders.push({
+        context: transaction.context,
         key: `transaction:${transaction.id}`,
         title:
           transaction.type === 'income'
@@ -439,28 +450,46 @@ async function collectReminderCandidates(
     }
   }
 
-  // R465: obrigações fiscais apenas para organização identificada manualmente
-  // como MEI e somente após consentimento explícito da categoria 'taxes'.
+  // O perfil sincronizado não prova que a organização ainda pertence ao usuário.
+  // Verificar apenas organizações candidatas, usando o contrato RLS existente.
+  let fiscalVerification: 'not-requested' | 'verified' | 'unavailable' = 'not-requested'
   if (enabled(preferences, 'taxes')) {
-    const taxProfiles = normalizeCommercialTaxProfiles(preferences.commercial_tax_profiles)
-    for (const [organizationId, profile] of Object.entries(taxProfiles)) {
-      for (const competence of reminderDasCompetences(profile)) {
-        const dueDate = estimatedDasDue(competence)
-        if (!dueDate) continue
-        reminders.push({
-          key: `mei-das:${organizationId}:${competence}`,
-          title: 'DAS MEI · confirmar guia oficial',
-          body: `Competência ${competence}: confira a guia e informe o pagamento no Finance.`,
-          amount: 0, // valor real desconhecido: nunca estimar dívida ou emitir boleto
-          dueDate,
-          route: '/commercial/mei',
-          category: 'taxes',
-        })
+    if (appMode !== 'personal_only') {
+      const profiles = normalizeCommercialTaxProfiles(preferences.commercial_tax_profiles)
+      const ids = Object.keys(profiles).filter(id => profiles[id].regime === 'mei' && profiles[id].startCompetence)
+      if (ids.length) {
+        try {
+          const { data, error } = await supabase.from('dfl_commercial_organizations')
+            .select('id,owner_id,tax_id').eq('owner_id', userId).in('id', ids)
+          if (error || !Array.isArray(data)) throw new Error('fiscal authority unavailable')
+          fiscalVerification = 'verified'
+          for (const { organizationId, profile } of eligibleCommercialMeiProfiles(profiles, data, userId)) {
+            for (const competence of reminderDasCompetences(profile)) {
+              const dueDate = estimatedDasDue(competence)
+              if (!dueDate) continue
+              reminders.push({
+                context: 'dfl',
+                key: `mei-das:${organizationId}:${competence}`,
+                title: 'DAS MEI · confirmar guia oficial',
+                body: `Competência ${competence}: confira a guia e informe o pagamento no Finance.`,
+                amount: 0, // valor real desconhecido: nunca estimar dívida ou emitir boleto
+                dueDate,
+                route: `/commercial/mei?organizationId=${encodeURIComponent(organizationId)}&competence=${encodeURIComponent(competence)}`,
+                category: 'taxes',
+              })
+            }
+          }
+        } catch {
+          fiscalVerification = 'unavailable'
+        }
       }
     }
   }
 
-  return reminders
+  return {
+    reminders: reminders.filter(item => item.context === 'personal' || (item.context === 'dfl' && appMode !== 'personal_only')),
+    fiscalVerification,
+  }
 }
 
 export type NativeNotificationPermissionState =
@@ -522,13 +551,14 @@ export async function sendNativeNotificationTest() {
   return { supported: true, permission, sent: true }
 }
 
-async function cancelManagedNotifications() {
+async function cancelManagedNotifications(ownerId?: string) {
   if (!isNative()) return 0
 
   const pending = await LocalNotifications.getPending()
   const managed = pending.notifications.filter(
     (notification) =>
-      notification.extra?.managedBy === 'dfl-finance'
+      notification.extra?.managedBy === 'dfl-finance' &&
+      (!ownerId || !notification.extra?.ownerId || notification.extra.ownerId === ownerId)
   )
 
   if (managed.length > 0) {
@@ -589,13 +619,31 @@ async function ensureChannel() {
   })
 }
 
-export async function syncNativeFinancialReminders(
+let reminderQueue: Promise<unknown> = Promise.resolve()
+function enqueueReminderOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const next = reminderQueue.then(operation, operation)
+  reminderQueue = next.then(() => undefined, () => undefined)
+  return next
+}
+
+export function syncNativeFinancialReminders(
   userId: string,
-  preferences: NativeNotificationPreferences
+  preferences: NativeNotificationPreferences,
+  appMode: 'full' | 'personal_only' = 'full',
+  isCurrent: () => boolean = () => true,
+) {
+  return enqueueReminderOperation(() => reconcileNativeFinancialReminders(userId, preferences, appMode, isCurrent))
+}
+
+async function reconcileNativeFinancialReminders(
+  userId: string,
+  preferences: NativeNotificationPreferences,
+  appMode: 'full' | 'personal_only',
+  isCurrent: () => boolean,
 ) {
   const supported = isNative()
 
-  if (!userId || !supported) {
+  if (!userId || !supported || !isCurrent()) {
     return {
       supported,
       scheduled: 0,
@@ -629,10 +677,12 @@ export async function syncNativeFinancialReminders(
     }
   }
 
-  const candidates = await collectReminderCandidates(
+  const { reminders: candidates, fiscalVerification } = await collectReminderCandidates(
     userId,
-    preferences
+    preferences,
+    appMode
   )
+  if (!isCurrent()) return { supported: true, scheduled: 0, superseded: true }
 
   // R457: cada tipo possui antecedência, valor mínimo e repetição próprios.
   // Datas são calculadas em tempo civil, nunca em UTC para decisões de vencimento.
@@ -669,6 +719,9 @@ export async function syncNativeFinancialReminders(
       actionTypeId: canShowOpenAction ? 'dfl-finance-open' : undefined,
       extra: {
         managedBy: 'dfl-finance',
+        ownerId: userId,
+        context: candidate.context,
+        memberKey: candidate.key,
         key,
         route: candidate.route,
         category: candidate.category,
@@ -705,7 +758,7 @@ export async function syncNativeFinancialReminders(
     for (const notification of notifications) {
       const when = notification.schedule?.at
       if (!when) continue
-      const key = `dfl-finance-${toISODate(when)}-${when.getHours()}`
+      const key = `dfl-finance-${notification.extra?.context}-${toISODate(when)}-${when.getHours()}`
       const current = grouped.get(key) || []
       current.push(notification)
       grouped.set(key, current)
@@ -721,7 +774,9 @@ export async function syncNativeFinancialReminders(
       notifications.push({
         id: summaryId,
         title: `${groupItems.length} lembretes financeiros`,
-        body: 'Toque para revisar as pendências no Finance.',
+        body: privacy === 'private'
+          ? 'Toque para revisar as pendências no Finance.'
+          : groupItems.slice(0, 3).map(item => privacy === 'full' ? `${item.title}: ${item.body}` : item.title).join(' · ') + (groupItems.length > 3 ? ` · mais ${groupItems.length - 3}` : ''),
         schedule: { at: new Date(when.getTime() + 1000), allowWhileIdle: true },
         group: key,
         groupSummary: true,
@@ -729,7 +784,7 @@ export async function syncNativeFinancialReminders(
         smallIcon: DFL_NOTIFICATION_SMALL_ICON,
         iconColor: '#0f766e',
         actionTypeId: canShowOpenAction ? 'dfl-finance-open' : undefined,
-        extra: { managedBy: 'dfl-finance', key: `summary:${key}`, route: '/notifications' },
+        extra: { managedBy: 'dfl-finance', ownerId: userId, context: groupItems[0].extra?.context, memberKeys: groupItems.map(item => item.extra?.memberKey), key: `summary:${key}`, route: '/notifications' },
       })
     }
   }
@@ -746,6 +801,9 @@ export async function syncNativeFinancialReminders(
       body: item.body,
       channelId: item.channelId,
       route: item.extra?.route,
+      ownerId: item.extra?.ownerId,
+      context: item.extra?.context,
+      memberKeys: item.extra?.memberKeys,
       key: item.extra?.key,
       group: item.group,
       groupSummary: item.groupSummary || false,
@@ -755,6 +813,7 @@ export async function syncNativeFinancialReminders(
   }
 
   // Reconciliação incremental: não cancela/reagenda lembretes idênticos ao retomar o APK.
+  if (!isCurrent()) return { supported: true, scheduled: 0, superseded: true }
   const current = await LocalNotifications.getPending()
   const managed = current.notifications.filter(item => item.extra?.managedBy === 'dfl-finance')
   const existingById = new Map(managed.map(item => [item.id, item]))
@@ -770,6 +829,7 @@ export async function syncNativeFinancialReminders(
     const current = existingById.get(item.id)
     return !current || !sameScheduledReminder(current, item)
   })
+  if (!isCurrent()) return { supported: true, scheduled: 0, superseded: true }
   if (needed.length > 0) await LocalNotifications.schedule({ notifications: needed })
 
   return {
@@ -779,16 +839,18 @@ export async function syncNativeFinancialReminders(
     added: needed.length,
     cancelled: stale.length,
     candidates: candidates.length,
+    fiscalVerification,
   }
 
 }
 
-export async function clearNativeFinancialReminders() {
-  return cancelManagedNotifications()
+export function clearNativeFinancialReminders(ownerId?: string) {
+  return enqueueReminderOperation(() => cancelManagedNotifications(ownerId))
 }
 
 export async function addNativeNotificationActionListener(
-  onRoute: (route: string) => void
+  userId: string,
+  onRoute: (route: string, context: NotificationContext | null) => void
 ) {
   if (!isNative()) return null
 
@@ -799,9 +861,8 @@ export async function addNativeNotificationActionListener(
         event.notification?.extra?.route
       )
 
-      if (route) {
-        onRoute(route)
-      }
+      const intent = resolveNativeNotificationAction(event.notification?.extra, userId, route)
+      if (intent) onRoute(intent.route, intent.context)
     }
   )
 }
