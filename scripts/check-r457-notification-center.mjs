@@ -6,8 +6,10 @@ const read = file => fs.readFileSync(file, 'utf8')
 const native = read('src/lib/nativeNotifications.ts')
 const settings = read('src/lib/userSettings.ts')
 const rules = read('src/lib/nativeNotificationRules.ts')
-const page = read('src/app/(app)/notification-center/page.tsx')
-const legacy = read('src/components/NotificationPreferencesCard.tsx')
+const route = read('src/app/(app)/notification-center/page.tsx')
+const page = read('src/components/NotificationPreferencesCard.tsx')
+const legacy = page
+assert(route.includes('<NotificationPreferencesCard />'), 'Rota precisa reutilizar painel canônico')
 const notifications = read('src/app/(app)/notifications/page.tsx')
 const more = read('src/app/(app)/more/page.tsx')
 const workflow = read('.github/workflows/android-build.yml')
@@ -15,7 +17,7 @@ const packageJson = JSON.parse(read('package.json'))
 
 for (const path of [
   'src/lib/nativeNotificationRules.ts', 'src/lib/nativeNotifications.ts',
-  'src/lib/userSettings.ts', 'src/app/(app)/notification-center/page.tsx',
+  'src/lib/userSettings.ts', 'src/app/(app)/notification-center/page.tsx', 'src/components/NotificationPreferencesCard.tsx',
   'src/__tests__/nativeNotificationRules.test.ts',
 ]) {
   const source = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true,

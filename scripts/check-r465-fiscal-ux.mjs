@@ -22,7 +22,7 @@ for (const path of paths) {
   assert.equal(source.parseDiagnostics.length, 0, `R465: sintaxe de ${path}: ${source.parseDiagnostics.map(x => x.messageText).join(', ')}`)
 }
 const app = read(paths[4]), pure = read(paths[0]), native = read(paths[1]), rules = read(paths[2])
-const settings = read(paths[3]), commercial = read(paths[5]), more = read(paths[6]), inbox = read(paths[7]), prefs = read(paths[8])
+const settings = read(paths[3]), commercial = read(paths[5]), more = read(paths[6]), inbox = read(paths[7]), prefs = read('src/components/NotificationPreferencesCard.tsx')
 const historicalUiTest = read('src/__tests__/r463PremiumUi.test.ts')
 const tests = [
   ['R463 atualizado para novos quatro grupos e links seguros', ['Contas e empresas', 'Planejamento e compromissos', 'Inteligência e relatórios', 'Sistema, avisos e segurança', 'href=\"/commercial/mei\"'].every(item => historicalUiTest.includes(item))],
@@ -42,6 +42,7 @@ const tests = [
   ['Baixa manual cancela lembretes de competência', pure.includes('!profile.manuallyConfirmedDas[month]')],
   ['Limite de 60 notificações mantido', native.includes('notifications.length >= 60') && native.includes('notifications: needed')],
   ['Central de avisos sem cabeçalho gigante sticky', !inbox.includes('sticky top-0 z-30') && inbox.includes('<NotificationPreferencesCard />')],
+  ['Rota fiscal reutiliza painel canônico', read(paths[8]).includes('<NotificationPreferencesCard />')],
   ['Lembretes separados visualmente', prefs.includes("setReminderGroup('financial')") && prefs.includes("setReminderGroup('fiscal')")],
   ['MEI tem regras próprias de antecedência', prefs.includes("id === 'taxes'") && rules.includes('overdueEveryDays')],
   ['CNPJ legado e select premium preservados', commercial.includes('isValidCnpj') && commercial.includes('<SelectField')],
