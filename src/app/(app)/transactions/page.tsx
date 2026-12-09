@@ -1263,9 +1263,8 @@ export default function TransactionsPage() {
   }
 
   const resetAdvancedFilters = () => {
+    // Limpar afeta somente o rascunho. A consulta muda exclusivamente ao aplicar.
     setTempFilters(defaultAdvFilters)
-    setAdvFilters(defaultAdvFilters)
-    setShowFilterDrawer(false)
   }
 
   const hasAdvancedFilters =
@@ -1736,7 +1735,7 @@ export default function TransactionsPage() {
         <div className="fixed inset-0 z-[99999] flex items-end justify-center bg-black/40 backdrop-blur-sm transition-opacity duration-300">
           <div className="absolute inset-0" onClick={() => setShowFilterDrawer(false)} />
 
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-[32px] flex flex-col animate-in slide-in-from-bottom-full duration-300 shadow-2xl max-h-[85dvh]">
+          <div role="dialog" aria-modal="true" aria-label="Filtros avançados" className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-t-[32px] flex flex-col animate-in slide-in-from-bottom-full duration-300 motion-reduce:animate-none shadow-2xl max-h-[85dvh]">
             
             <div className="shrink-0 px-6 pt-4 pb-4 border-b border-gray-100 dark:border-slate-800/60 bg-white dark:bg-slate-900 rounded-t-[32px]">
               <div className="w-12 h-1.5 bg-gray-200 dark:bg-slate-700 rounded-full mx-auto mb-6" />
@@ -1862,7 +1861,7 @@ export default function TransactionsPage() {
 
             </div>
 
-            <div className="shrink-0 px-6 pt-4 pb-8 bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800/60">
+            <div className="shrink-0 px-6 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800/60">
               <div className="flex gap-3">
                 <button 
                   type="button" 

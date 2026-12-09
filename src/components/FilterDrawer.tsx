@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X, Filter, Check } from 'lucide-react'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 
@@ -38,11 +38,14 @@ export default function FilterDrawer({
   const [selectedAccounts, setSelectedAccounts] = useState<string[]>([])
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
 
+  const wasOpen = useRef(false)
   useEffect(() => {
-    if (!isOpen) return
-    setSelectedTypes(initialFilters?.types ?? [])
-    setSelectedAccounts(initialFilters?.accounts ?? [])
-    setSelectedCategories(initialFilters?.categories ?? [])
+    if (isOpen && !wasOpen.current) {
+      setSelectedTypes([...(initialFilters?.types ?? [])])
+      setSelectedAccounts([...(initialFilters?.accounts ?? [])])
+      setSelectedCategories([...(initialFilters?.categories ?? [])])
+    }
+    wasOpen.current = isOpen
   }, [isOpen, initialFilters])
 
   if (!isOpen) return null
@@ -83,7 +86,8 @@ export default function FilterDrawer({
     <div className="fixed inset-0 z-[150] flex items-end justify-center" onClick={onClose}>
       <div className="app-overlay absolute transition-opacity" />
       <div
-        className="app-sheet-panel max-h-[82dvh] max-w-md overflow-y-auto p-5 animate-in slide-in-from-bottom-8 duration-300"
+        role="dialog" aria-modal="true" aria-label="Filtros"
+        className="app-sheet-panel max-h-[82dvh] max-w-md overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-in slide-in-from-bottom-8 duration-300 motion-reduce:animate-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="app-sheet-handle" />
