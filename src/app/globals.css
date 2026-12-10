@@ -686,6 +686,15 @@ input[data-premium-input="true"]:focus-visible {
   min-width: 0;
 }
 
+/* Centered route roots must fill the available width before their existing
+ * max-width cap is applied. Auto inline margins otherwise shrink flex items
+ * to their intrinsic content width. Never target nested cards or dialogs. */
+.app-page > .page-transition > :only-child:where([class~="mx-auto"]):where(
+  [class~="max-w-md"], [class~="max-w-lg"], [class~="max-w-xl"], [class~="max-w-2xl"]
+) {
+  width: 100%;
+}
+
 .app-page > .page-transition > :where(
   [class~="min-h-screen"],
   [class~="min-h-[100dvh]"]
