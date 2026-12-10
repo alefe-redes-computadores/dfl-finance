@@ -24,7 +24,7 @@ export function receiptCnpj(value:unknown):string|null {
  if(typeof value!=='string'||! /^[\d./\-\s]+$/.test(value))return null
  const digits=value.replace(/\D/g,'')
  if(digits.length!==14||/^(\d)\1{13}$/.test(digits))return null
- const check=(base:string)=>{const weights=base.length===12?[5,4,3,2,9,8,7,6,5,4,3,2]:[6,5,4,3,2,9,8,7,6,5,4,3,2];const rem=[...base].reduce((sum,c,i)=>sum+Number(c)*weights[i],0)%11;return rem<2?0:11-rem}
+ const check=(base:string)=>{const weights=base.length===12?[5,4,3,2,9,8,7,6,5,4,3,2]:[6,5,4,3,2,9,8,7,6,5,4,3,2];const rem=base.split('').reduce((sum,c,i)=>sum+Number(c)*weights[i],0)%11;return rem<2?0:11-rem}
  if(check(digits.slice(0,12))!==Number(digits[12])||check(digits.slice(0,13))!==Number(digits[13]))return null
  return digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5')
 }
@@ -38,7 +38,7 @@ export function normalizeReceiptMerchant(value:unknown):string|null {
  if(/^(?:atacadao|atacadao comercio de generos alimenticios|atacadao distribuidora)$/.test(key))return 'Atacadão'
  if(/^(?:carrefour|carrefour comercio e industria|carrefour hipermercado|hipermercado carrefour)$/.test(key))return 'Carrefour'
  if(!stripped)return null
- if(stripped===stripped.toLocaleUpperCase('pt-BR'))return stripped.toLocaleLowerCase('pt-BR').replace(/(^|\s)(\p{L})/gu,(_,space,letter)=>space+letter.toLocaleUpperCase('pt-BR')).slice(0,160)
+ if(stripped===stripped.toLocaleUpperCase('pt-BR'))return stripped.toLocaleLowerCase('pt-BR').replace(new RegExp('(^|\\s)(\\p{L})','gu'),(_,space,letter)=>space+letter.toLocaleUpperCase('pt-BR')).slice(0,160)
  return stripped.slice(0,160)
 }
 export function normalizeReceiptExtraction(value:unknown):ReceiptOcrData {
@@ -52,7 +52,7 @@ export function normalizeReceiptExtraction(value:unknown):ReceiptOcrData {
    if(!name){incomplete=true;continue}
    const quantity=decimal(item.quantity,1000000)
    const unit=text(item.unit,12)
-   items.push({name,quantity:quantity&&quantity>0?quantity:null,unit:/^[\p{L}\d./-]{1,12}$/u.test(unit)?unit:null,total:money(item.total)})
+   items.push({name,quantity:quantity&&quantity>0?quantity:null,unit:new RegExp('^[\\p{L}\\d./-]{1,12}$','u').test(unit)?unit:null,total:money(item.total)})
  }
  const amount=money(row.amount)
  return {amount:amount&&amount>0?amount:0,date:normalizeCivilDate(row.date),description:normalizeReceiptMerchant(row.merchant_name)||normalizeReceiptMerchant(row.description)||normalizeReceiptMerchant(row.merchant_legal_name),suggested_category:typeof row.suggested_category==='string'&&row.suggested_category.trim()?normalizeReceiptCategory(row.suggested_category):null,merchant_cnpj:receiptCnpj(row.merchant_cnpj),items,items_incomplete:incomplete}
