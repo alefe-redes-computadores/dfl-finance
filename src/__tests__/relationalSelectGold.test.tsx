@@ -1,0 +1,42 @@
+import React from 'react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import SelectField from '@/components/SelectField'
+
+jest.mock('@/hooks/useHapticFeedback', () => ({
+  useHapticFeedback: () => ({ vibrate: jest.fn() }),
+}))
+
+test('empty relational selector offers explicit management without inventing a selected ID', () => {
+  const onChange = jest.fn()
+  const onManage = jest.fn()
+  render(<SelectField title="Selecionar loja" placeholder="Escolher loja" value="" options={[]}
+    onChange={onChange} managementAction={{ label: 'Cadastrar loja', onClick: onManage }}
+    emptyDescription="Nenhuma loja cadastrada nesta conta." />)
+  fireEvent.click(screen.getByRole('button', { name: 'Escolher loja' }))
+  const dialog = screen.getByRole('dialog', { name: 'Selecionar loja' })
+  expect(dialog.id).not.toBe(dialog.getAttribute('aria-labelledby'))
+  expect(screen.getByText('Nenhuma loja cadastrada nesta conta.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cadastrar loja' }))
+  expect(onManage).toHaveBeenCalledTimes(1)
+  expect(onChange).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('equal display names retain distinct canonical IDs and management is not a selection', () => {
+  const onChange = jest.fn()
+  render(<SelectField title="Organização" placeholder="Escolher organização" value="" onChange={onChange}
+    options={[{value:'org-a',label:'Empresa',description:'Primeira'}, {value:'org-b',label:'Empresa',description:'Segunda'}]} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Escolher organização' }))
+  fireEvent.click(screen.getByRole('button', { name: /Empresa Segunda/ }))
+  expect(onChange).toHaveBeenCalledWith('org-b')
+  expect(screen.queryByRole('button', { name: /Cadastrar/ })).toBeNull()
+})
+
+test('closed authority cannot open a relational selector while loading or unavailable', () => {
+  const onManage = jest.fn()
+  render(<SelectField disabled title="Plataforma" placeholder="Selecione primeiro uma loja" value="" options={[]}
+    onChange={jest.fn()} managementAction={{label:'Cadastrar plataforma',onClick:onManage}} />)
+  fireEvent.click(screen.getByRole('button', {name:'Selecione primeiro uma loja'}))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(onManage).not.toHaveBeenCalled()
+})
