@@ -243,7 +243,7 @@ function PendingCard({
                   : 'pendências'}
               </p>
               <p className="mt-0.5 text-[11px] text-gray-400 dark:text-gray-500">
-                Contas a pagar e valores a receber
+                Lançamentos pendentes e recebíveis vinculados
               </p>
             </div>
           </div>
