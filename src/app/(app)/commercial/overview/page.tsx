@@ -286,7 +286,8 @@ export default function CommercialOverviewPage() {
           placeholder="Todas as organizações"
           value={organizationId}
           onChange={setOrganizationId}
-          disabled={loading}
+          disabled={loading || loadError || !user?.id}
+          managementAction={{ label: 'Cadastrar organização', onClick: () => router.push('/commercial?create=organization') }}
           options={[
             { value: 'all', label: 'Todas as organizações', description: 'Visão consolidada' },
             ...organizations.map(item => ({ value: item.id, label: item.name })),

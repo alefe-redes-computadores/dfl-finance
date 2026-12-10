@@ -170,6 +170,9 @@ async function auditR470Viewport(page, route, suffix) {
       metrics.bottomPadding === 0,
       JSON.stringify(metrics))
   }
+  if (['/home', '/transactions', '/analysis', '/more', '/cards', '/receipts', '/notifications', '/updates', '/settings', '/budgets', '/monthly-review'].includes(route)) {
+    await auditCenteredRouteWidth(page, route, suffix)
+  }
   if (route === '/search') {
     record(label + ':signature-near-viewport-bottom',
       metrics.footerGap !== null &&
@@ -177,6 +180,34 @@ async function auditR470Viewport(page, route, suffix) {
         (metrics.footerGap >= 0 && metrics.footerGap <= 65)),
       JSON.stringify(metrics))
   }
+}
+
+// R473: width is independent of overflow and vertical reachability.
+// Sample the initial painted frames as well as the settled route.
+async function auditCenteredRouteWidth(page, route, suffix) {
+  const label = 'candidate:r473:route-width:' + route + ':' + suffix
+  const selector = '.app-page > .page-transition > :only-child.mx-auto:is(.max-w-md,.max-w-lg,.max-w-xl,.max-w-2xl)'
+  if (route === '/more') await page.getByRole('navigation', { name: 'Atalhos frequentes' }).waitFor({ state: 'visible' })
+  if (route === '/conciliation') await page.getByRole('heading', { name: 'Inbox financeira' }).waitFor({ state: 'visible' })
+  await page.locator(selector).waitFor({ state: 'visible', timeout: 30000 })
+  const width = await page.locator(selector).evaluate(root => {
+    const host = root.parentElement
+    const rect = root.getBoundingClientRect()
+    const hostRect = host.getBoundingClientRect()
+    const cap = parseFloat(getComputedStyle(root).maxWidth)
+    return {
+      actual: rect.width, expected: Math.min(host.clientWidth, cap),
+      left: rect.left - hostRect.left, right: hostRect.right - rect.right,
+      viewport: innerWidth, documentWidth: document.documentElement.scrollWidth,
+      frames: window.__r473WidthFrames || null,
+    }
+  })
+  record(label + ':settled', Number.isFinite(width.expected) &&
+    Math.abs(width.actual - width.expected) <= 2 &&
+    Math.abs(width.left - width.right) <= 2 &&
+    width.documentWidth <= width.viewport + 3, JSON.stringify(width))
+  record(label + ':initial-frames', width.frames?.centered > 0 &&
+    width.frames.violations === 0, JSON.stringify(width.frames))
 }
 
 // R472: safety-critical end-of-scroll invariant. Simulates one last record at
@@ -342,6 +373,40 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       reducedMotion: 'reduce',
     })
     await context.addInitScript(({ size }) => {
+      // R473 lab-only observer: record geometry before the settled screenshot.
+      // No observer or polling is added to the shipped application.
+      const frames = { centered: 0, loading: 0, violations: 0, firstViolation: null }
+      window.__r473WidthFrames = frames
+      let started = 0
+      const inspectWidth = now => {
+        if (!started) started = now
+        const host = document.querySelector('.app-page > .page-transition')
+        const root = host?.firstElementChild
+        if (host instanceof HTMLElement && root instanceof HTMLElement &&
+            host.childElementCount === 1 && getComputedStyle(host).display === 'flex' &&
+            host.clientWidth > 0) {
+          const centered = root.matches('.mx-auto:is(.max-w-md,.max-w-lg,.max-w-xl,.max-w-2xl)')
+          const loading = root.hasAttribute('data-finance-route-loading')
+          if (centered || loading) {
+            const rect = root.getBoundingClientRect()
+            const outer = host.getBoundingClientRect()
+            const cap = centered ? parseFloat(getComputedStyle(root).maxWidth) : Infinity
+            const expected = Math.min(host.clientWidth, cap)
+            if (Number.isFinite(expected) && rect.width > 0) {
+              if (centered) frames.centered++
+              else frames.loading++
+              const left = rect.left - outer.left
+              const right = outer.right - rect.right
+              if (Math.abs(rect.width - expected) > 2 || Math.abs(left - right) > 2) {
+                frames.violations++
+                frames.firstViolation ??= { actual: rect.width, expected, left, right, loading }
+              }
+            }
+          }
+        }
+        if (now - started < 45000) requestAnimationFrame(inspectWidth)
+      }
+      requestAnimationFrame(inspectWidth)
       // addInitScript may run before <html> exists. Set preferences first.
       localStorage.setItem('theme', 'dark')
       localStorage.setItem('dfl_app_mode', 'full')
@@ -499,6 +564,22 @@ async function runVisual(browser, { version, port, assertCandidate }) {
           }
         } catch (error) {
           record('candidate:r470:' + route + ':' + suffix, false, error.stack?.slice(0, 600) || String(error))
+        }
+      }
+    }
+    if (version === 'candidate') {
+      const widthRoutes = ['/conciliation', '/commercial', '/commercial/mei', ...(width === 390 && scale === 1
+        ? ['/agenda', '/assistant', '/categories', '/commitment-center', '/data-safety', '/debts', '/financial-health', '/goals', '/intelligence-center', '/notification-center', '/planning', '/projections', '/reports', '/review', '/spending-pulse']
+        : [])]
+      for (const route of widthRoutes) {
+        try {
+          await go(page, port, route)
+          await auditCenteredRouteWidth(page, route, suffix)
+          if (['/conciliation', '/commercial', '/commercial/mei'].includes(route)) {
+            await shoot(page, 'candidate-r473-' + route.slice(1).replaceAll('/', '-') + '-' + suffix)
+          }
+        } catch (error) {
+          record('candidate:r473:route-width:' + route + ':' + suffix, false, error.stack?.slice(0, 600) || String(error))
         }
       }
     }

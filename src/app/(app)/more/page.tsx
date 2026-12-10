@@ -26,6 +26,7 @@ import { useUserSettings } from '@/hooks/useUserSettings'
 import { useIsAdmin } from '@/hooks/useAdmin'
 import { availableMoreShortcuts, normalizeMoreShortcuts, type MoreShortcutId } from '@/lib/moreShortcuts'
 import { useEligibleMeiShortcut } from '@/hooks/useEligibleMeiShortcut'
+import { businessContextAllowed } from '@/lib/businessContextPolicy'
 
 // 🔥 SERVIÇOS DE EXPORTAÇÃO
 import { exportTransactionsToCSV, exportAnalysisToCSV, downloadCSV } from '@/lib/services/exportService'
@@ -259,7 +260,7 @@ export default function MorePage() {
   const { appMode, setAppMode, effectiveContext } = useContext_()
   const { settings: userSettings, updateSettings } = useUserSettings()
   const { isAdmin, loading: adminLoading } = useIsAdmin()
-  const businessShortcuts = !!user?.id && appMode === 'full' && effectiveContext === 'dfl' && userSettings?.user_id === user.id && userSettings?.app_mode === 'full'
+  const businessShortcuts = effectiveContext === 'dfl' && businessContextAllowed(user?.id, appMode, effectiveContext, userSettings)
   const meiShortcut = useEligibleMeiShortcut(user?.id, businessShortcuts, userSettings?.preferences.commercial_tax_profiles)
   const availableShortcuts = availableMoreShortcuts(businessShortcuts, meiShortcut)
   const shortcutIds = normalizeMoreShortcuts(userSettings?.preferences.more_shortcuts)
@@ -657,7 +658,7 @@ export default function MorePage() {
   }
 
   return (
-    <div ref={moreRootRef} className="max-w-md mx-auto min-h-0 bg-[#f8f9fa] dark:bg-slate-900 pb-4 font-sans transition-colors duration-300">
+    <div ref={moreRootRef} className="w-full max-w-md mx-auto min-h-0 bg-[#f8f9fa] dark:bg-slate-900 pb-4 font-sans transition-colors duration-300">
       {loadingPulse && (
         <div className="fixed top-12 right-6 z-50">
           <div className="w-2.5 h-2.5 bg-teal-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(20,184,166,0.8)]" />
@@ -819,12 +820,12 @@ export default function MorePage() {
       <div data-r463-menu="compact" className="px-4 space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-500">
         <details open={moreGroups.accounts} className="group overflow-hidden rounded-[20px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <summary onClick={event => { event.preventDefault(); toggleMoreGroup('accounts') }} className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">Contas e empresas</span>
+            <span className="min-w-0 text-[13px] font-semibold text-gray-800 dark:text-gray-100">{businessShortcuts ? 'Contas e empresas' : 'Contas e organização pessoal'}</span>
             <ChevronRight size={16} className="shrink-0 text-gray-400 transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
           <div className="px-2 pb-2">
           <div className="space-y-1">
-            <MenuItem iconName="store" label="Gestão comercial" href="/commercial" badge="OFF" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
+            {businessShortcuts && (<MenuItem iconName="store" label="Gestão comercial" href="/commercial" badge="OFF" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />)}
             <MenuItem iconName="wallet" label="Contas" href="/accounts" colorClass="text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30" />
             <MenuItem iconName="credit-card" label="Cartões de Crédito" href="/cards" colorClass="text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30" />
             <MenuItem iconName="tags" label="Categorias" href="/categories" colorClass="text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-900/30" />
@@ -851,7 +852,7 @@ export default function MorePage() {
             <MenuItem iconName="calendar-clock" label="Compromissos e caixa" href="/commitment-center" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
             <MenuItem iconName="file-text" label="Financiamentos" href="/financings" colorClass="text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-900/30" />
             <MenuItem iconName="users" label="Quem me deve" href="/debts" colorClass="text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30" />
-            <MenuItem iconName="arrow-right-left" label="Empréstimos PF/PJ" href={appMode === 'full' ? '/loans' : undefined} disabled={appMode === 'personal_only'} colorClass="text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30" />
+            <MenuItem iconName="arrow-right-left" label={businessShortcuts ? "Empréstimos PF/PJ" : "Empréstimos"} href={appMode === 'full' ? '/loans' : undefined} disabled={appMode === 'personal_only'} colorClass="text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30" />
           </div>
           </div>
         </details>

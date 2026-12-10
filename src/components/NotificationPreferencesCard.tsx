@@ -10,6 +10,9 @@ import {
 import { useAuth } from '@/lib/hooks/useAuth'
 import { exampleNotificationContent, type NotificationPrivacy } from '@/lib/notificationPrivacy'
 import { useUserSettings } from '@/hooks/useUserSettings'
+import { useContext_ } from '@/components/ContextToggle'
+import { useEligibleMeiShortcut } from '@/hooks/useEligibleMeiShortcut'
+import { businessContextAllowed } from '@/lib/businessContextPolicy'
 import { useToast } from '@/contexts/ToastContext'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 import {
@@ -61,11 +64,16 @@ function NotificationPreferencesPanel() {
   const [requesting,setRequesting]=useState(false)
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
   const { settings, loading, updateSettings } = useUserSettings()
+  const { user } = useAuth()
+  const { appMode, effectiveContext } = useContext_()
+  const fiscalAllowed = useEligibleMeiShortcut(user?.id, businessContextAllowed(user?.id, appMode, effectiveContext, settings), settings?.preferences.commercial_tax_profiles)
   const { showToast } = useToast()
   const { light, success, error: hapticError } = useHapticFeedback()
   const [permission, setPermission] = useState<NativeNotificationPermissionState | null>(null)
   const [expanded, setExpanded] = useState<NotificationKind | null>('invoices')
   const [reminderGroup, setReminderGroup] = useState<'financial' | 'fiscal'>('financial')
+  const visibleGroup = fiscalAllowed ? reminderGroup : 'financial'
+  useEffect(() => { if (!fiscalAllowed) { setReminderGroup('financial'); setExpanded(current => current === 'taxes' ? 'invoices' : current) } }, [fiscalAllowed])
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
 
@@ -90,7 +98,7 @@ function NotificationPreferencesPanel() {
   const preview = exampleNotificationContent(prefs?.notification_privacy)
   const enabled = prefs?.push_notifications === true
   const onboarding = !!prefs && !prefs.notification_onboarding_done && !enabled
-  const enabledCount = prefs ? NOTIFICATION_KINDS.filter(kind => prefs.notification_categories[kind] !== false).length : 0
+  const enabledCount = prefs ? NOTIFICATION_KINDS.filter(kind => (kind !== 'taxes' || fiscalAllowed) && prefs.notification_categories[kind] !== false).length : 0
 
   const save = async (patch: Record<string, unknown>, message?: string) => {
     if (!settings || !mounted.current || savingFlight.current) return
@@ -268,19 +276,19 @@ function NotificationPreferencesPanel() {
         <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">Antecedências diferentes, repetição após o vencimento e valor mínimo por assunto. Toque na categoria para personalizar.</p>
       </div>
 
-      <nav aria-label="Tipos de lembretes" className="grid grid-cols-2 gap-2">
+      <nav aria-label="Tipos de lembretes" className={`grid gap-2 ${fiscalAllowed ? "grid-cols-2" : "grid-cols-1"}`}>
         <button type="button" aria-pressed={reminderGroup === 'financial'}
           onClick={() => { light(); setReminderGroup('financial'); setExpanded('invoices') }}
           className={pill(reminderGroup === 'financial')}>Financeiros</button>
-        <button type="button" aria-pressed={reminderGroup === 'fiscal'}
+        {fiscalAllowed && <button type="button" aria-pressed={visibleGroup === 'fiscal'}
           onClick={() => { light(); setReminderGroup('fiscal'); setExpanded('taxes') }}
-          className={pill(reminderGroup === 'fiscal')}>Fiscais · MEI</button>
+          className={pill(visibleGroup === 'fiscal')}>Fiscais · MEI</button>}
       </nav>
-      {reminderGroup === 'fiscal' && <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+      {visibleGroup === 'fiscal' && <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
         Só agenda avisos se você confirmar o enquadramento MEI e a competência inicial na Gestão Comercial. Não confere débitos na Receita.
       </p>}
 
-      {kinds.filter(item => reminderGroup === 'fiscal' ? item.id === 'taxes' : item.id !== 'taxes').map(({ id, title, subtitle, Icon }) => {
+      {kinds.filter(item => visibleGroup === 'fiscal' ? item.id === 'taxes' : item.id !== 'taxes').map(({ id, title, subtitle, Icon }) => {
         const active = prefs.notification_categories[id] !== false
         const open = expanded === id
         const rule = resolveNotificationRule(id, prefs || {})
