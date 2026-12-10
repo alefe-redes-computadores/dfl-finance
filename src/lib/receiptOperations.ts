@@ -52,13 +52,8 @@ export interface ReceiptUploadResult {
   kind: 'image' | 'pdf'
 }
 
-export interface ReceiptOcrData {
-  amount?: number | null
-  date?: string | null
-  description?: string | null
-  suggested_category?: string | null
-  [key: string]: unknown
-}
+import type { ReceiptOcrData } from '@/lib/receiptOcrDraft'
+export type { ReceiptOcrData } from '@/lib/receiptOcrDraft'
 
 export function validateReceiptFile(file: Pick<File, 'type' | 'size'>) {
   if (!RECEIPT_MIME_TYPES.has(file.type)) {

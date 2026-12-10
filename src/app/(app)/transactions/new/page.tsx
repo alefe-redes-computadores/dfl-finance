@@ -47,6 +47,7 @@ import {
   findCompatibleCategory,
 } from '@/lib/transactionCategoryOperations'
 import { analyzeReceiptImage, findReceiptCategoryId, removeReceiptFileQuiet, uploadReceiptFile } from '@/lib/receiptOperations'
+import {appendReceiptNotes,receiptItemNotes,type ReceiptOcrData} from '@/lib/receiptOcrDraft'
 
 type TxType = 'income' | 'expense' | 'transfer'
 type Repetition = 'once' | 'installments' | 'recurring'
@@ -179,6 +180,9 @@ function NewTransactionContent() {
   const [receiptName, setReceiptName] = useState<string>('')
   const [receiptType, setReceiptType] = useState<'image' | 'pdf' | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [ocrDraft,setOcrDraft]=useState<ReceiptOcrData|null>(null)
+  const ocrScopeRef=useRef(scope)
+  const [ocrPath,setOcrPath]=useState<string|null>(null)
 
   const [installments, setInstallments] = useState(2)
 
@@ -442,6 +446,7 @@ function NewTransactionContent() {
     receiptFlight.current = true
     const startedScope = scope
     const active = () => mountedRef.current && scopeRef.current === startedScope
+    const startedDate=date
     const previousReceipt = stagedReceiptUrlRef.current
     setUploading(true)
 
@@ -449,6 +454,7 @@ function NewTransactionContent() {
       const uploaded = await uploadReceiptFile({ userId: user.id, file })
       if (!active()) { await removeReceiptFileQuiet(uploaded.path); return }
       stagedReceiptUrlRef.current = uploaded.path
+      setOcrDraft(null);setOcrPath(null)
       setReceiptUrl(uploaded.path)
       if (previousReceipt && previousReceipt !== uploaded.path) void removeReceiptFileQuiet(previousReceipt)
       setReceiptName(uploaded.displayName)
@@ -456,7 +462,7 @@ function NewTransactionContent() {
 
       if (uploaded.kind === 'image') {
         const reader = new FileReader()
-        reader.onload = (event) => { if(active()) setReceiptPreview(event.target?.result as string) }
+        reader.onload = (event) => { if(active()&&stagedReceiptUrlRef.current===uploaded.path) setReceiptPreview(event.target?.result as string) }
         reader.readAsDataURL(file)
       } else {
         setReceiptPreview(null)
@@ -470,11 +476,15 @@ function NewTransactionContent() {
           const ocrData = await analyzeReceiptImage(uploaded.url)
           if (!active()) return
 
-          if (Number(ocrData.amount) > 0) setAmountNum(Number(ocrData.amount))
-          if (typeof ocrData.date === 'string' && ocrData.date) setDate(ocrData.date)
+          if(stagedReceiptUrlRef.current!==uploaded.path)return
+          ocrScopeRef.current=startedScope;setOcrPath(uploaded.path);setOcrDraft(ocrData)
+          if (typeof ocrData.amount==='number' && Number.isFinite(ocrData.amount) && ocrData.amount>0) setAmountNum(current=>current===0?Number(ocrData.amount):current)
+          if (typeof ocrData.date === 'string' && ocrData.date) setDate(current=>current===startedDate&&startedDate===format(new Date(),'yyyy-MM-dd')?ocrData.date!:current)
           if (typeof ocrData.description === 'string' && ocrData.description.trim()) {
-            setDesc(ocrData.description.trim())
+            setDesc(current=>current.trim()?current:ocrData.description!.trim())
           }
+          const extractedNotes=receiptItemNotes(ocrData)
+          if(extractedNotes)setNotes(current=>appendReceiptNotes(current,extractedNotes))
 
           const suggestedCategoryId = findReceiptCategoryId(
             localCategories || [],
@@ -484,10 +494,10 @@ function NewTransactionContent() {
             type === 'income' ? 'income' : 'expense',
             effectiveContext as 'dfl' | 'personal'
           )
-          if (suggestedCategoryId) setCategoryId(suggestedCategoryId)
+          if (suggestedCategoryId) setCategoryId(current=>current||suggestedCategoryId)
 
           vibrate([50, 100, 50])
-          showToast('Sugestões extraídas. Revise antes de salvar.', 'success')
+          showToast(ocrData.items_incomplete?'Leitura parcial. Confira os itens e o total.':'Sugestões extraídas. Revise antes de salvar.',ocrData.items_incomplete?'warning':'success')
         } catch (ocrError) {
           console.error('Erro OCR:', ocrError)
           if(active()) showToast('Comprovante anexado. A leitura automática não ficou disponível.', 'warning')
@@ -509,6 +519,7 @@ function NewTransactionContent() {
     vibrate([10])
     const staged=stagedReceiptUrlRef.current
     stagedReceiptUrlRef.current = null
+    setOcrDraft(null);setOcrPath(null)
     setReceiptUrl(null)
     setReceiptPreview(null)
     setReceiptName('')
@@ -1153,6 +1164,15 @@ function NewTransactionContent() {
               </button>
             </div>
           ) : null}
+
+          {ocrDraft&&ocrPath===receiptUrl&&ocrScopeRef.current===scope&&!uploading&&<section className="rounded-[20px] border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/25" aria-label="Sugestões da leitura do cupom">
+            <p className="text-[12px] font-bold text-teal-700 dark:text-teal-300">Leitura do comprovante</p>
+            {ocrDraft.description&&<p className="mt-1 break-words text-sm font-semibold">{ocrDraft.description}</p>}
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Total lido: {ocrDraft.amount&&ocrDraft.amount>0?ocrDraft.amount.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'não identificado'} · {ocrDraft.date||'data não identificada'}</p>
+            {Boolean(ocrDraft.items?.length)&&<details className="mt-3"><summary className="cursor-pointer text-xs font-semibold">{ocrDraft.items?.length} itens identificados · nas observações</summary><p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5">{receiptItemNotes(ocrDraft)}</p></details>}
+            {ocrDraft.items_incomplete&&<p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Leitura parcial. Confira o cupom original.</p>}
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Campos já preenchidos foram preservados. Confira as sugestões antes de salvar; nenhum lançamento foi criado automaticamente.</p>
+          </section>}
 
           {/* FORMULÁRIO PRINCIPAL */}
           <div className="bg-white dark:bg-slate-800 rounded-[20px] border border-gray-200/70 dark:border-slate-700 shadow-sm p-5 space-y-4">

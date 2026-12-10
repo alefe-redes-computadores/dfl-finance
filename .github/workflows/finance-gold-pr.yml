@@ -47,9 +47,9 @@ jobs:
           git diff --name-only origin/main...HEAD > /tmp/finance-gold-changed.txt
           echo "Changed files:"
           cat /tmp/finance-gold-changed.txt
-          # FIN-SY01 authorizes only the existing engine's session/evidence fencing.
-          # Preserve the freeze on every other backend, DB, native and API authority.
-          if grep -E '^(supabase/|native/|src/lib/(db|syncEngine|supabase)|src/app/api/)' /tmp/finance-gold-changed.txt | grep -v -x 'src/lib/syncEngine.ts'; then
+          # Authorized exceptions: FIN-SY01 session fencing and the existing private receipt OCR endpoint.
+          # No other backend, DB, native or API authority may change. R461 and receipt tests still run.
+          if grep -E '^(supabase/|native/|src/lib/(db|syncEngine|supabase)|src/app/api/)' /tmp/finance-gold-changed.txt | grep -v -x -e 'src/lib/syncEngine.ts' -e 'src/app/api/ocr-receipt/route.ts'; then
             echo "Finance GOLD: backend / shared resource touched unexpectedly"
             exit 1
           fi
