@@ -76,7 +76,7 @@ export default function ContextualCommandBar({ scope }: { scope: ContextualComma
     router.push('/search?voice=1')
   }, [voiceTranscript, scope, router])
 
-  function openSearch() { stageCommandHubScope(scope, false); vibrate([6]); router.push('/search') }
+  function openSearch() { stageCommandHubScope(scope, false, true); vibrate([6]); router.push('/search') }
   function openVoice() {
     vibrate([6])
     if (voiceStatus === 'listening') { cancelVoice(); return }

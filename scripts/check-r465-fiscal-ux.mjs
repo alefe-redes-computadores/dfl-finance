@@ -24,8 +24,10 @@ for (const path of paths) {
 const app = read(paths[4]), pure = read(paths[0]), native = read(paths[1]), rules = read(paths[2])
 const settings = read(paths[3]), commercial = read(paths[5]), more = read(paths[6]), inbox = read(paths[7]), prefs = read('src/components/NotificationPreferencesCard.tsx')
 const historicalUiTest = read('src/__tests__/r463PremiumUi.test.ts')
+const shortcuts = read('src/lib/moreShortcuts.ts')
+const eligibility = read('src/hooks/useEligibleMeiShortcut.ts')
 const tests = [
-  ['R463 atualizado para novos quatro grupos e links seguros', ['Contas e empresas', 'Planejamento e compromissos', 'Inteligência e relatórios', 'Sistema, avisos e segurança', 'href=\"/commercial/mei\"'].every(item => historicalUiTest.includes(item))],
+  ['R463 preserva quatro grupos e descoberta fiscal contextual', ['Contas e empresas', 'Planejamento e compromissos', 'Inteligência e relatórios', 'Sistema, avisos e segurança', 'availableMoreShortcuts', '/commercial/mei', 'useEligibleMeiShortcut'].every(item => historicalUiTest.includes(item))],
   ['Perfil MEI isolado por organização UUID', pure.includes('ID.test(organizationId)')],
   ['Competência sem rollover', pure.includes('validCompetence') && pure.includes('estimatedDasDue')],
   ['Taxa não calculada sem Receita', !pure.includes('salarioMinimo') && !pure.includes('calculateTax')],
@@ -46,7 +48,9 @@ const tests = [
   ['Lembretes separados visualmente', prefs.includes("setReminderGroup('financial')") && prefs.includes("setReminderGroup('fiscal')")],
   ['MEI tem regras próprias de antecedência', prefs.includes("id === 'taxes'") && rules.includes('overdueEveryDays')],
   ['CNPJ legado e select premium preservados', commercial.includes('isValidCnpj') && commercial.includes('<SelectField')],
-  ['Mais mantém acessos sem deletar funcionalidades', more.includes('href="/commercial/mei"') && more.includes('label="Central de Notificações" href="/notifications"') && more.includes('href="/updates"') && more.includes('Atalhos frequentes')],
+  ['Mais mantém acessos e não impõe MEI sem elegibilidade', !more.includes('href="/commercial/mei"') && more.includes('availableMoreShortcuts(businessShortcuts, meiShortcut)') && more.includes('shortcutIds.flatMap') && shortcuts.includes("href: '/commercial/mei'") && shortcuts.includes("scope: 'mei'") && more.includes('label="Central de Notificações" href="/notifications"') && more.includes('href="/updates"') && more.includes('Atalhos frequentes')],
+  ['MEI consulta propriedade real, escopo empresarial e perfil elegível', more.includes("effectiveContext === 'dfl'") && more.includes('useEligibleMeiShortcut(user?.id, businessShortcuts') && eligibility.includes(".eq('owner_id', owner)") && eligibility.includes('eligibleCommercialMeiProfiles(profiles, snapshot.rows, owner)') && eligibility.includes('snapshot?.key === key')],
+  ['Configuração fiscal continua acessível sem presumir regime', commercial.includes("label: 'Perfil tributário'") && commercial.includes("href: '/commercial/mei'") && app.includes('meiEligible &&')],
   ['Novo atalho comercial', commercial.includes("href: '/commercial/mei'")],
   ['Identidade visual Lucide', app.includes("from 'lucide-react'") && prefs.includes("from 'lucide-react'") && !/<select[\s>]/i.test(commercial)],
   ['R465 aparece nas novidades', read('src/lib/financeReleaseNotes.ts').includes("version: 'R465'") && read('CHANGELOG.md').includes('## R465')],

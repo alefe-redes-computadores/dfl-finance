@@ -326,12 +326,49 @@ async function auditIntegratedExperience(page, port, suffix) {
     record('candidate:ad03:notification-tab:'+tab+':'+suffix,await notificationTabs.getByRole('button',{name:tab,exact:true}).getAttribute('aria-pressed')==='true')
     if(tab==='Preferências'){
       await page.getByRole('heading',{name:'Meus alertas',exact:true}).waitFor({timeout:30000})
-      await page.getByRole('button',{name:'Fiscais · MEI',exact:true}).click()
-      const fiscal=page.getByRole('switch',{name:'Ativar MEI · DAS mensal'})
-      await fiscal.waitFor({timeout:15000})
-      record('candidate:ad03:fiscal-opt-in:'+suffix,await fiscal.getAttribute('aria-checked')==='false')
+      record('candidate:context:fiscal-hidden-without-profile:'+suffix,await page.getByRole('button',{name:'Fiscais · MEI',exact:true}).count()===0)
       await fits('notification-preferences');await shoot(page,'candidate-ad03-preferences-'+suffix)
     }
+  }
+  // Context eligibility must be tested positively and negatively. The old
+  // fixture had no MEI profile yet demanded the fiscal button unconditionally.
+  const owner='00000000-0000-4000-8000-000000000001'
+  const organization='00000000-0000-4000-8000-000000000009'
+  const preferenceKey='dfl_user_preferences_'+owner
+  const originalPreferences=await page.evaluate(key=>localStorage.getItem(key),preferenceKey)
+  const orgPattern='https://supabase.invalid/rest/v1/dfl_commercial_organizations?*'
+  const orgMock=async route=>{
+    if(route.request().method()!=='GET')return route.abort('blockedbyclient')
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify([{id:organization,owner_id:owner,tax_id:'11222333000181',name:'Empresa sintética'}])})
+  }
+  await page.route(orgPattern,orgMock)
+  try {
+    await page.evaluate(({key,organization})=>{
+      const prefs=JSON.parse(localStorage.getItem(key)||'{}')
+      prefs.commercial_tax_profiles={[organization]:{regime:'mei',startCompetence:'2026-01'}}
+      prefs.notification_categories={...prefs.notification_categories,taxes:false}
+      prefs.more_shortcuts=['accounts','commercial','mei']
+      localStorage.setItem(key,JSON.stringify(prefs))
+    },{key:preferenceKey,organization})
+    await go(page,port,'/notifications')
+    await page.getByRole('group',{name:'Seções de notificações'}).getByRole('button',{name:'Preferências',exact:true}).click()
+    await page.getByRole('button',{name:'Fiscais · MEI',exact:true}).click()
+    const fiscal=page.getByRole('switch',{name:'Ativar MEI · DAS mensal'})
+    await fiscal.waitFor({timeout:15000})
+    record('candidate:ad03:fiscal-opt-in:'+suffix,await fiscal.getAttribute('aria-checked')==='false')
+    await fits('notification-fiscal-eligible');await shoot(page,'candidate-ad03-fiscal-eligible-'+suffix)
+    await go(page,port,'/home')
+    await page.getByRole('button',{name:'Pessoal',exact:true}).first().click()
+    await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Mais',exact:true}).click()
+    await page.getByRole('navigation',{name:'Atalhos frequentes'}).waitFor({timeout:30000})
+    record('candidate:context:personal-no-commercial-menu:'+suffix,await page.getByText('Gestão comercial',{exact:true}).count()===0)
+    record('candidate:context:personal-no-mei-pin:'+suffix,await page.getByText('Obrigações MEI',{exact:true}).count()===0)
+    await go(page,port,'/more')
+    await page.getByRole('navigation',{name:'Atalhos frequentes'}).getByText('Obrigações MEI',{exact:true}).waitFor({timeout:30000})
+    record('candidate:context:eligible-mei-pin-restored:'+suffix,await page.getByRole('navigation',{name:'Atalhos frequentes'}).getByText('Gestão comercial',{exact:true}).isVisible())
+  } finally {
+    await page.unroute(orgPattern,orgMock)
+    await page.evaluate(({key,value})=>{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)},{key:preferenceKey,value:originalPreferences})
   }
   // Only the isolated .invalid REST fixture is allowed through this interception.
   // The number is deliberately non-dialable; no WhatsApp message, link or request is made.
