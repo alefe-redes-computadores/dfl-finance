@@ -47,7 +47,7 @@ import {
   findCompatibleCategory,
 } from '@/lib/transactionCategoryOperations'
 import { analyzeReceiptImage, findReceiptCategoryId, removeReceiptFileQuiet, uploadReceiptFile } from '@/lib/receiptOperations'
-import {appendReceiptNotes,receiptItemNotes,removeReceiptNotes,restoreReceiptSuggestion,receiptNeedsReview,type ReceiptAutofill,type ReceiptOcrData} from '@/lib/receiptOcrDraft'
+import {appendReceiptNotes,receiptItemNotes,removeReceiptNotes,restoreReceiptSuggestion,receiptNeedsReview,receiptMatchesScope,type ReceiptAutofill,type ReceiptOcrData} from '@/lib/receiptOcrDraft'
 
 type TxType = 'income' | 'expense' | 'transfer'
 type Repetition = 'once' | 'installments' | 'recurring'
@@ -126,6 +126,14 @@ function NewTransactionContent() {
   const clearReceiptSuggestions=()=>{
     const applied=ocrAppliedRef.current
     ocrAppliedRef.current={}
+    const current=receiptFieldsRef.current
+    receiptFieldsRef.current={
+      amountNum:restoreReceiptSuggestion(current.amountNum,applied.amount),
+      date:restoreReceiptSuggestion(current.date,applied.date),
+      desc:restoreReceiptSuggestion(current.desc,applied.desc),
+      categoryId:restoreReceiptSuggestion(current.categoryId,applied.category),
+      notes:applied.notes?removeReceiptNotes(current.notes,applied.notes):current.notes,
+    }
     setAmountNumRaw(current=>restoreReceiptSuggestion(current,applied.amount))
     setDateRaw(current=>restoreReceiptSuggestion(current,applied.date))
     setDescRaw(current=>restoreReceiptSuggestion(current,applied.desc))
@@ -149,6 +157,7 @@ function NewTransactionContent() {
   const scopeEpochRef=useRef(0)
   if(scopeRef.current!==scope){scopeEpochRef.current++;scopeRef.current=scope}
   const receiptScopeRef=useRef<string|null>(null)
+  const receiptEpochRef=useRef<number|null>(null)
   const receiptReadRef=useRef(false)
 
   useEffect(() => {
@@ -310,7 +319,7 @@ function NewTransactionContent() {
     setFinancingId(null)
     setLoanId(null)
     setIsReimbursable(false)
-  }, [effectiveContext])
+  }, [effectiveContext,setCategoryId])
 
   useEffect(() => {
     if (manualAccountRef.current || creditCardId || accountId || type === 'transfer') return
@@ -345,7 +354,7 @@ function NewTransactionContent() {
   const isIncome = type === 'income'
 
   const handleTypeChange = useCallback((nextType: 'income' | 'expense') => {
-    if (type === nextType || submitLockRef.current || committedFlight.current) return
+    if (type === nextType || submitLockRef.current || committedFlight.current || receiptFlight.current || stagedReceiptUrlRef.current) return
 
     vibrate([10])
 
@@ -366,7 +375,7 @@ function NewTransactionContent() {
       setLoanId(null)
       setIsRefund(false)
     }
-  }, [type, vibrate])
+  }, [type, vibrate,setCategoryId])
 
   const themeColor = isIncome ? 'text-emerald-500' : 'text-red-500'
   const toggleBgClass = isPaid ? (isIncome ? 'bg-emerald-500' : 'bg-teal-600') : 'bg-gray-200 dark:bg-slate-700'
@@ -477,6 +486,7 @@ function NewTransactionContent() {
       clearReceiptSuggestions()
       stagedReceiptUrlRef.current = uploaded.path
       receiptScopeRef.current=startedScope
+      receiptEpochRef.current=startedEpoch
       receiptReadRef.current=false
       setOcrDraft(null);setOcrPath(null)
       setReceiptPreview(null)
@@ -549,6 +559,7 @@ function NewTransactionContent() {
     const staged=stagedReceiptUrlRef.current
     stagedReceiptUrlRef.current = null
     receiptScopeRef.current=null
+    receiptEpochRef.current=null
     receiptReadRef.current=false
     clearReceiptSuggestions()
     setOcrDraft(null);setOcrPath(null)
@@ -787,7 +798,7 @@ function NewTransactionContent() {
     if (submitLockRef.current || isSubmitting || committedFlight.current || receiptFlight.current) return
     if (!user?.id) { showToast('Sessão expirada. Entre novamente.', 'error'); return }
     if(appMode===null){showToast('Aguarde a confirmação do contexto da conta.','info');return}
-    if(receiptUrl&&receiptScopeRef.current!==scopeRef.current){showToast('O contexto do comprovante mudou. Remova ou anexe novamente antes de salvar.','warning');return}
+    if(receiptUrl&&!receiptMatchesScope(receiptScopeRef.current,receiptEpochRef.current,scopeRef.current,scopeEpochRef.current)){showToast('O contexto do comprovante mudou. Remova ou anexe novamente antes de salvar.','warning');return}
     if(receiptReadRef.current&&repetition!=='once'){showToast('Confirme este comprovante como uma única despesa.','warning');return}
     if (!Number.isFinite(amountNum) || amountNum <= 0) { hapticError(); showToast('Informe um valor maior que zero.', 'warning'); return }
 
@@ -1201,8 +1212,8 @@ function NewTransactionContent() {
             </div>
           ) : null}
 
-          {receiptUrl&&receiptScopeRef.current!==scope&&<p role="alert" className="text-xs text-amber-700 dark:text-amber-300">O contexto mudou. Remova ou anexe novamente o comprovante antes de salvar.</p>}
-          {ocrDraft&&ocrPath===receiptUrl&&ocrScopeRef.current===scope&&!uploading&&<section className="rounded-[20px] border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/25" aria-label="Sugestões da leitura do cupom">
+          {receiptUrl&&!receiptMatchesScope(receiptScopeRef.current,receiptEpochRef.current,scope,scopeEpochRef.current)&&<p role="alert" className="text-xs text-amber-700 dark:text-amber-300">O contexto mudou. Remova ou anexe novamente o comprovante antes de salvar.</p>}
+          {ocrDraft&&ocrPath===receiptUrl&&ocrScopeRef.current===scope&&receiptMatchesScope(receiptScopeRef.current,receiptEpochRef.current,scope,scopeEpochRef.current)&&!uploading&&<section className="rounded-[20px] border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/25" aria-label="Sugestões da leitura do cupom">
             <p className="text-[12px] font-bold text-teal-700 dark:text-teal-300">Leitura do comprovante</p>
             {ocrDraft.description&&<p className="mt-1 break-words text-sm font-semibold">{ocrDraft.description}</p>}
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Total lido: {ocrDraft.amount&&ocrDraft.amount>0?ocrDraft.amount.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'não identificado'} · {ocrDraft.date||'data não identificada'}</p>
@@ -1211,6 +1222,7 @@ function NewTransactionContent() {
             {Boolean(ocrDraft.items?.length)&&<details className="mt-3"><summary className="cursor-pointer text-xs font-semibold">{ocrDraft.items?.length} itens identificados · nas observações</summary><p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5">{receiptItemNotes(ocrDraft)}</p></details>}
             {receiptNeedsReview(ocrDraft)&&<p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Leitura parcial. Confira os dados e o total no comprovante original.</p>}
             {Boolean(ocrDraft.amount&&amountNum!==ocrDraft.amount)&&<p className="mt-2 text-xs text-amber-700 dark:text-amber-300">O valor do formulário é diferente do total lido. Confira antes de salvar.</p>}
+            {Boolean(ocrDraft.date&&date!==ocrDraft.date)&&<p className="mt-2 text-xs text-amber-700 dark:text-amber-300">A data do formulário é diferente da data lida. Confira antes de salvar.</p>}
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Campos já preenchidos foram preservados. Confira as sugestões antes de salvar; nenhum lançamento foi criado automaticamente.</p>
           </section>}
 

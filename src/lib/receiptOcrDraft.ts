@@ -37,3 +37,8 @@ export function restoreReceiptSuggestion<T>(current:T,suggestion:ReceiptAutofill
 export function receiptNeedsReview(data:ReceiptOcrData):boolean {
  return !!data.items_incomplete||!(typeof data.amount==='number'&&Number.isFinite(data.amount)&&data.amount>0)||!data.date||!data.description
 }
+
+/** A→B→A is not the same receipt request epoch. */
+export function receiptMatchesScope(boundScope:string|null,boundEpoch:number|null,scope:string,epoch:number):boolean {
+ return boundScope===scope&&boundEpoch===epoch
+}

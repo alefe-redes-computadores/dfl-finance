@@ -1,5 +1,5 @@
 import { normalizeReceiptExtraction,normalizeReceiptMerchant,receiptCnpj,MAX_RECEIPT_ITEMS } from '@/lib/server/receiptExtraction'
-import {appendReceiptNotes,receiptItemNotes,removeReceiptNotes,restoreReceiptSuggestion,receiptNeedsReview} from '@/lib/receiptOcrDraft'
+import {appendReceiptNotes,receiptItemNotes,removeReceiptNotes,restoreReceiptSuggestion,receiptNeedsReview,receiptMatchesScope} from '@/lib/receiptOcrDraft'
 test('supermarket receipt: explicit merchant, printed total, item order and distinct lines',()=>{
  const data=normalizeReceiptExtraction({merchant_name:'MART MINAS DISTRIBUICAO LTDA',amount:17.49,date:'2026-12-10',suggested_category:'Alimentação',items:[{name:'Arroz',quantity:1,unit:'UN',total:10.49},{name:'Banana',quantity:0.7,unit:'KG',total:4},{name:'Banana',quantity:1,unit:'UN',total:3}]})
  expect(data.description).toBe('Mart Minas')
@@ -53,4 +53,11 @@ test('replacement removes only intact auto notes; manual values survive',()=>{
  expect(restoreReceiptSuggestion(12,{previous:0,value:12})).toBe(0)
  expect(restoreReceiptSuggestion(15,{previous:0,value:12})).toBe(15)
  expect(restoreReceiptSuggestion('Manual',undefined)).toBe('Manual')
+})
+
+test('receipt scope never becomes valid again after an A to B to A transition',()=>{
+ expect(receiptMatchesScope('A',1,'A',1)).toBe(true)
+ expect(receiptMatchesScope('A',1,'B',2)).toBe(false)
+ expect(receiptMatchesScope('A',1,'A',3)).toBe(false)
+ expect(receiptMatchesScope(null,null,'A',0)).toBe(false)
 })
