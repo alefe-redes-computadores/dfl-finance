@@ -170,6 +170,21 @@ async function auditR470Viewport(page, route, suffix) {
       metrics.bottomPadding === 0,
       JSON.stringify(metrics))
   }
+  if (route === '/more') {
+    // The centered root must fill mobile width (up to the existing 28rem cap).
+    // An auto-width flex child can shrink to its contents without overflowing.
+    await page.getByRole('navigation', { name: 'Atalhos frequentes' }).waitFor({ state: 'visible' })
+    const width = await page.evaluate(() => {
+      const host = document.querySelector('.app-page > .page-transition')
+      const root = host?.firstElementChild
+      if (!(host instanceof HTMLElement) || !(root instanceof HTMLElement)) return null
+      const rect = root.getBoundingClientRect()
+      const hostRect = host.getBoundingClientRect()
+      const max = 28 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+      return { actual: rect.width, expected: Math.min(host.clientWidth, max), left: rect.left - hostRect.left, right: hostRect.right - rect.right }
+    })
+    record(label + ':more-full-available-width', width !== null && Math.abs(width.actual - width.expected) <= 2 && Math.abs(width.left - width.right) <= 2, JSON.stringify(width))
+  }
   if (route === '/search') {
     record(label + ':signature-near-viewport-bottom',
       metrics.footerGap !== null &&
