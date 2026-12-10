@@ -636,7 +636,7 @@ export default function MorePage() {
   }
 
   return (
-    <div ref={moreRootRef} className="max-w-md mx-auto min-h-0 bg-[#f8f9fa] dark:bg-slate-900 pb-4 font-sans transition-colors duration-300">
+    <div ref={moreRootRef} className="w-full max-w-md mx-auto min-h-0 bg-[#f8f9fa] dark:bg-slate-900 pb-4 font-sans transition-colors duration-300">
       {loadingPulse && (
         <div className="fixed top-12 right-6 z-50">
           <div className="w-2.5 h-2.5 bg-teal-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(20,184,166,0.8)]" />
