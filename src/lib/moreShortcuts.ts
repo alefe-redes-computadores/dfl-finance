@@ -13,8 +13,8 @@ export const MORE_SHORTCUTS = [
 export type MoreShortcutId = typeof MORE_SHORTCUTS[number]['id']
 export function normalizeMoreShortcuts(value: unknown): MoreShortcutId[] {
   if (!Array.isArray(value)) return ['accounts', 'assistant', 'conciliation', 'settings']
-  return [...new Set(value.filter((id): id is MoreShortcutId =>
-    typeof id === 'string' && MORE_SHORTCUTS.some(item => item.id === id)))].slice(0, 8)
+  return Array.from(new Set(value.filter((id): id is MoreShortcutId =>
+    typeof id === 'string' && MORE_SHORTCUTS.some(item => item.id === id)))).slice(0, 8)
 }
 export function availableMoreShortcuts(business: boolean, mei: boolean) {
   return MORE_SHORTCUTS.filter(item => item.scope === 'all' ||

@@ -259,7 +259,7 @@ export default function MorePage() {
   const { appMode, setAppMode, effectiveContext } = useContext_()
   const { settings: userSettings, updateSettings } = useUserSettings()
   const { isAdmin, loading: adminLoading } = useIsAdmin()
-  const businessShortcuts = !!user?.id && appMode === 'full' && effectiveContext === 'dfl' && userSettings?.user_id === user.id && userSettings.app_mode === 'full'
+  const businessShortcuts = !!user?.id && appMode === 'full' && effectiveContext === 'dfl' && userSettings?.user_id === user.id && userSettings?.app_mode === 'full'
   const meiShortcut = useEligibleMeiShortcut(user?.id, businessShortcuts, userSettings?.preferences.commercial_tax_profiles)
   const availableShortcuts = availableMoreShortcuts(businessShortcuts, meiShortcut)
   const shortcutIds = normalizeMoreShortcuts(userSettings?.preferences.more_shortcuts)
