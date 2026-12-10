@@ -19,3 +19,12 @@ test('declared MEI alone never proves an eligible organization', () => {
   expect(eligibleCommercialMeiProfiles(profiles,[{...row,tax_id:null}],'owner')).toHaveLength(0)
   expect(eligibleCommercialMeiProfiles({},[row],'owner')).toHaveLength(0)
 })
+
+test('MEI route remains discoverable only for eligible business without altering stored preference', () => {
+  const saved = normalizeMoreShortcuts(['mei','accounts'])
+  expect(saved).toEqual(['mei','accounts'])
+  expect(availableMoreShortcuts(false,false).filter(x=>saved.includes(x.id)).map(x=>x.id)).toEqual(['accounts'])
+  expect(availableMoreShortcuts(true,false).filter(x=>saved.includes(x.id)).map(x=>x.id)).toEqual(['accounts'])
+  expect(availableMoreShortcuts(true,true).find(x=>x.id==='mei')?.href).toBe('/commercial/mei')
+  expect(saved).toEqual(['mei','accounts'])
+})
