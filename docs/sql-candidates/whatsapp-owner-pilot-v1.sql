@@ -35,14 +35,14 @@ begin
   return true;
 end; $$;
 
-create function public.wa_pilot_consume(p_sender text, p_hash text)
+create function public.wa_pilot_consume(p_owner uuid, p_sender text, p_hash text)
 returns boolean language plpgsql security invoker set search_path = '' as $$
 declare link public.user_phones%rowtype;
 begin
-  if p_sender is null or p_sender !~ '^[1-9][0-9]{9,14}$' or p_hash is null or p_hash !~ '^[0-9a-f]{64}$' then return false; end if;
+  if p_owner is null or p_sender is null or p_sender !~ '^[1-9][0-9]{9,14}$' or p_hash is null or p_hash !~ '^[0-9a-f]{64}$' then return false; end if;
   -- Ambiguous normalized numbers cannot establish authority.
   if (select count(*) from public.user_phones where regexp_replace(phone, '^\+', '')=p_sender) <> 1 then return false; end if;
-  select * into link from public.user_phones where regexp_replace(phone, '^\+', '')=p_sender for update;
+  select * into link from public.user_phones where user_id=p_owner and regexp_replace(phone, '^\+', '')=p_sender for update;
   if not found or link.wa_access_state <> 'legacy' then return false; end if;
   update public.wa_access_challenges set consumed_at=now()
     where link_id=link.id and token_hash=p_hash and consumed_at is null and expires_at>now();
@@ -55,11 +55,11 @@ create function public.wa_pilot_revoke(p_owner uuid, p_link uuid)
 returns boolean language plpgsql security invoker set search_path = '' as $$
 begin
   update public.user_phones set wa_access_state='revoked',wa_revoked_at=now()
-    where id=p_link and user_id=p_owner and wa_access_state='verified';
+    where id=p_link and user_id=p_owner and wa_access_state in ('legacy','verified');
   if not found then return false; end if;
   update public.wa_access_challenges set consumed_at=coalesce(consumed_at,now()) where link_id=p_link;
   return true;
 end; $$;
-revoke all on function public.wa_pilot_begin(uuid,uuid,text), public.wa_pilot_consume(text,text), public.wa_pilot_revoke(uuid,uuid) from public, anon, authenticated;
-grant execute on function public.wa_pilot_begin(uuid,uuid,text), public.wa_pilot_consume(text,text), public.wa_pilot_revoke(uuid,uuid) to service_role;
+revoke all on function public.wa_pilot_begin(uuid,uuid,text), public.wa_pilot_consume(uuid,text,text), public.wa_pilot_revoke(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.wa_pilot_begin(uuid,uuid,text), public.wa_pilot_consume(uuid,text,text), public.wa_pilot_revoke(uuid,uuid) to service_role;
 commit;

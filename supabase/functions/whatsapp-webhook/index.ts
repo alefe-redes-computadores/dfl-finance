@@ -1,7 +1,7 @@
 import { atomicBotSingle, atomicBotFinalize } from '../_shared/atomicBotSingle.ts';
 import { handoffAtomicV2, recoverAtomicV2Handoff } from '../_shared/atomicV2WebhookHandoff.ts';
 import { trustedWebhook, readBoundedJson, receiptMimeMatches } from '../_shared/requestSecurity.ts';
-import { proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot } from '../_shared/whatsappAccessPolicy.ts';
+import { proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot, pilotOwner, proofInstanceMatches, canonicalPilotPhone } from '../_shared/whatsappAccessPolicy.ts';
 import { audioFeatureEnabled, inspectWhatsAppAudio, transcribeWhatsAppAudio } from '../_shared/whatsappAudioIngress.ts';
 import { buildFinancePace } from '../_shared/financePace.ts';
 import { buildFinancePlanning, normalizePlanningGroups, normalizePlanningReserves, normalizePlanningFlexLimits } from '../_shared/financePlanning.ts';
@@ -508,8 +508,10 @@ try{if(p.event!=="messages.upsert")return new Response("OK");const raw=String(p.
 // Proof messages never reach audit, AI, attachments or the financial dispatcher.
 if(isPilotProof(text)){
   const number=proofSender(raw,p.data?.key?.fromMe), token=proofToken(text);
-  if(!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!number||!token)return new Response("OK");
-  const {data,error}=await db.rpc('wa_pilot_consume',{p_sender:number,p_hash:await proofDigest(token)});
+  const owner=pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID'));
+  const official=canonicalPilotPhone(Deno.env.get('DFL_WA_OFFICIAL_NUMBER'));
+  if(!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!owner||!official||!number||number===official||!token||!proofInstanceMatches(p.instance,Deno.env.get('EVOLUTION_INSTANCE')))return new Response("OK");
+  const {data,error}=await db.rpc('wa_pilot_consume',{p_owner:owner,p_sender:number,p_hash:await proofDigest(token)});
   if(error)throw Error('WA_PILOT_PROOF_UNAVAILABLE');
   if(data===true)await send(number,'Vínculo verificado. Consulte o estado do canal no Finance. Nenhuma nova permissão financeira foi concedida.');
   return new Response("OK");

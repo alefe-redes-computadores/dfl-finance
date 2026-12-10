@@ -29,3 +29,15 @@ export async function proofDigest(token: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 }
+
+/** Only the configured pilot owner and distinct direct PN can request proof. */
+export function pilotOwner(value:unknown):string|null {
+  return typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)?value.toLowerCase():null
+}
+export function proofInstanceMatches(actual:unknown,expected:unknown):boolean {
+  return typeof expected==='string'&&expected.length>0&&typeof actual==='string'&&actual===expected
+}
+export function directProofEligible(owner:unknown,configuredOwner:unknown,phone:unknown,official:unknown):boolean {
+  const wanted=pilotOwner(configuredOwner), actual=pilotOwner(owner), source=canonicalPilotPhone(phone), target=canonicalPilotPhone(official)
+  return !!wanted&&actual===wanted&&!!source&&!!target&&source!==target
+}

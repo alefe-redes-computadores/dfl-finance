@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { readBoundedJson } from '../_shared/requestSecurity.ts';
-import { canonicalPilotPhone, newProofToken, pilotEnabled, proofDigest } from '../_shared/whatsappAccessPolicy.ts';
+import { canonicalPilotPhone, newProofToken, pilotEnabled, proofDigest, pilotOwner, directProofEligible } from '../_shared/whatsappAccessPolicy.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Cache-Control': 'no-store' };
 const json = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{...cors,'Content-Type':'application/json'}});
@@ -19,14 +19,21 @@ Deno.serve(async req => {
     if (!body || typeof body !== 'object') return json({error:'invalid_request'},400);
     const enabled = pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'));
     const official = canonicalPilotPhone(Deno.env.get('DFL_WA_OFFICIAL_NUMBER'));
+    const configuredOwner = pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID'));
+    const configuredInstance = Deno.env.get('EVOLUTION_INSTANCE');
+    const ready = enabled && !!official && !!configuredInstance && configuredOwner === user.id.toLowerCase();
     if (body.action === 'status') {
       const {data,error} = await db.from('user_phones').select('id,phone,wa_access_state,wa_verified_at,wa_revoked_at').eq('user_id',user.id);
       if (error || !Array.isArray(data)) return json({error:'unavailable'},503);
-      return json({pilot:enabled && !!official, availability:'not_verified', links:data.map(row=>({id:row.id,masked:canonicalPilotPhone(row.phone)?'••••-'+canonicalPilotPhone(row.phone)!.slice(-4):'Número protegido',state:row.wa_access_state,verifiedAt:row.wa_verified_at,revokedAt:row.wa_revoked_at})),officialUrl:enabled&&official?'https://wa.me/'+official:null});
+      return json({pilot:ready, availability:'not_verified', links:data.map(row=>({id:row.id,masked:canonicalPilotPhone(row.phone)?'••••-'+canonicalPilotPhone(row.phone)!.slice(-4):'Número protegido',state:row.wa_access_state,verifiedAt:row.wa_verified_at,revokedAt:row.wa_revoked_at,canBegin:ready&&row.wa_access_state==='legacy'&&directProofEligible(user.id,configuredOwner,row.phone,official),canRevoke:row.wa_access_state==='legacy'||row.wa_access_state==='verified',verificationBlocked:ready&&row.wa_access_state==='legacy'&&canonicalPilotPhone(row.phone)===official?'self_chat_requires_independent_proof':null})),officialUrl:ready&&data.some(row=>row.wa_access_state==='verified'&&directProofEligible(user.id,configuredOwner,row.phone,official))?'https://wa.me/'+official:null});
     }
-    if (!enabled || !official) return json({error:'pilot_unavailable'},503);
     if (typeof body.linkId !== 'string' || !uuid.test(body.linkId)) return json({error:'invalid_request'},400);
     if (body.action === 'begin') {
+      if (!ready || !official) return json({error:'pilot_unavailable'},503);
+      if (body.consent !== true) return json({error:'consent_required'},400);
+      const {data:link,error:linkError}=await db.from('user_phones').select('phone,wa_access_state').eq('user_id',user.id).eq('id',body.linkId).maybeSingle();
+      if(linkError) return json({error:'unavailable'},503);
+      if(!link||link.wa_access_state!=='legacy'||!directProofEligible(user.id,configuredOwner,link.phone,official)) return json({error:'not_available'},409);
       const proof = newProofToken();
       const {data,error} = await db.rpc('wa_pilot_begin',{p_owner:user.id,p_link:body.linkId,p_hash:await proofDigest(proof)});
       if (error) return json({error:'unavailable'},503);
