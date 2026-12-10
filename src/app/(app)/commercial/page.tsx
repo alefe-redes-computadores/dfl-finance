@@ -135,6 +135,28 @@ export default function CommercialPage() {
   const [provider, setProvider] = useState('ifood')
   const [customProvider, setCustomProvider] = useState('')
   const [merchantReference, setMerchantReference] = useState('')
+  const [requestedCreation, setRequestedCreation] = useState('')
+  const [requestedStoreId, setRequestedStoreId] = useState('')
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const target = params.get('create')
+    if (target === 'organization' || target === 'store' || target === 'platform') {
+      setRequestedCreation(target)
+      setRequestedStoreId(params.get('storeId') || '')
+    }
+  }, [])
+
+  useEffect(() => {
+    if (authLoading || loading || !user?.id || !requestedCreation) return
+    if (requestedCreation === 'organization' || organizations.length === 0) setShowOrganizationForm(true)
+    else if (requestedCreation === 'store' || stores.length === 0) { setTab('stores'); setShowStoreForm(true) }
+    else if (requestedCreation === 'platform') {
+      setTab('platforms'); setShowPlatformForm(true)
+      if (stores.some(item => item.id === requestedStoreId)) setStoreId(requestedStoreId)
+    }
+    setRequestedCreation('')
+  }, [authLoading, loading, user?.id, requestedCreation, requestedStoreId, organizations, stores])
 
   const refresh = useCallback(async () => {
     if (!user?.id) {
@@ -466,7 +488,7 @@ export default function CommercialPage() {
         </p>
       </details>
 
-      <section className={panelClass}>
+      <section id="commercial-organizations" className={panelClass}>
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 font-bold">
             <Building2 size={19} /> Organizações
@@ -675,7 +697,9 @@ export default function CommercialPage() {
             placeholder="Selecione uma organização"
             value={organizationId}
             onChange={setOrganizationId}
-            disabled={busy || loading || organizations.length === 0}
+            disabled={busy || loading || !user?.id}
+            managementAction={{ label: 'Cadastrar organização', onClick: () => { setShowOrganizationForm(true); requestAnimationFrame(() => document.getElementById('commercial-organizations')?.scrollIntoView({ block: 'start' })) } }}
+            emptyDescription="Cadastre a organização que será vinculada à loja."
             options={organizations.map(organization => ({
               value: organization.id,
               label: organization.name,
@@ -786,7 +810,9 @@ export default function CommercialPage() {
             placeholder="Selecione uma loja"
             value={storeId}
             onChange={setStoreId}
-            disabled={busy || loading || stores.length === 0}
+            disabled={busy || loading || !user?.id}
+            managementAction={{ label: 'Cadastrar loja', onClick: () => { setTab('stores'); setShowStoreForm(true) } }}
+            emptyDescription="Cadastre uma loja vinculada à organização antes de cadastrar a plataforma."
             options={stores.map(store => ({
               value: store.id,
               label: store.name,

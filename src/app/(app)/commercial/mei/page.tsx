@@ -177,7 +177,7 @@ function CommercialMeiContent() {
         {!loading && !loadError && requestedOrg !== null && !organizations.some(item => item.id === requestedOrg) && <p role="alert" className="text-xs text-amber-600">A organização indicada pelo aviso não está disponível nesta conta. Selecione outra empresa apenas se desejar consultá-la.</p>}
         {!loading && !loadError && organizations.length === 0 && <div className="space-y-2">
           <p className="text-xs text-slate-500">Cadastre primeiro uma organização com CNPJ na Gestão Comercial.</p>
-          <button type="button" onClick={() => router.push('/commercial')} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-600 text-xs font-bold text-white">Cadastrar organização <ChevronRight size={15}/></button>
+          <button type="button" onClick={() => router.push('/commercial?create=organization')} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-teal-600 text-xs font-bold text-white">Cadastrar organização <ChevronRight size={15}/></button>
         </div>}
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {organizations.map(organization => <button key={organization.id} type="button"
