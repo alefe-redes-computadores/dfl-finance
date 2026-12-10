@@ -438,7 +438,7 @@ export default function CommercialPage() {
           { label: 'Simular repasses', hint: 'Taxas e cenários', href: '/commercial/simulation', icon: Calculator },
           { label: 'Ledger', hint: 'Conciliação supervisionada', href: '/commercial/ledger', icon: BookOpen },
           { label: 'Laboratório', hint: 'CSV e simulações · OFF', href: '/commercial/operation', icon: FlaskConical },
-          { label: 'Obrigações MEI', hint: 'Guia oficial e acompanhamento', href: '/commercial/mei', icon: Landmark },
+          { label: 'Perfil tributário', hint: 'Enquadramento e obrigações aplicáveis', href: '/commercial/mei', icon: Landmark },
           { label: 'Lembretes', hint: 'Financeiros e fiscais', href: '/notification-center', icon: BellRing },
         ].map(item => (
           <button key={item.href} type="button" onClick={() => { haptic.light(); router.push(item.href) }}

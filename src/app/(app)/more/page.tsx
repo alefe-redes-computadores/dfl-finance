@@ -24,6 +24,8 @@ import { useContext_ } from '@/components/ContextToggle'
 import Skeleton from '@/components/Skeleton'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import { useIsAdmin } from '@/hooks/useAdmin'
+import { availableMoreShortcuts, normalizeMoreShortcuts, type MoreShortcutId } from '@/lib/moreShortcuts'
+import { useEligibleMeiShortcut } from '@/hooks/useEligibleMeiShortcut'
 
 // 🔥 SERVIÇOS DE EXPORTAÇÃO
 import { exportTransactionsToCSV, exportAnalysisToCSV, downloadCSV } from '@/lib/services/exportService'
@@ -257,6 +259,25 @@ export default function MorePage() {
   const { appMode, setAppMode, effectiveContext } = useContext_()
   const { settings: userSettings, updateSettings } = useUserSettings()
   const { isAdmin, loading: adminLoading } = useIsAdmin()
+  const businessShortcuts = !!user?.id && appMode === 'full' && effectiveContext === 'dfl' && userSettings?.user_id === user.id && userSettings.app_mode === 'full'
+  const meiShortcut = useEligibleMeiShortcut(user?.id, businessShortcuts, userSettings?.preferences.commercial_tax_profiles)
+  const availableShortcuts = availableMoreShortcuts(businessShortcuts, meiShortcut)
+  const shortcutIds = normalizeMoreShortcuts(userSettings?.preferences.more_shortcuts)
+  const [shortcutEditor, setShortcutEditor] = useState(false)
+  const [shortcutSaving, setShortcutSaving] = useState(false)
+  const shortcutBusy = useRef(false)
+  useEffect(() => { setShortcutEditor(false) }, [user?.id, effectiveContext])
+  async function toggleShortcut(id: MoreShortcutId) {
+    if (shortcutBusy.current || !userSettings || userSettings.user_id !== user?.id || !availableShortcuts.some(item => item.id === id)) return
+    const next = shortcutIds.includes(id) ? shortcutIds.filter(item => item !== id) : [...shortcutIds, id]
+    if (next.length > 8) { showToast('Você pode fixar até 8 atalhos.', 'warning'); return }
+    shortcutBusy.current = true; setShortcutSaving(true)
+    try {
+      const result = await updateSettings({ preferences: { more_shortcuts: next } })
+      showToast(result.synced ? 'Atalhos atualizados' : 'Atalhos salvos neste aparelho · sincronização pendente', result.synced ? 'success' : 'info')
+    } catch { showToast('Não foi possível salvar os atalhos.', 'error') }
+    finally { shortcutBusy.current = false; setShortcutSaving(false) }
+  }
 
   const [isClient, setIsClient] = useState(false)
   const [showExportModal, setShowExportModal] = useState(false)
@@ -764,12 +785,7 @@ export default function MorePage() {
       {/* R409: acesso rapido sem percorrer todos os menus */}
       <nav aria-label="Atalhos frequentes" className="px-4 pb-3">
         <div className="grid grid-cols-2 gap-2">
-          {[
-            { label: 'Contas', href: '/accounts', icon: 'wallet' },
-            { label: 'Assistente', href: '/assistant', icon: 'bot' },
-            { label: 'Conciliação', href: '/conciliation', icon: 'check-square' },
-            { label: 'Configurações', href: '/settings', icon: 'sliders-horizontal' },
-          ].map((item) => {
+          {shortcutIds.flatMap(id => availableShortcuts.filter(item => item.id === id)).map((item) => {
             const ShortcutIcon = getDynamicIcon(item.icon)
             return (
               <button
@@ -784,6 +800,19 @@ export default function MorePage() {
             )
           })}
         </div>
+        <button type="button" aria-expanded={shortcutEditor} disabled={!userSettings || shortcutSaving} onClick={() => setShortcutEditor(value => !value)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 text-xs font-semibold text-teal-700 disabled:opacity-50 dark:text-teal-300">
+          <Pencil size={14}/> {shortcutEditor ? 'Concluir' : 'Personalizar atalhos'}
+        </button>
+        {shortcutEditor && <div role="group" aria-label="Escolher atalhos" className="space-y-1 rounded-[20px] border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800">
+          {availableShortcuts.map(item => {
+            const Icon = getDynamicIcon(item.icon)
+            const selected = shortcutIds.includes(item.id)
+            return <button key={item.id} type="button" aria-pressed={selected} disabled={shortcutSaving} onClick={() => void toggleShortcut(item.id)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-xs font-semibold disabled:opacity-50">
+              <Icon size={18} className="shrink-0 text-teal-600 dark:text-teal-400"/><span className="min-w-0 flex-1 break-words">{item.label}</span>
+              {selected ? <Check size={18} className="text-teal-500"/> : <span className="text-lg text-slate-400" aria-hidden="true">+</span>}
+            </button>
+          })}
+        </div>}
       </nav>
 
       {/* BLOCOS REORGANIZADOS */}
@@ -796,7 +825,6 @@ export default function MorePage() {
           <div className="px-2 pb-2">
           <div className="space-y-1">
             <MenuItem iconName="store" label="Gestão comercial" href="/commercial" badge="OFF" colorClass="text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30" />
-            <MenuItem iconName="landmark" label="Obrigações do negócio · MEI" href="/commercial/mei" colorClass="text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20" />
             <MenuItem iconName="wallet" label="Contas" href="/accounts" colorClass="text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30" />
             <MenuItem iconName="credit-card" label="Cartões de Crédito" href="/cards" colorClass="text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30" />
             <MenuItem iconName="tags" label="Categorias" href="/categories" colorClass="text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-900/30" />

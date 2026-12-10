@@ -15,7 +15,7 @@ import { useAuth } from '@/lib/hooks/useAuth'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import { useToast } from '@/contexts/ToastContext'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
-import { formatCnpj } from '@/lib/commercialIdentity'
+import { formatCnpj, isValidCnpj } from '@/lib/commercialIdentity'
 import {
   defaultTaxProfile, dasDisplayStatus, estimatedDasDue,
   estimatedDasnDue, normalizeCommercialTaxProfiles, OFFICIAL_DAS_URL,
@@ -95,6 +95,7 @@ function CommercialMeiContent() {
     [settings?.preferences.commercial_tax_profiles])
   const selected = organizations.find(item => item.id === selectedId)
   const profile: CommercialTaxProfile = (selected && profiles[selected.id]) || defaultTaxProfile()
+  const meiEligible = !!selected?.tax_id && isValidCnpj(selected.tax_id) && profile.regime === 'mei' && validCompetence(profile.startCompetence) && !loading && !loadError
   useEffect(() => {
     setRegimeDraft(profile.regime)
     setStartDraft(profile.startCompetence)
@@ -115,6 +116,9 @@ function CommercialMeiContent() {
     } finally { setBusy(false) }
   }
   const saveClassification = () => {
+    if (regimeDraft === 'mei' && (!selected?.tax_id || !isValidCnpj(selected.tax_id))) {
+      showToast('Cadastre um CNPJ válido na Gestão Comercial antes de informar MEI.', 'warning'); return
+    }
     if (regimeDraft === 'mei' && !validCompetence(startDraft)) {
       showToast('Informe a primeira competência MEI no formato AAAA-MM.', 'warning'); return
     }
@@ -162,7 +166,7 @@ function CommercialMeiContent() {
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-bold uppercase tracking-widest text-teal-600 dark:text-teal-300">DFL Finance · Gestão comercial</p>
           <h1 className="text-[19px] font-black tracking-tight">Obrigações do negócio</h1>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Enquadramento e controle assistido de DAS MEI</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">Enquadramento e obrigações aplicáveis</p>
         </div>
         <Landmark size={23} className="text-teal-600" />
       </header>
@@ -218,7 +222,7 @@ function CommercialMeiContent() {
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[15px] bg-teal-600 text-[12px] font-bold text-white disabled:opacity-50"><Save size={16}/>{busy ? 'Salvando…' : 'Salvar enquadramento'}</button>
         </section>
 
-        {profile.regime === 'mei' && <>
+        {meiEligible && <>
           <section className="flex gap-3 rounded-[20px] border border-amber-400/25 bg-amber-500/5 p-3.5 text-[11px] leading-5 text-slate-600 dark:text-slate-300">
             <CircleAlert size={19} className="mt-0.5 shrink-0 text-amber-600"/>
             <p>Este painel é um <strong>controle particular</strong>, não uma consulta à Receita. “Sem confirmação” não significa dívida oficial. A data é estimada: feriados bancários podem alterar o vencimento. Confira sempre a guia emitida no PGMEI.</p>
