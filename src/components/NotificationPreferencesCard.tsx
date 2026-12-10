@@ -8,7 +8,7 @@ import {
   RefreshCw, LockKeyhole, Sparkles,
 } from 'lucide-react'
 import { useAuth } from '@/lib/hooks/useAuth'
-import { financialNotificationContent, type NotificationPrivacy } from '@/lib/notificationPrivacy'
+import { exampleNotificationContent, type NotificationPrivacy } from '@/lib/notificationPrivacy'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import { useToast } from '@/contexts/ToastContext'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
@@ -87,9 +87,7 @@ function NotificationPreferencesPanel() {
     { value: 'contextual', title: 'Contextual', hint: 'Informar tipo e vencimento sem valores' },
     { value: 'full', title: 'Detalhado', hint: 'Exibir conteúdo financeiro autorizado' },
   ]
-  const preview = financialNotificationContent(prefs?.notification_privacy, {
-    category: 'invoices', title: 'Fatura de exemplo', body: 'R$ 482,90 em aberto', dueDate: '2026-12-10',
-  }, { leadDays: 1, overdue: false })
+  const preview = exampleNotificationContent(prefs?.notification_privacy)
   const enabled = prefs?.push_notifications === true
   const onboarding = !!prefs && !prefs.notification_onboarding_done && !enabled
   const enabledCount = prefs ? NOTIFICATION_KINDS.filter(kind => prefs.notification_categories[kind] !== false).length : 0
@@ -164,7 +162,7 @@ function NotificationPreferencesPanel() {
     testingFlight.current=true
     setTesting(true)
     try {
-      const result = await sendNativeNotificationTest()
+      const result = await sendNativeNotificationTest(prefs)
       if(!mounted.current)return
       setPermission(result.permission)
       if (!result.supported) showToast('O teste real de notificação funciona no APK Android.', 'info')
@@ -225,7 +223,7 @@ function NotificationPreferencesPanel() {
 
       <section className={`${shell} p-4`}>
         <div className="flex items-center gap-2"><LockKeyhole size={17} className="text-teal-500"/><h2 className="text-[13px] font-bold">Privacidade e horário</h2></div>
-        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Escolha quanto o Finance comunica nas notificações do dispositivo.</p>
+        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Escolha quanto o Finance comunica nas notificações do dispositivo. A mudança vale para os próximos lembretes reconciliados; avisos já exibidos pelo Android não são reescritos.</p>
         <div role="group" aria-label="Privacidade do conteúdo" className="mt-3 space-y-1">
           {privacyModes.map(mode => <button key={mode.value} type="button"
             aria-pressed={prefs?.notification_privacy === mode.value}

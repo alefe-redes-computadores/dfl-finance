@@ -243,7 +243,7 @@ function PendingCard({
                   : 'pendências'}
               </p>
               <p className="mt-0.5 text-[11px] text-gray-400 dark:text-gray-500">
-                Lançamentos pendentes e recebíveis vinculados
+                {txs.length} lançamento{txs.length === 1 ? '' : 's'} pendente{txs.length === 1 ? '' : 's'}{debts.length > 0 ? ` · ${debts.length} recebível${debts.length === 1 ? '' : 'is'} de Quem me deve` : ''}
               </p>
             </div>
           </div>
