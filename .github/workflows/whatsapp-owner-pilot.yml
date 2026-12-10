@@ -7,6 +7,7 @@ on:
       - 'supabase/functions/_shared/whatsappAccessPolicy.ts'
       - 'docs/sql-candidates/whatsapp-owner-pilot-v1.sql'
       - 'scripts/check-whatsapp-owner-pilot.mjs'
+      - 'scripts/fixtures/wa-owner-pilot-*.sql'
       - '.github/workflows/whatsapp-owner-pilot.yml'
 permissions:
   contents: read
@@ -25,3 +26,28 @@ jobs:
       - run: git diff --check origin/main...HEAD
       - run: npm ci
       - run: node scripts/check-whatsapp-owner-pilot.mjs
+
+  synthetic-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: lab-only
+          POSTGRES_DB: finance_wa_lab
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify candidate SQL in disposable database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -Eeuo pipefail
+          for file in scripts/fixtures/wa-owner-pilot-base.sql docs/sql-candidates/whatsapp-owner-pilot-v1.sql scripts/fixtures/wa-owner-pilot-assertions.sql; do
+            docker exec -i "$PG_CONTAINER" psql -U postgres -d finance_wa_lab -v ON_ERROR_STOP=1 < "$file"
+          done

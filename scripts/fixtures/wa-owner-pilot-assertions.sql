@@ -1,0 +1,34 @@
+do $$ begin
+ if has_function_privilege('anon','public.wa_pilot_begin(uuid,uuid,text)','EXECUTE') or has_function_privilege('authenticated','public.wa_pilot_consume(text,text)','EXECUTE') or has_function_privilege('authenticated','public.wa_pilot_revoke(uuid,uuid)','EXECUTE') then raise exception 'client function grant'; end if;
+ if has_table_privilege('authenticated','public.wa_access_challenges','SELECT') or has_table_privilege('authenticated','public.user_phones','INSERT') or has_table_privilege('authenticated','public.user_phones','UPDATE') then raise exception 'client bypass'; end if;
+ if (select count(*) from public.user_phones where wa_access_state='legacy') <> 2 then raise exception 'legacy enrollment lost'; end if;
+end $$;
+set role service_role;
+do $$
+declare a uuid:='10000000-0000-4000-8000-000000000001'; b uuid:='10000000-0000-4000-8000-000000000002';
+la uuid:='20000000-0000-4000-8000-000000000001'; lb uuid:='20000000-0000-4000-8000-000000000002';
+h text:=repeat('a',64); h2 text:=repeat('b',64);
+begin
+ if public.wa_pilot_begin(b,la,h) is distinct from false then raise exception 'cross owner begin'; end if;
+ if public.wa_pilot_begin(a,la,h) is distinct from true then raise exception 'begin failed'; end if;
+ if public.wa_pilot_begin(a,la,h2) is distinct from false then raise exception 'cooldown failed'; end if;
+ if public.wa_pilot_consume('5511000000002',h) is distinct from false then raise exception 'wrong sender'; end if;
+ if public.wa_pilot_consume('5511000000001',h2) is distinct from false then raise exception 'wrong proof'; end if;
+ if public.wa_pilot_consume('5511000000001',h) is distinct from true then raise exception 'proof failed'; end if;
+ if public.wa_pilot_consume('5511000000001',h) is distinct from false then raise exception 'replay'; end if;
+ if (select wa_access_state from public.user_phones where id=la) <> 'verified' then raise exception 'state not persisted'; end if;
+ if public.wa_pilot_revoke(b,la) is distinct from false then raise exception 'cross owner revoke'; end if;
+ if public.wa_pilot_revoke(a,la) is distinct from true then raise exception 'revoke failed'; end if;
+ if public.wa_pilot_begin(a,la,h2) is distinct from false then raise exception 'revoked reopened'; end if;
+ if public.wa_pilot_begin(b,lb,h2) is distinct from true then raise exception 'second owner begin'; end if;
+ update public.wa_access_challenges set created_at=now()-interval '20 minutes',expires_at=now()-interval '10 minutes' where link_id=lb;
+ if public.wa_pilot_consume('5511000000002',h2) is distinct from false then raise exception 'expired proof'; end if;
+ if (select wa_access_state from public.user_phones where id=lb) <> 'legacy' or (select wa_access_state from public.user_phones where id=la) <> 'revoked' then raise exception 'invalid states'; end if;
+ if (select count(*) from public.user_phones) <> 2 then raise exception 'unexpected enrollment'; end if;
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+do $$ begin if (select count(*) from public.user_phones) <> 1 then raise exception 'owner RLS'; end if; end $$;
+reset role;
+select 'FIN-W02 isolated SQL policy checks PASS' as result;
