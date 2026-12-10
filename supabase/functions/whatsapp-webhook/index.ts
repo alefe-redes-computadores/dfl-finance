@@ -1,6 +1,7 @@
 import { atomicBotSingle, atomicBotFinalize } from '../_shared/atomicBotSingle.ts';
 import { handoffAtomicV2, recoverAtomicV2Handoff } from '../_shared/atomicV2WebhookHandoff.ts';
 import { trustedWebhook, readBoundedJson, receiptMimeMatches } from '../_shared/requestSecurity.ts';
+import { proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot } from '../_shared/whatsappAccessPolicy.ts';
 import { audioFeatureEnabled, inspectWhatsAppAudio, transcribeWhatsAppAudio } from '../_shared/whatsappAudioIngress.ts';
 import { buildFinancePace } from '../_shared/financePace.ts';
 import { buildFinancePlanning, normalizePlanningGroups, normalizePlanningReserves, normalizePlanningFlexLimits } from '../_shared/financePlanning.ts';
@@ -216,7 +217,7 @@ const merchantKey=(s:string)=>N(s).replace(/r?\$?\s*\d+[\d.,]*/g," ").replace(/\
 const allAccs=async(u:string)=>{const r=await db.from("accounts").select("id,name,balance,context").eq("user_id",u).eq("is_archived",false).order("name");return r.data||[]};
 async function learnCategory(u:string,description:string,categoryId:string|null){const key=merchantKey(description);if(!key||!categoryId)return;const q=await db.from("categorization_rules").select("id").eq("user_id",u).eq("match_text",key).maybeSingle();if(q.data)await db.from("categorization_rules").update({category_id:categoryId,confidence:1,last_used_at:new Date().toISOString()}).eq("id",q.data.id);else await db.from("categorization_rules").insert({user_id:u,match_text:key,category_id:categoryId,confidence:1,last_used_at:new Date().toISOString()})}
 async function uid(seed:string){const h=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(seed))),d=h.slice(0,16);d[6]=(d[6]&15)|80;d[8]=(d[8]&63)|128;const x=[...d].map(b=>b.toString(16).padStart(2,"0")).join("");return`${x.slice(0,8)}-${x.slice(8,12)}-${x.slice(12,16)}-${x.slice(16,20)}-${x.slice(20)}`}
-async function userFor(x:string){let r=await db.from("user_phones").select("user_id,phone,phone_id,name").eq("phone",x).maybeSingle();if(r.data)return r.data;r=await db.from("user_phones").select("user_id,phone,phone_id,name").eq("phone_id",x).maybeSingle();return r.data}
+async function userFor(x:string){let r=await db.from("user_phones").select("user_id,phone,phone_id,name,wa_access_state").eq("phone",x).maybeSingle();if(r.error)throw r.error;if(r.data)return canEnterExistingBot(r.data.wa_access_state)?r.data:null;r=await db.from("user_phones").select("user_id,phone,phone_id,name,wa_access_state").eq("phone_id",x).maybeSingle();if(r.error)throw r.error;return r.data&&canEnterExistingBot(r.data.wa_access_state)?r.data:null}
 async function send(to:string,text:string){const r=await fetch(`${Deno.env.get("EVOLUTION_API_URL")}/message/sendText/${Deno.env.get("EVOLUTION_INSTANCE")}`,{method:"POST",headers:{"Content-Type":"application/json",apikey:Deno.env.get("EVOLUTION_API_KEY")!},body:JSON.stringify({number:to,textMessage:{text}})});if(!r.ok)throw Error(`Evolution ${r.status}`);return text}
 async function save(phone:string,step:string,temp_data:any){const{error}=await db.from("bot_sessions").upsert({phone,step,temp_data},{onConflict:"phone"});if(error)throw error}
 /* V157: lifecycle seguro de comprovante mantido temporariamente na sessão. */
@@ -503,7 +504,17 @@ if(req.method!=="POST")return new Response("Method not allowed",{status:405});
 let p:any;
 try{p=await readBoundedJson(req)}catch{return new Response("Invalid request",{status:400})}
 if(!trustedWebhook(req,p,Deno.env.get("DFL_WEBHOOK_SECRET"),Deno.env.get("EVOLUTION_API_KEY")))return new Response("Unauthorized",{status:401});
-try{if(p.event!=="messages.upsert")return new Response("OK");const raw=String(p.data?.key?.remoteJid||"");if(!raw||raw.includes("@g.us"))return new Response("OK");const sender=raw.split("@")[0],u=await userFor(sender);if(!u)return new Response("OK");const fromMe=!!p.data?.key?.fromMe;if(fromMe&&sender!==String(u.phone_id||"")&&sender!==String(u.phone||""))return new Response("OK");let text=String(p.data?.message?.conversation||p.data?.message?.extendedTextMessage?.text||"").trim();
+try{if(p.event!=="messages.upsert")return new Response("OK");const raw=String(p.data?.key?.remoteJid||"");if(!raw||raw.includes("@g.us"))return new Response("OK");const sender=raw.split("@")[0];let text=String(p.data?.message?.conversation||p.data?.message?.extendedTextMessage?.text||"").trim();
+// Proof messages never reach audit, AI, attachments or the financial dispatcher.
+if(isPilotProof(text)){
+  const number=proofSender(raw,p.data?.key?.fromMe), token=proofToken(text);
+  if(!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!number||!token)return new Response("OK");
+  const {data,error}=await db.rpc('wa_pilot_consume',{p_sender:number,p_hash:await proofDigest(token)});
+  if(error)throw Error('WA_PILOT_PROOF_UNAVAILABLE');
+  if(data===true)await send(number,'Vínculo verificado. Consulte o estado do canal no Finance. Nenhuma nova permissão financeira foi concedida.');
+  return new Response("OK");
+}
+const u=await userFor(sender);if(!u)return new Response("OK");const fromMe=!!p.data?.key?.fromMe;if(fromMe&&sender!==String(u.phone_id||"")&&sender!==String(u.phone||""))return new Response("OK");
 /* R413: entrada de audio isolada do motor financeiro.
  * A transcricao NUNCA vira comando automaticamente: usuario deve reenviar texto.
  * Flag desligada por padrao inclusive em producao. */

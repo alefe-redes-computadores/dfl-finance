@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import ts from 'typescript'
+const path='supabase/functions/_shared/whatsappAccessPolicy.ts'
+const source=fs.readFileSync(path,'utf8')
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
+const p=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
+const num='5511999999999'
+assert.equal(p.proofSender(num+'@s.whatsapp.net',false),num)
+for(const [jid,fromMe] of [[num+'@s.whatsapp.net',true],[num+'@s.whatsapp.net',undefined],[num+'@lid',false],[num+'@g.us',false],[num+'@s.whatsapp.net.extra',false]])assert.equal(p.proofSender(jid,fromMe),null)
+const token=p.newProofToken()
+assert.match(token,/^[0-9a-f]{64}$/)
+assert.notEqual(token,p.newProofToken())
+assert.equal(p.proofToken('/vincular '+token),token)
+assert.equal(p.proofToken('/vincular '+token+' x'),null)
+assert.equal(p.isPilotProof('/VINCULAR '+token),true)
+assert.equal(p.isPilotProof('vincular inválido'),true)
+assert.equal(p.isPilotProof('consultar saldo'),false)
+assert.match(await p.proofDigest(token),/^[0-9a-f]{64}$/)
+assert.notEqual(await p.proofDigest(token),token)
+for(const state of ['revoked',null,undefined,'unknown'])assert.equal(p.canEnterExistingBot(state),false)
+assert.equal(p.canEnterExistingBot('legacy'),true)
+assert.equal(p.canEnterExistingBot('verified'),true)
+assert.equal(p.pilotEnabled(undefined),false)
+assert.equal(p.pilotEnabled('true'),false)
+assert.equal(p.pilotEnabled('owner-pilot-v1'),true)
+const webhook=fs.readFileSync('supabase/functions/whatsapp-webhook/index.ts','utf8')
+const proof=webhook.indexOf('if(isPilotProof(text))')
+assert.ok(proof>webhook.indexOf('if(!trustedWebhook(req,p'))
+assert.ok(proof<webhook.indexOf('const u=await userFor(sender)'))
+assert.ok(proof<webhook.indexOf('const auditId=await audit(u.user_id'))
+assert.ok(webhook.includes('canEnterExistingBot(r.data.wa_access_state)'))
+const sql=fs.readFileSync('docs/sql-candidates/whatsapp-owner-pilot-v1.sql','utf8')
+assert.ok(sql.includes('security invoker'))
+assert.ok(sql.includes('consumed_at is null and expires_at>now()'))
+assert.ok(sql.includes('for update'))
+assert.ok(sql.includes('revoke all on public.wa_access_challenges from public, anon, authenticated'))
+assert.ok(!/insert\s+into\s+public\.user_phones/i.test(sql))
+const api=fs.readFileSync('supabase/functions/whatsapp-access/index.ts','utf8')
+assert.ok(api.includes('db.auth.getUser(token)'))
+assert.ok(api.includes('p_owner:user.id'))
+assert.ok(!api.includes('body.ownerId'))
+for(const file of [path,'supabase/functions/whatsapp-access/index.ts','supabase/functions/whatsapp-webhook/index.ts']){
+ const parsed=ts.createSourceFile(file,fs.readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TS)
+ assert.equal(parsed.parseDiagnostics.length,0,file)
+}
+console.log('FIN-W02 pilot policy and source contracts PASS (not DB or provider certification)')

@@ -1,0 +1,27 @@
+name: DFL Finance - WhatsApp owner pilot isolated laboratory
+on:
+  pull_request:
+    paths:
+      - 'supabase/functions/whatsapp-access/**'
+      - 'supabase/functions/whatsapp-webhook/**'
+      - 'supabase/functions/_shared/whatsappAccessPolicy.ts'
+      - 'docs/sql-candidates/whatsapp-owner-pilot-v1.sql'
+      - 'scripts/check-whatsapp-owner-pilot.mjs'
+      - '.github/workflows/whatsapp-owner-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  source-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: git diff --check origin/main...HEAD
+      - run: npm ci
+      - run: node scripts/check-whatsapp-owner-pilot.mjs
