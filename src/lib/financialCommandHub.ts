@@ -109,25 +109,25 @@ export function suggestedHubActions(scope: CommandHubScope, favorites: readonly 
   COMMAND_HUB_ACTIONS.forEach(item => add(item.id))
   return selected.slice(0, 6)
 }
-export function stageCommandHubScope(scope: CommandHubScope, voice = false): boolean {
+export function stageCommandHubScope(scope: CommandHubScope, voice = false, focus = false): boolean {
   if (!allowedScopes.has(scope)) return false
   const storage = getStorage('session')
   if (!storage) return false
   try {
-    storage.setItem(scopeKey, JSON.stringify({ scope, voice: voice === true, at: Date.now() }))
+    storage.setItem(scopeKey, JSON.stringify({ scope, voice: voice === true, focus: focus === true && !voice, at: Date.now() }))
     return true
   } catch { return false }
 }
-export function consumeCommandHubScope(): { scope: CommandHubScope; voice: boolean } | null {
+export function consumeCommandHubScope(): { scope: CommandHubScope; voice: boolean; focus?: boolean } | null {
   const storage = getStorage('session')
   if (!storage) return null
   try {
     const raw = storage.getItem(scopeKey)
     storage.removeItem(scopeKey)
     if (!raw) return null
-    const data = JSON.parse(raw) as { scope?: CommandHubScope; voice?: boolean; at?: number }
+    const data = JSON.parse(raw) as { scope?: CommandHubScope; voice?: boolean; focus?: boolean; at?: number }
     if (!data || !data.scope || !allowedScopes.has(data.scope) || typeof data.at !== 'number') return null
     const age = Date.now() - data.at
-    return age >= 0 && age <= scopeMaxAge ? { scope: data.scope, voice: data.voice === true } : null
+    return age >= 0 && age <= scopeMaxAge ? { scope: data.scope, voice: data.voice === true, ...(data.focus === true && data.voice !== true ? { focus: true } : {}) } : null
   } catch { return null }
 }
