@@ -45,3 +45,15 @@ test('closed authority cannot open a relational selector while loading or unavai
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(onManage).not.toHaveBeenCalled()
 })
+
+test('a selector loses authority while open and closes without a management or selection action', () => {
+  const onChange = jest.fn(), onManage = jest.fn()
+  const props = {title:'Loja',placeholder:'Escolher loja',value:'',options:[{value:'store-a',label:'Loja A'}],onChange,managementAction:{label:'Cadastrar loja',onClick:onManage}}
+  const { rerender } = render(<SelectField {...props}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Escolher loja'}))
+  expect(screen.getByRole('dialog',{name:'Loja'})).toBeTruthy()
+  rerender(<SelectField {...props} disabled/>)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(onChange).not.toHaveBeenCalled()
+  expect(onManage).not.toHaveBeenCalled()
+})

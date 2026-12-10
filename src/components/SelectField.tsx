@@ -98,8 +98,10 @@ export default function SelectField({
     }
   }, [open])
 
+  useEffect(() => { if (disabled) setOpen(false) }, [disabled])
+
   const sheet =
-    open && typeof document !== 'undefined'
+    open && !disabled && typeof document !== 'undefined'
       ? createPortal(
           <div
             className="fixed inset-0 z-[1000] flex items-end justify-center sm:items-center sm:px-4"
@@ -174,7 +176,7 @@ export default function SelectField({
                         data-selected={active ? 'true' : 'false'}
                         aria-pressed={active}
                         onClick={() => {
-                          if (option.disabled) return
+                          if (disabled || option.disabled) return
                           vibrate([5])
                           onChange(option.value)
                           setOpen(false)
@@ -213,7 +215,7 @@ export default function SelectField({
                 </div>
               )}
               {managementAction && (
-                <button type="button" className="app-secondary-action mt-3 flex w-full items-center justify-center gap-2" onClick={() => { setOpen(false); managementAction.onClick() }}>
+                <button type="button" className="app-secondary-action mt-3 flex w-full items-center justify-center gap-2" onClick={() => { if (disabled) return; setOpen(false); managementAction.onClick() }}>
                   <Plus size={17} aria-hidden="true" /> {managementAction.label}
                 </button>
               )}
@@ -236,7 +238,7 @@ export default function SelectField({
         }}
         className={`app-select flex w-full items-center justify-between gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={open && !disabled}
         aria-controls={open ? dialogId : undefined}
       >
         <span className="flex min-w-0 items-center gap-2.5">

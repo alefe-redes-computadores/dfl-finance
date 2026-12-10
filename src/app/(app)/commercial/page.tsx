@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, Building2, Store, Layers3, Plus,
@@ -99,8 +99,13 @@ function StoreIdentity({ store }: { store: CommercialStore }) {
 }
 
 export default function CommercialPage() {
+  const auth = useAuth()
+  return <CommercialPageContent key={auth.user?.id || 'anonymous'} auth={auth} />
+}
+
+function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const router = useRouter()
-  const { user, loading: authLoading } = useAuth()
+  const { user, loading: authLoading } = auth
   const { showToast } = useToast()
   const haptic = useHapticFeedback()
 
@@ -108,6 +113,11 @@ export default function CommercialPage() {
   const [stores, setStores] = useState<CommercialStore[]>([])
   const [platforms, setPlatforms] = useState<CommercialPlatform[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [hasSnapshot, setHasSnapshot] = useState(false)
+  const readEpoch = useRef(0)
+  const writeFlight = useRef(false)
+  const canManage = Boolean(user?.id && !authLoading && !loading && !loadError && hasSnapshot)
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<'stores' | 'platforms'>('stores')
 
@@ -148,23 +158,26 @@ export default function CommercialPage() {
   }, [])
 
   useEffect(() => {
-    if (authLoading || loading || !user?.id || !requestedCreation) return
+    if (!canManage || !requestedCreation) return
     if (requestedCreation === 'organization' || organizations.length === 0) setShowOrganizationForm(true)
     else if (requestedCreation === 'store' || stores.length === 0) { setTab('stores'); setShowStoreForm(true) }
     else if (requestedCreation === 'platform') {
       setTab('platforms'); setShowPlatformForm(true)
-      if (stores.some(item => item.id === requestedStoreId)) setStoreId(requestedStoreId)
+      if (stores.some(item => item.id === requestedStoreId && item.active)) setStoreId(requestedStoreId)
     }
     setRequestedCreation('')
-  }, [authLoading, loading, user?.id, requestedCreation, requestedStoreId, organizations, stores])
+  }, [canManage, requestedCreation, requestedStoreId, organizations, stores])
 
   const refresh = useCallback(async () => {
+    const epoch = ++readEpoch.current
     if (!user?.id) {
       setLoading(false)
+      setHasSnapshot(false)
       return
     }
 
     setLoading(true)
+    setLoadError(false)
 
     try {
       const [orgResult, storeResult, platformResult] =
@@ -188,27 +201,30 @@ export default function CommercialPage() {
         platformResult.error
 
       if (problem) throw problem
+      if (epoch !== readEpoch.current) return
+      if (![orgResult.data, storeResult.data, platformResult.data].every(Array.isArray)) throw new Error('Leitura comercial incompleta.')
+      setHasSnapshot(true)
 
       setOrganizations((orgResult.data || []) as Organization[])
       setStores((storeResult.data || []) as CommercialStore[])
       setPlatforms((platformResult.data || []) as CommercialPlatform[])
     } catch (error) {
-      showToast(
-        error instanceof Error ? error.message : 'Falha ao carregar dados',
-        'error'
-      )
+      if (epoch !== readEpoch.current) return
+      setLoadError(true)
+      showToast('Falha ao carregar cadastros comerciais. Tente atualizar.', 'error')
     } finally {
-      setLoading(false)
+      if (epoch === readEpoch.current) setLoading(false)
     }
   }, [user?.id, showToast])
 
   useEffect(() => {
     void refresh()
+    return () => { readEpoch.current++ }
   }, [refresh])
 
   async function save(operation: () => Promise<void>) {
-    if (busy) return
-
+    if (!canManage || writeFlight.current) return
+    writeFlight.current = true
     setBusy(true)
 
     try {
@@ -222,6 +238,7 @@ export default function CommercialPage() {
         'error'
       )
     } finally {
+      writeFlight.current = false
       setBusy(false)
     }
   }
@@ -305,7 +322,7 @@ export default function CommercialPage() {
 
       const store = stores.find(item => item.id === storeId)
 
-      if (!store) throw new Error('Loja não encontrada.')
+      if (!store || !store.active) throw new Error('Loja não encontrada ou desativada.')
 
       const providerKey = provider === 'other'
         ? customProvider.trim().toLowerCase()
@@ -488,6 +505,13 @@ export default function CommercialPage() {
         </p>
       </details>
 
+      {loadError && <section role="alert" className={panelClass}>
+        <p className="text-sm font-semibold">Não foi possível consultar os cadastros.</p>
+        <p className="text-xs text-slate-500">Nenhuma ausência de registros foi confirmada. Os cadastros permanecem bloqueados até uma leitura válida.</p>
+        <button type="button" className={buttonClass} onClick={() => void refresh()}>Tentar novamente</button>
+      </section>}
+      {!hasSnapshot && loading && <p role="status" className="text-xs text-slate-500">Consultando organizações, lojas e plataformas…</p>}
+      <fieldset disabled={!canManage || busy} className="min-w-0 space-y-5 border-0 p-0">
       <section id="commercial-organizations" className={panelClass}>
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 font-bold">
@@ -555,13 +579,13 @@ export default function CommercialPage() {
           </article>
         ))}
 
-        {!loading && organizations.length === 0 && (
+        {canManage && organizations.length === 0 && (
           <p className="text-sm text-slate-500">
             Nenhuma organização cadastrada.
           </p>
         )}
 
-        {((!loading && organizations.length === 0) || showOrganizationForm) && (
+        {((canManage && organizations.length === 0) || showOrganizationForm) && (
         <div className="space-y-3 border-t border-slate-200/70 pt-4 dark:border-slate-700">
           <p className="text-[11px] font-bold uppercase tracking-wide text-teal-600 dark:text-teal-400">{organizations.length === 0 ? 'Cadastrar primeira organização' : 'Nova organização'}</p>
         <input
@@ -684,11 +708,11 @@ export default function CommercialPage() {
             </article>
           ))}
 
-          {!loading && stores.length === 0 && (
+          {canManage && stores.length === 0 && (
             <p className="rounded-xl bg-slate-50 p-3 text-[12px] text-slate-500 dark:bg-slate-950">Nenhuma loja cadastrada. Comece vinculando uma loja à organização.</p>
           )}
 
-          {((!loading && stores.length === 0) || showStoreForm) && (
+          {((canManage && stores.length === 0) || showStoreForm) && (
           <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
             <h3 className="text-[12px] font-bold text-teal-700 dark:text-teal-300">Adicionar loja</h3>
 
@@ -697,7 +721,7 @@ export default function CommercialPage() {
             placeholder="Selecione uma organização"
             value={organizationId}
             onChange={setOrganizationId}
-            disabled={busy || loading || !user?.id}
+            disabled={busy || !canManage}
             managementAction={{ label: 'Cadastrar organização', onClick: () => { setShowOrganizationForm(true); requestAnimationFrame(() => document.getElementById('commercial-organizations')?.scrollIntoView({ block: 'start' })) } }}
             emptyDescription="Cadastre a organização que será vinculada à loja."
             options={organizations.map(organization => ({
@@ -797,11 +821,11 @@ export default function CommercialPage() {
             </article>
           ))}
 
-          {!loading && platforms.length === 0 && (
+          {canManage && platforms.length === 0 && (
             <p className="rounded-xl bg-slate-50 p-3 text-[12px] text-slate-500 dark:bg-slate-950">Nenhuma plataforma cadastrada. Adicione uma vinculação em modo OFF.</p>
           )}
 
-          {((!loading && platforms.length === 0) || showPlatformForm) && (
+          {((canManage && platforms.length === 0) || showPlatformForm) && (
           <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
             <h3 className="text-[12px] font-bold text-teal-700 dark:text-teal-300">Adicionar plataforma</h3>
 
@@ -810,10 +834,10 @@ export default function CommercialPage() {
             placeholder="Selecione uma loja"
             value={storeId}
             onChange={setStoreId}
-            disabled={busy || loading || !user?.id}
+            disabled={busy || !canManage}
             managementAction={{ label: 'Cadastrar loja', onClick: () => { setTab('stores'); setShowStoreForm(true) } }}
             emptyDescription="Cadastre uma loja vinculada à organização antes de cadastrar a plataforma."
-            options={stores.map(store => ({
+            options={stores.filter(store => store.active).map(store => ({
               value: store.id,
               label: store.name,
               description: organizations.find(org => org.id === store.organization_id)?.name,
@@ -863,6 +887,7 @@ export default function CommercialPage() {
           )}
         </section>
       )}
+      </fieldset>
     </main>
   )
 }
