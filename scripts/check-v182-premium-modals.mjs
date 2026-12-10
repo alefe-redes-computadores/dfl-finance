@@ -64,7 +64,14 @@ check('Select respeita safe area', () => {
 
 check('Select mantem dialog e aria', () => {
   assert.ok(select.includes('aria-modal="true"'))
-  assert.ok(select.includes('aria-controls={open ? titleId : undefined}'))
+  // The trigger controls the dialog, while the dialog is named by its heading.
+  // Separate IDs prevent the old duplicate-ID accessibility violation.
+  assert.ok(select.includes('const dialogId = `${titleId}-dialog`'))
+  assert.ok(select.includes('aria-controls={open ? dialogId : undefined}'))
+  assert.ok(select.includes('id={dialogId}'))
+  assert.ok(select.includes('aria-labelledby={titleId}'))
+  assert.ok(select.includes('<h3 id={titleId}'))
+  assert.equal((select.match(/id=\{titleId\}/g) || []).length, 1)
 })
 
 check('Modal restaura overflow anterior', () => {
