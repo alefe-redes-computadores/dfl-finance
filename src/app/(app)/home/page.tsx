@@ -2497,8 +2497,8 @@ function HomeContent() {
         />
       )}
 
-      <div className="mb-3.5 flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-3">
+      <div className="mb-3.5 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-[min(100%,12rem)] flex-1 space-y-3">
           <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
             {greeting.icon}
             <p className="text-sm font-semibold truncate">
@@ -2508,7 +2508,7 @@ function HomeContent() {
           <ContextToggle />
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-2.5">
+        <div className="ml-auto flex max-w-full shrink-0 flex-col items-end gap-2.5">
           <div className="flex items-center gap-2">
             {isClient ? (
               <div className="relative shrink-0">

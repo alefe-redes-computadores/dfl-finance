@@ -332,6 +332,17 @@ jobs:
           if application is None:
               raise SystemExit("AndroidManifest sem <application>")
 
+          # WebView getUserMedia (QR and receipt camera): Android requests
+          # permission only when the user opens the camera. No startup grant.
+          camera_name = "android.permission.CAMERA"
+          if not any(p.get(android_ns + "name") == camera_name for p in root.findall("uses-permission")):
+              permission = ET.Element("uses-permission", {android_ns + "name": camera_name})
+              root.insert(list(root).index(application), permission)
+          for feature_name in ("android.hardware.camera", "android.hardware.camera.autofocus"):
+              if not any(f.get(android_ns + "name") == feature_name for f in root.findall("uses-feature")):
+                  feature = ET.Element("uses-feature", {android_ns + "name": feature_name, android_ns + "required": "false"})
+                  root.insert(list(root).index(application), feature)
+
           activity = None
 
           for candidate in application.findall("activity"):
@@ -472,6 +483,7 @@ jobs:
 
           test -f android/app/src/main/AndroidManifest.xml
           test -d android/app/src/main/assets/public
+          grep -q 'android:name="android.permission.CAMERA"' android/app/src/main/AndroidManifest.xml
 
       - name: Apply native edge-to-edge
         run: |

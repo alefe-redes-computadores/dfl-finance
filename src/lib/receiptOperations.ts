@@ -52,13 +52,8 @@ export interface ReceiptUploadResult {
   kind: 'image' | 'pdf'
 }
 
-export interface ReceiptOcrData {
-  amount?: number | null
-  date?: string | null
-  description?: string | null
-  suggested_category?: string | null
-  [key: string]: unknown
-}
+import type { ReceiptOcrData } from '@/lib/receiptOcrDraft'
+export type { ReceiptOcrData } from '@/lib/receiptOcrDraft'
 
 export function validateReceiptFile(file: Pick<File, 'type' | 'size'>) {
   if (!RECEIPT_MIME_TYPES.has(file.type)) {
@@ -166,12 +161,14 @@ export function findReceiptCategoryId(
   const target = normalizeSuggestion(suggestion)
   if (!target) return null
 
-  const candidate = (categories || []).find((category: any) => {
+  const matches = (categories || []).filter((category: any) => {
     if (category?.is_archived === true) return false
     if (expectedType && category?.type !== expectedType) return false
     if (expectedContext && category?.context !== expectedContext) return false
     return normalizeSuggestion(category?.name) === target
   })
 
-  return candidate?.id || null
+  // An ambiguous label is not a relationship. Require exactly one canonical ID.
+  const ids = Array.from(new Set(matches.map(category=>category?.id).filter(id=>typeof id==='string'&&id)))
+  return ids.length === 1 ? ids[0] : null
 }
