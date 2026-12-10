@@ -14,6 +14,11 @@ function evaluate(file, requireFn, deno = {}) {
   return exports
 }
 const security=evaluate('supabase/functions/_shared/requestSecurity.ts',()=>{throw Error('unexpected import')})
+// FIN-W02: execute the real fail-closed policy, not a permissive fixture.
+const whatsappAccessPolicy=evaluate('supabase/functions/_shared/whatsappAccessPolicy.ts',name=>{throw Error('Unexpected access policy import '+name)})
+assert.equal(whatsappAccessPolicy.canEnterExistingBot('legacy'),true)
+assert.equal(whatsappAccessPolicy.canEnterExistingBot('verified'),true)
+for(const state of ['revoked',null,undefined,'unexpected'])assert.equal(whatsappAccessPolicy.canEnterExistingBot(state),false)
 // R414: dependência de áudio real e pura, sem liberar imports arbitrários.
 const whatsappAudioIngress=evaluate('supabase/functions/_shared/whatsappAudioIngress.ts',name=>{throw Error('Unexpected audio import '+name)})
 assert.equal(typeof whatsappAudioIngress.audioFeatureEnabled,'function')
@@ -65,6 +70,7 @@ function handler(file, client, webPush={setVapidDetails(){},async sendNotificati
  let serveHandler
  evaluate(file,name=>{
   if(name.includes('requestSecurity'))return security
+  if(name==='../_shared/whatsappAccessPolicy.ts')return whatsappAccessPolicy
   if(name==='../_shared/whatsappAudioIngress.ts')return whatsappAudioIngress
   if(name==='../_shared/financeComparisons.ts')return financeComparisons
   if(name==='../_shared/financePace.ts')return financePace
@@ -81,7 +87,7 @@ function handler(file, client, webPush={setVapidDetails(){},async sendNotificati
 }
 const uid='00000000-0000-4000-8000-000000000001'
 const event={apikey:env.EVOLUTION_API_KEY,event:'messages.upsert',data:{key:{id:'provider-test',remoteJid:'5511999999999@s.whatsapp.net',fromMe:false},message:{imageMessage:{mimetype:'image/png',fileLength:100}}}}
-function mediaClient({session=null,target=null}={}){
+function mediaClient({session=null,target=null,accessState='legacy'}={}){
  const calls={db:0,upload:0,remove:0,targetReads:0,updates:[]}
  const client={from(table){
   calls.db++
@@ -89,7 +95,7 @@ function mediaClient({session=null,target=null}={}){
   const query={select(){return query},eq(){return query},is(){return query},order(){return query},limit(){return query},
    insert(value){mode='insert';body=value;return query},update(value){mode='update';body=value;calls.updates.push({table,value});return query},
    async maybeSingle(){
-    if(table==='user_phones')return{data:{user_id:uid,phone:'5511999999999'},error:null}
+    if(table==='user_phones')return{data:{user_id:uid,phone:'5511999999999',wa_access_state:accessState},error:null}
     if(table==='bot_sessions')return{data:session,error:null}
     if(table==='transactions')return{data:typeof target==='function'?target(++calls.targetReads):target,error:null}
     return{data:null,error:null}
@@ -105,6 +111,22 @@ await check('missing or wrong webhook credential fails closed before DB access',
  assert.equal((await fn(jsonRequest(body))).status,401)
  body.apikey='wrong';assert.equal((await fn(jsonRequest(body))).status,401)
  assert.equal(calls.db,0);assert.equal(calls.upload,0)
+})
+await check('revoked and unknown access states stop before audit, media or financial dispatch even with pilot disabled',async()=>{
+ for(const accessState of ['revoked',null,'unexpected']){
+  const {client,calls}=mediaClient({accessState,session:{step:'TX_SETTLE',temp_data:{transaction_id:'financial-test'}}})
+  const fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+  const previous=globalThis.fetch;globalThis.fetch=async()=>{throw Error('No external fetch should happen')}
+  try{assert.equal((await fn(jsonRequest(event))).status,200)}finally{globalThis.fetch=previous}
+  assert.equal(calls.db,1);assert.equal(calls.upload,0);assert.equal(calls.remove,0);assert.equal(calls.updates.length,0);assert.equal(calls.targetReads,0)
+ }
+})
+await check('verified enrollment preserves the same media safety contracts as legacy',async()=>{
+ const {client,calls}=mediaClient({accessState:'verified'}),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+ const previous=globalThis.fetch;globalThis.fetch=async()=>{throw Error('No external fetch should happen')}
+ try{assert.equal((await fn(jsonRequest(event))).status,200)}finally{globalThis.fetch=previous}
+ assert.equal(calls.upload,0)
+ assert.ok(calls.updates.some(x=>x.value.extracted_json?.action==='media.ignored_no_financial_context'))
 })
 await check('authenticated arbitrary media without financial context never uploads',async()=>{
  const {client,calls}=mediaClient(),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
