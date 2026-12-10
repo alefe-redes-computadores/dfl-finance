@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, X } from 'lucide-react'
+import { Check, ChevronDown, Plus, X } from 'lucide-react'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 import { searchPremiumOptions } from '@/lib/premiumFieldPolicy'
 
@@ -22,6 +22,8 @@ type SelectFieldProps = {
   title?: string
   disabled?: boolean
   className?: string
+  managementAction?: { label: string; onClick: () => void }
+  emptyDescription?: string
 }
 
 export default function SelectField({
@@ -32,11 +34,14 @@ export default function SelectField({
   title = 'Selecionar',
   disabled = false,
   className = '',
+  managementAction,
+  emptyDescription = 'Cadastre ou habilite uma opção antes de continuar.',
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { vibrate } = useHapticFeedback()
   const titleId = useId()
+  const dialogId = `${titleId}-dialog`
   const triggerRef = useRef<HTMLButtonElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
   // DFL_V160_R3_SELECT_FOCUS
@@ -72,7 +77,7 @@ export default function SelectField({
         setOpen(false)
       }
       if (event.key === 'Tab' && sheetRef.current) {
-        const candidates = Array.from(sheetRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex]:not([tabindex="-1"])'))
+        const candidates = Array.from(sheetRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'))
         if (!candidates.length) return
         const first = candidates[0]
         const last = candidates[candidates.length - 1]
@@ -106,20 +111,20 @@ export default function SelectField({
               role="dialog"
               aria-modal="true"
               aria-labelledby={titleId}
-              id={titleId}
+              id={dialogId}
               className="app-sheet-panel relative z-10 max-h-[78dvh] overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-in slide-in-from-bottom-6 motion-reduce:animate-none sm:rounded-[30px] sm:border-b"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="mx-auto mb-5 h-1.5 w-12 rounded-full bg-gray-200 dark:bg-slate-700" />
 
-              <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 bg-white/95 py-1 backdrop-blur-xl dark:bg-slate-800/95">
-                <h3 id={titleId} className="text-[18px] font-black text-gray-900 dark:text-white">
+              <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-3 bg-white py-1 dark:bg-slate-900">
+                <h3 id={titleId} className="app-sheet-title min-w-0 break-words">
                   {title}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="app-icon-action"
+                  className="app-icon-action shrink-0 bg-transparent dark:bg-transparent"
                   aria-label={`Fechar ${title}`}
                 >
                   <X size={18} />
@@ -152,7 +157,7 @@ export default function SelectField({
                     {options.length === 0 ? 'Nenhuma opção disponível' : 'Nenhum resultado encontrado'}
                   </p>
                   <p className="mt-1 max-w-[260px] text-[12px] text-gray-400 dark:text-gray-500">
-                    Cadastre ou habilite uma opção antes de continuar.
+                    {options.length === 0 ? emptyDescription : 'Tente outro termo de pesquisa.'}
                   </p>
                 </div>
               ) : (
@@ -207,6 +212,11 @@ export default function SelectField({
                   })}
                 </div>
               )}
+              {managementAction && (
+                <button type="button" className="app-secondary-action mt-3 flex w-full items-center justify-center gap-2" onClick={() => { setOpen(false); managementAction.onClick() }}>
+                  <Plus size={17} aria-hidden="true" /> {managementAction.label}
+                </button>
+              )}
             </div>
           </div>,
           document.body,
@@ -227,7 +237,7 @@ export default function SelectField({
         className={`app-select flex w-full items-center justify-between gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-controls={open ? titleId : undefined}
+        aria-controls={open ? dialogId : undefined}
       >
         <span className="flex min-w-0 items-center gap-2.5">
           {selected?.icon && (
