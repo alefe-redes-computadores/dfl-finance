@@ -56,7 +56,8 @@ function ScopedWhatsAppAccessCard(){
   }catch{if(ticket===generation.current){setSnapshot({kind:'unavailable'});setChallenge(null)}}
   finally{if(ticket===generation.current){inFlight.current=false;setBusy(false)}}
  },[owner])
- useEffect(()=>{void refresh();return()=>{generation.current++;inFlight.current=false}},[refresh])
+ const invalidateRequests=useCallback(()=>{generation.current++;inFlight.current=false},[])
+ useEffect(()=>{void refresh();return invalidateRequests},[refresh,invalidateRequests])
  useEffect(()=>{
   if(!challenge)return
   const tick=()=>{const remaining=Math.max(0,Math.ceil((challenge.expiresAt-Date.now())/1000));setSeconds(remaining);if(!remaining)setChallenge(null)}
