@@ -219,7 +219,8 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
 
   useEffect(() => {
     void refresh()
-    return () => { readEpoch.current++ }
+    const invalidateReads = () => { readEpoch.current++ }
+    return invalidateReads
   }, [refresh])
 
   async function save(operation: () => Promise<void>) {
