@@ -52,8 +52,9 @@ export function normalizeReceiptExtraction(value:unknown):ReceiptOcrData {
    if(!name){incomplete=true;continue}
    const quantity=decimal(item.quantity,1000000)
    const unit=text(item.unit,12)
-   items.push({name,quantity:quantity&&quantity>0?quantity:null,unit:new RegExp('^[\\p{L}\\d./-]{1,12}$','u').test(unit)?unit:null,total:money(item.total)})
+   const discount=money(item.discount)
+   items.push({name,quantity:quantity&&quantity>0?quantity:null,unit:new RegExp('^[\\p{L}\\d./-]{1,12}$','u').test(unit)?unit:null,total:money(item.total),...(discount===null?{}:{discount})})
  }
  const amount=money(row.amount)
- return {amount:amount&&amount>0?amount:0,date:normalizeCivilDate(row.date),description:normalizeReceiptMerchant(row.merchant_name)||normalizeReceiptMerchant(row.description)||normalizeReceiptMerchant(row.merchant_legal_name),suggested_category:typeof row.suggested_category==='string'&&row.suggested_category.trim()?normalizeReceiptCategory(row.suggested_category):null,merchant_cnpj:receiptCnpj(row.merchant_cnpj),items,items_incomplete:incomplete}
+ return {amount:amount&&amount>0?amount:0,date:normalizeCivilDate(row.date),description:normalizeReceiptMerchant(row.merchant_name)||normalizeReceiptMerchant(row.description)||normalizeReceiptMerchant(row.merchant_legal_name),suggested_category:typeof row.suggested_category==='string'&&row.suggested_category.trim()?normalizeReceiptCategory(row.suggested_category):null,merchant_cnpj:receiptCnpj(row.merchant_cnpj),merchant_legal_name:text(row.merchant_legal_name,200)||null,discount_total:money(row.discount_total),items,items_incomplete:incomplete}
 }

@@ -47,7 +47,7 @@ import {
   findCompatibleCategory,
 } from '@/lib/transactionCategoryOperations'
 import { analyzeReceiptImage, findReceiptCategoryId, removeReceiptFileQuiet, uploadReceiptFile } from '@/lib/receiptOperations'
-import {appendReceiptNotes,receiptItemNotes,type ReceiptOcrData} from '@/lib/receiptOcrDraft'
+import {appendReceiptNotes,receiptItemNotes,removeReceiptNotes,restoreReceiptSuggestion,receiptNeedsReview,type ReceiptAutofill,type ReceiptOcrData} from '@/lib/receiptOcrDraft'
 
 type TxType = 'income' | 'expense' | 'transfer'
 type Repetition = 'once' | 'installments' | 'recurring'
@@ -93,7 +93,7 @@ function NewTransactionContent() {
   const [type, setType] = useState<TxType>(searchParams.get('type') === 'income' ? 'income' : 'expense')
   // R411: somente preenchimento inicial mediante escolha explicita na Busca.
   // Nao confirma, nao categoriza e nao grava sem submit do usuario.
-  const [amountNum, setAmountNum] = useState(() => {
+  const [amountNum, setAmountNumRaw] = useState(() => {
     if (searchParams.get('intent') !== 'smart') return 0
     const candidate = Number(searchParams.get('amount') || '0')
     return Number.isFinite(candidate) && candidate > 0 && candidate <= 100000000
@@ -102,7 +102,7 @@ function NewTransactionContent() {
   const [isPaid, setIsPaid] = useState(() =>
     searchParams.get('intent') !== 'smart' || searchParams.get('paid') !== '0'
   )
-  const [date, setDate] = useState(() => {
+  const [date, setDateRaw] = useState(() => {
     const value = searchParams.get('intent') === 'smart' ? searchParams.get('date') : null
     if (value && /^20\d{2}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/.test(value)) {
       const parsed = new Date(`${value}T12:00:00`)
@@ -110,11 +110,28 @@ function NewTransactionContent() {
     }
     return format(new Date(), 'yyyy-MM-dd')
   })
-  const [desc, setDesc] = useState(() =>
+  const [desc, setDescRaw] = useState(() =>
     searchParams.get('intent') === 'smart' ? (searchParams.get('description') || '').slice(0, 160) : ''
   )
   const [notes, setNotes] = useState('')
-  const [categoryId, setCategoryId] = useState('')
+  const [categoryId, setCategoryIdRaw] = useState('')
+  const ocrAppliedRef=useRef<{amount?:ReceiptAutofill<number>;date?:ReceiptAutofill<string>;desc?:ReceiptAutofill<string>;category?:ReceiptAutofill<string>;notes?:string}>({})
+  const manualRevision=useRef({amount:0,date:0,desc:0,category:0})
+  const setAmountNum=useCallback((value:Parameters<typeof setAmountNumRaw>[0])=>{delete ocrAppliedRef.current.amount;manualRevision.current.amount++;setAmountNumRaw(value)},[])
+  const setDate=useCallback((value:Parameters<typeof setDateRaw>[0])=>{delete ocrAppliedRef.current.date;manualRevision.current.date++;setDateRaw(value)},[])
+  const setDesc=useCallback((value:Parameters<typeof setDescRaw>[0])=>{delete ocrAppliedRef.current.desc;manualRevision.current.desc++;setDescRaw(value)},[])
+  const setCategoryId=useCallback((value:Parameters<typeof setCategoryIdRaw>[0])=>{delete ocrAppliedRef.current.category;manualRevision.current.category++;setCategoryIdRaw(value)},[])
+  const receiptFieldsRef=useRef({amountNum,date,desc,categoryId,notes})
+  receiptFieldsRef.current={amountNum,date,desc,categoryId,notes}
+  const clearReceiptSuggestions=()=>{
+    const applied=ocrAppliedRef.current
+    ocrAppliedRef.current={}
+    setAmountNumRaw(current=>restoreReceiptSuggestion(current,applied.amount))
+    setDateRaw(current=>restoreReceiptSuggestion(current,applied.date))
+    setDescRaw(current=>restoreReceiptSuggestion(current,applied.desc))
+    setCategoryIdRaw(current=>restoreReceiptSuggestion(current,applied.category))
+    if(applied.notes)setNotes(current=>removeReceiptNotes(current,applied.notes!))
+  }
   const [accountId, setAccountId] = useState('')
   const [creditCardId, setCreditCardId] = useState('')
   const [contactId, setContactId] = useState('')
@@ -129,7 +146,10 @@ function NewTransactionContent() {
   const receiptFlight = useRef(false)
   const scope = JSON.stringify([user?.id,effectiveContext,type])
   const scopeRef = useRef(scope)
-  scopeRef.current = scope
+  const scopeEpochRef=useRef(0)
+  if(scopeRef.current!==scope){scopeEpochRef.current++;scopeRef.current=scope}
+  const receiptScopeRef=useRef<string|null>(null)
+  const receiptReadRef=useRef(false)
 
   useEffect(() => {
     mountedRef.current = true
@@ -445,16 +465,21 @@ function NewTransactionContent() {
     if (!user?.id || receiptFlight.current || submitLockRef.current || committedFlight.current) return
     receiptFlight.current = true
     const startedScope = scope
-    const active = () => mountedRef.current && scopeRef.current === startedScope
-    const startedDate=date
+    const startedEpoch=scopeEpochRef.current
+    const active = () => mountedRef.current && scopeRef.current === startedScope && scopeEpochRef.current===startedEpoch
+    const startedRevision={...manualRevision.current}
     const previousReceipt = stagedReceiptUrlRef.current
     setUploading(true)
 
     try {
       const uploaded = await uploadReceiptFile({ userId: user.id, file })
       if (!active()) { await removeReceiptFileQuiet(uploaded.path); return }
+      clearReceiptSuggestions()
       stagedReceiptUrlRef.current = uploaded.path
+      receiptScopeRef.current=startedScope
+      receiptReadRef.current=false
       setOcrDraft(null);setOcrPath(null)
+      setReceiptPreview(null)
       setReceiptUrl(uploaded.path)
       if (previousReceipt && previousReceipt !== uploaded.path) void removeReceiptFileQuiet(previousReceipt)
       setReceiptName(uploaded.displayName)
@@ -471,33 +496,37 @@ function NewTransactionContent() {
       success()
       showToast('Comprovante anexado.', 'success')
 
-      if (uploaded.kind === 'image') {
+      if (uploaded.kind === 'image' && type === 'expense') {
         try {
           const ocrData = await analyzeReceiptImage(uploaded.url)
           if (!active()) return
 
           if(stagedReceiptUrlRef.current!==uploaded.path)return
           ocrScopeRef.current=startedScope;setOcrPath(uploaded.path);setOcrDraft(ocrData)
-          if (typeof ocrData.amount==='number' && Number.isFinite(ocrData.amount) && ocrData.amount>0) setAmountNum(current=>current===0?Number(ocrData.amount):current)
-          if (typeof ocrData.date === 'string' && ocrData.date) setDate(current=>current===startedDate&&startedDate===format(new Date(),'yyyy-MM-dd')?ocrData.date!:current)
-          if (typeof ocrData.description === 'string' && ocrData.description.trim()) {
-            setDesc(current=>current.trim()?current:ocrData.description!.trim())
+          receiptReadRef.current=true
+          const current=receiptFieldsRef.current
+          const unchanged=(field:keyof typeof startedRevision)=>manualRevision.current[field]===startedRevision[field]
+          const applied=ocrAppliedRef.current
+          if (unchanged('amount')&&current.amountNum===0&&typeof ocrData.amount==='number'&&Number.isFinite(ocrData.amount)&&ocrData.amount>0){
+            applied.amount={previous:0,value:ocrData.amount};setAmountNumRaw(ocrData.amount)
+          }
+          if (unchanged('date')&&current.date===format(new Date(),'yyyy-MM-dd')&&typeof ocrData.date==='string'&&ocrData.date){
+            applied.date={previous:current.date,value:ocrData.date};setDateRaw(ocrData.date)
+          }
+          if (unchanged('desc')&&!current.desc.trim()&&typeof ocrData.description==='string'&&ocrData.description.trim()){
+            const value=ocrData.description.trim();applied.desc={previous:current.desc,value};setDescRaw(value)
           }
           const extractedNotes=receiptItemNotes(ocrData)
-          if(extractedNotes)setNotes(current=>appendReceiptNotes(current,extractedNotes))
-
-          const suggestedCategoryId = findReceiptCategoryId(
-            localCategories || [],
-            typeof ocrData.suggested_category === 'string'
-              ? ocrData.suggested_category
-              : null,
-            type === 'income' ? 'income' : 'expense',
-            effectiveContext as 'dfl' | 'personal'
-          )
-          if (suggestedCategoryId) setCategoryId(current=>current||suggestedCategoryId)
-
+          if(extractedNotes&&!current.notes.includes(extractedNotes)){
+            applied.notes=extractedNotes;setNotes(value=>appendReceiptNotes(value,extractedNotes))
+          }
+          const suggestedCategoryId=findReceiptCategoryId(localCategories||[],ocrData.suggested_category,'expense',effectiveContext as 'dfl'|'personal')
+          if(unchanged('category')&&!current.categoryId&&suggestedCategoryId){
+            applied.category={previous:current.categoryId,value:suggestedCategoryId};setCategoryIdRaw(suggestedCategoryId)
+          }
           vibrate([50, 100, 50])
-          showToast(ocrData.items_incomplete?'Leitura parcial. Confira os itens e o total.':'Sugestões extraídas. Revise antes de salvar.',ocrData.items_incomplete?'warning':'success')
+          const needsReview=receiptNeedsReview(ocrData)
+          showToast(needsReview?'Leitura parcial. Confira os dados e o total.':'Sugestões extraídas. Revise antes de salvar.',needsReview?'warning':'success')
         } catch (ocrError) {
           console.error('Erro OCR:', ocrError)
           if(active()) showToast('Comprovante anexado. A leitura automática não ficou disponível.', 'warning')
@@ -519,6 +548,9 @@ function NewTransactionContent() {
     vibrate([10])
     const staged=stagedReceiptUrlRef.current
     stagedReceiptUrlRef.current = null
+    receiptScopeRef.current=null
+    receiptReadRef.current=false
+    clearReceiptSuggestions()
     setOcrDraft(null);setOcrPath(null)
     setReceiptUrl(null)
     setReceiptPreview(null)
@@ -755,6 +787,8 @@ function NewTransactionContent() {
     if (submitLockRef.current || isSubmitting || committedFlight.current || receiptFlight.current) return
     if (!user?.id) { showToast('Sessão expirada. Entre novamente.', 'error'); return }
     if(appMode===null){showToast('Aguarde a confirmação do contexto da conta.','info');return}
+    if(receiptUrl&&receiptScopeRef.current!==scopeRef.current){showToast('O contexto do comprovante mudou. Remova ou anexe novamente antes de salvar.','warning');return}
+    if(receiptReadRef.current&&repetition!=='once'){showToast('Confirme este comprovante como uma única despesa.','warning');return}
     if (!Number.isFinite(amountNum) || amountNum <= 0) { hapticError(); showToast('Informe um valor maior que zero.', 'warning'); return }
 
     // Conta só é obrigatória quando a movimentação já foi efetivada.
@@ -1032,7 +1066,7 @@ function NewTransactionContent() {
                 {isIncome ? 'Nova receita' : 'Nova despesa'}
               </h1>
               <div className="mt-1 flex justify-center">
-                <fieldset disabled={isSubmitting} className="min-w-0"><ContextToggle /></fieldset>
+                <fieldset disabled={isSubmitting||uploading||!!receiptUrl} className="min-w-0"><ContextToggle /></fieldset>
               </div>
             </div>
 
@@ -1047,7 +1081,7 @@ function NewTransactionContent() {
 
               <button
                 disabled={isSubmitting || uploading}
-                onClick={() => { !receiptUrl && setShowReceiptModal(true); vibrate([10]) }}
+                onClick={() => { setShowReceiptModal(true); vibrate([10]) }}
                 className="h-11 w-11 flex items-center justify-center rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                type="button" aria-label="Adicionar comprovante" title="Adicionar comprovante">
                 {AttachmentIcon}
@@ -1066,6 +1100,7 @@ function NewTransactionContent() {
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
+                disabled={uploading||!!receiptUrl}
                 onClick={() => handleTypeChange('expense')}
                 aria-pressed={type === 'expense'}
                 className={`flex h-11 items-center justify-center gap-2 rounded-[15px] text-[13px] font-bold transition-all active:scale-[0.98] ${
@@ -1080,6 +1115,7 @@ function NewTransactionContent() {
 
               <button
                 type="button"
+                disabled={uploading||!!receiptUrl}
                 onClick={() => handleTypeChange('income')}
                 aria-pressed={type === 'income'}
                 className={`flex h-11 items-center justify-center gap-2 rounded-[15px] text-[13px] font-bold transition-all active:scale-[0.98] ${
@@ -1165,12 +1201,16 @@ function NewTransactionContent() {
             </div>
           ) : null}
 
+          {receiptUrl&&receiptScopeRef.current!==scope&&<p role="alert" className="text-xs text-amber-700 dark:text-amber-300">O contexto mudou. Remova ou anexe novamente o comprovante antes de salvar.</p>}
           {ocrDraft&&ocrPath===receiptUrl&&ocrScopeRef.current===scope&&!uploading&&<section className="rounded-[20px] border border-teal-200 bg-teal-50/70 p-4 dark:border-teal-900 dark:bg-teal-950/25" aria-label="Sugestões da leitura do cupom">
             <p className="text-[12px] font-bold text-teal-700 dark:text-teal-300">Leitura do comprovante</p>
             {ocrDraft.description&&<p className="mt-1 break-words text-sm font-semibold">{ocrDraft.description}</p>}
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Total lido: {ocrDraft.amount&&ocrDraft.amount>0?ocrDraft.amount.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'não identificado'} · {ocrDraft.date||'data não identificada'}</p>
+            {ocrDraft.merchant_legal_name&&<p className="mt-1 break-words text-xs text-slate-500 dark:text-slate-400">{ocrDraft.merchant_legal_name}</p>}
+            {ocrDraft.discount_total!=null&&<p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Desconto impresso: {ocrDraft.discount_total.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</p>}
             {Boolean(ocrDraft.items?.length)&&<details className="mt-3"><summary className="cursor-pointer text-xs font-semibold">{ocrDraft.items?.length} itens identificados · nas observações</summary><p className="mt-2 whitespace-pre-wrap break-words text-xs leading-5">{receiptItemNotes(ocrDraft)}</p></details>}
-            {ocrDraft.items_incomplete&&<p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Leitura parcial. Confira o cupom original.</p>}
+            {receiptNeedsReview(ocrDraft)&&<p className="mt-2 text-xs text-amber-700 dark:text-amber-300">Leitura parcial. Confira os dados e o total no comprovante original.</p>}
+            {Boolean(ocrDraft.amount&&amountNum!==ocrDraft.amount)&&<p className="mt-2 text-xs text-amber-700 dark:text-amber-300">O valor do formulário é diferente do total lido. Confira antes de salvar.</p>}
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Campos já preenchidos foram preservados. Confira as sugestões antes de salvar; nenhum lançamento foi criado automaticamente.</p>
           </section>}
 

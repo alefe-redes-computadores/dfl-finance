@@ -170,10 +170,10 @@ Extraia somente informações visíveis e legíveis. Use null para campos descon
 - merchant_name: nome fantasia se explicitamente legível; merchant_legal_name: razão social impressa; merchant_cnpj: CNPJ do emissor se legível. Não associe CNPJ a uma marca por adivinhação.
 - description: descrição curta do estabelecimento ou operação baseada no comprovante.
 - suggested_category: Alimentação, Transporte, Moradia, Lazer, Saúde, Educação, Assinaturas, Outros ou null.
-- items: itens comerciais na ordem impressa, até 120, sem agrupar linhas diferentes ou inventar nomes, quantidades, unidades ou totais. Cada item contém nome legível, quantidade, unidade e total da linha impresso. Números em decimal JSON; use null se ausentes.
+- items: itens comerciais na ordem impressa, até 120, sem agrupar linhas diferentes ou inventar nomes, quantidades, unidades ou totais. Cada item contém nome legível, quantidade, unidade e total da linha impresso. Extraia discount por item e discount_total do documento apenas quando impressos; represente descontos como valores positivos, sem calcular ou somar. Números em decimal JSON; use null se ausentes.
 - items_incomplete: true se houver itens ilegíveis, cortados ou acima do limite; false se todos os itens foram lidos ou se o documento não tem itens.
 Não transcreva CPF do consumidor, chave PIX, código de barras, dados bancários, cartões ou identificadores de pagamento.
-Retorne apenas JSON válido: {"amount":null,"date":null,"merchant_name":null,"merchant_legal_name":null,"merchant_cnpj":null,"description":null,"suggested_category":null,"items":[{"name":"","quantity":null,"unit":null,"total":null}],"items_incomplete":false}`
+Retorne apenas JSON válido: {"amount":null,"date":null,"merchant_name":null,"merchant_legal_name":null,"merchant_cnpj":null,"discount_total":null,"description":null,"suggested_category":null,"items":[{"name":"","quantity":null,"unit":null,"total":null,"discount":null}],"items_incomplete":false}`
 
     const result = await withAiTimeout(
       model.generateContent([
