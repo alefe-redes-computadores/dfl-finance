@@ -15,8 +15,10 @@ Deno.serve(async req => {
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {auth:{persistSession:false,autoRefreshToken:false}});
     const {data:{user},error:authError} = await db.auth.getUser(token);
     if (authError || !user?.id || user.is_anonymous) return json({error:'unauthorized'},401);
-    const body = await readBoundedJson(req,4096);
-    if (!body || typeof body !== 'object') return json({error:'invalid_request'},400);
+    let body;
+    try { body = await readBoundedJson(req,4096); }
+    catch (error) { return json({error:'invalid_request'},error instanceof Error && error.message === 'Body too large' ? 413 : 400); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json({error:'invalid_request'},400);
     const enabled = pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'));
     const official = canonicalPilotPhone(Deno.env.get('DFL_WA_OFFICIAL_NUMBER'));
     const configuredOwner = pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID'));

@@ -57,3 +57,92 @@ for(const file of [path,'supabase/functions/whatsapp-access/index.ts','supabase/
  assert.equal(parsed.parseDiagnostics.length,0,file)
 }
 console.log('FIN-W02 pilot policy and source contracts PASS (not DB or provider certification)')
+
+// Exercise the real management handler with an isolated in-memory authority.
+// No network, live authentication, credentials, financial records or provider calls.
+function loadActual(file,imports,deno){
+ const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+ const exports={}
+ new Function('require','exports','Deno',code)(name=>{if(!Object.hasOwn(imports,name))throw Error('Unexpected management import '+name);return imports[name]},exports,deno)
+ return exports
+}
+const security=loadActual('supabase/functions/_shared/requestSecurity.ts',{}, {})
+const pilotLink='20000000-0000-4000-8000-000000000001',foreignLink='20000000-0000-4000-8000-000000000002'
+const official='5511000000003'
+function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false}={}){
+ const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
+ const calls={auth:0,reads:0,rpc:[]}
+ const db={
+  auth:{async getUser(token){calls.auth++;return token==='synthetic-session'?{data:{user:{id:actor,is_anonymous:anonymous}},error:null}:{data:{user:null},error:{message:'denied'}}}},
+  from(table){
+   assert.equal(table,'user_phones');calls.reads++
+   const filters={}
+   const result=()=>({data:rows.filter(row=>Object.entries(filters).every(([key,value])=>row[key]===value)),error:failRead?{message:'synthetic read failure'}:null})
+   const query={select(){return query},eq(key,value){filters[key]=value;return query},async maybeSingle(){const v=result();return {data:v.data[0]??null,error:v.error}},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}}
+   return query
+  },
+  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
+ }
+ const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance}
+ let handler
+ loadActual('supabase/functions/whatsapp-access/index.ts',{
+  'https://esm.sh/@supabase/supabase-js@2':{createClient:(url,key)=>{assert.equal(url,env.SUPABASE_URL);assert.equal(key,env.SUPABASE_SERVICE_ROLE_KEY);return db}},
+  '../_shared/requestSecurity.ts':security,'../_shared/whatsappAccessPolicy.ts':p
+ },{env:{get:key=>env[key]},serve:fn=>{handler=fn}})
+ assert.equal(typeof handler,'function')
+ const request=(body,session='synthetic-session')=>handler(new Request('https://finance.invalid/whatsapp-access',{method:'POST',headers:{'content-type':'application/json',...(session?{Authorization:'Bearer '+session}:{})},body:typeof body==='string'?body:JSON.stringify(body)}))
+ return {request,calls}
+}
+let lab=isolatedManagement()
+for(const session of ['', 'invalid'])assert.equal((await lab.request({action:'status'},session)).status,401)
+assert.equal(lab.calls.reads,0);assert.equal(lab.calls.rpc.length,0)
+lab=isolatedManagement({anonymous:true});assert.equal((await lab.request({action:'status'})).status,401);assert.equal(lab.calls.reads,0)
+lab=isolatedManagement()
+let res=await lab.request({action:'status',ownerId:other})
+assert.equal(res.status,200);assert.equal(res.headers.get('Cache-Control'),'no-store')
+let snapshot=await res.json()
+assert.equal(snapshot.availability,'not_verified');assert.equal(snapshot.pilot,true)
+assert.equal(snapshot.officialUrl,null);assert.equal(snapshot.links.length,1);assert.equal(snapshot.links[0].id,pilotLink)
+assert.equal(snapshot.links[0].canBegin,true);assert.equal(snapshot.links[0].canRevoke,true);assert.ok(!JSON.stringify(snapshot).includes(num))
+assert.equal((await lab.request({action:'begin',linkId:pilotLink,consent:false})).status,400)
+assert.equal((await lab.request({action:'begin',linkId:foreignLink,consent:true})).status,409)
+assert.equal((await lab.request({action:'begin',linkId:'invalid',consent:true})).status,400)
+assert.equal(lab.calls.rpc.length,0)
+res=await lab.request({action:'begin',linkId:pilotLink,consent:true,ownerId:other})
+assert.equal(res.status,200);const issued=await res.json()
+assert.equal(issued.expiresInSeconds,600);assert.equal(issued.officialUrl,'https://wa.me/'+official)
+assert.match(issued.command,/^\/vincular [0-9a-f]{64}$/)
+assert.deepEqual(lab.calls.rpc,[{name:'wa_pilot_begin',args:{p_owner:owner,p_link:pilotLink,p_hash:await p.proofDigest(issued.command.slice(10))}}])
+assert.ok(!JSON.stringify(lab.calls.rpc).includes(issued.command.slice(10)))
+for(const options of [{flag:''},{instance:''},{officialNumber:''},{actor:other}]){
+ lab=isolatedManagement(options)
+ assert.equal((await lab.request({action:'begin',linkId:pilotLink,consent:true})).status,503)
+ assert.equal(lab.calls.rpc.length,0)
+}
+lab=isolatedManagement({officialNumber:num})
+snapshot=await (await lab.request({action:'status'})).json()
+assert.equal(snapshot.links[0].canBegin,false);assert.equal(snapshot.links[0].verificationBlocked,'self_chat_requires_independent_proof')
+assert.equal((await lab.request({action:'begin',linkId:pilotLink,consent:true})).status,409);assert.equal(lab.calls.rpc.length,0)
+lab=isolatedManagement({state:'verified'})
+snapshot=await (await lab.request({action:'status'})).json()
+assert.equal(snapshot.officialUrl,'https://wa.me/'+official);assert.equal(snapshot.availability,'not_verified');assert.equal(snapshot.links[0].canBegin,false)
+lab=isolatedManagement({state:'revoked'})
+snapshot=await (await lab.request({action:'status'})).json()
+assert.equal(snapshot.officialUrl,null);assert.equal(snapshot.links[0].canBegin,false);assert.equal(snapshot.links[0].canRevoke,false)
+lab=isolatedManagement({flag:''})
+assert.equal((await lab.request({action:'revoke',linkId:pilotLink,confirm:false})).status,400)
+assert.equal(lab.calls.rpc.length,0)
+res=await lab.request({action:'revoke',linkId:pilotLink,confirm:true,ownerId:other});assert.equal(res.status,200);assert.deepEqual(await res.json(),{state:'revoked'})
+assert.deepEqual(lab.calls.rpc,[{name:'wa_pilot_revoke',args:{p_owner:owner,p_link:pilotLink}}])
+assert.equal((await lab.request({action:'revoke',linkId:foreignLink,confirm:true})).status,409)
+lab=isolatedManagement({failRead:true})
+assert.equal((await lab.request({action:'status'})).status,503)
+assert.equal((await lab.request({action:'begin',linkId:pilotLink,consent:true})).status,503);assert.equal(lab.calls.rpc.length,0)
+lab=isolatedManagement({failRpc:true})
+res=await lab.request({action:'begin',linkId:pilotLink,consent:true});assert.equal(res.status,503);assert.deepEqual(await res.json(),{error:'unavailable'})
+res=await lab.request({action:'revoke',linkId:pilotLink,confirm:true});assert.equal(res.status,503);assert.deepEqual(await res.json(),{error:'unavailable'})
+lab=isolatedManagement()
+assert.equal((await lab.request('{')).status,400)
+assert.equal((await lab.request('{"padding":"'+ 'a'.repeat(5000)+'"}')).status,413)
+assert.equal(lab.calls.reads,0);assert.equal(lab.calls.rpc.length,0)
+console.log('FIN-W02 actual management handler PASS: authenticated owner isolation, direct proof, self-chat denial, failure fencing and revocation with pilot off (synthetic only)')
