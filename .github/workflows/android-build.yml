@@ -718,54 +718,73 @@ jobs:
           # The signing certificate is public. Print only the verification status
           # and SHA-256 certificate fingerprints, not the keystore or private key.
           print("APK cryptographic verification: PASS", flush=True)
-          def signer_fingerprint(output):
-              # New Android tools can identify a signer by SDK range instead of
-              # ordinal number. Require one verified signer and one unique
-              # SHA-256 certificate across every emitted range.
-              counts = re.findall(r"(?m)^Number of signers:\s*(\d+)\s*$", output)
-              require(counts == ["1"], "Expected exactly one verified signer")
-              rows = [
-                  line.strip() for line in output.splitlines()
-                  if line.strip().startswith("Signer ") and "certificate SHA-256 digest:" in line
-              ]
-              require(bool(rows), "No signer certificate fingerprints returned")
-              pattern = re.compile(
-                  r"Signer (?:#1|\(minSdkVersion=\d+(?: \(dev release=true\))?, maxSdkVersion=\d+\))"
-                  r" certificate SHA-256 digest:\s*([0-9a-fA-F:]+)"
-              )
-              digests = set()
-              for row in rows:
-                  match = pattern.fullmatch(row)
-                  require(match is not None, "Unrecognized signer certificate record: " + row)
-                  digest = match.group(1).replace(":", "").lower()
-                  require(re.fullmatch(r"[0-9a-f]{64}", digest), "Invalid certificate SHA-256")
-                  digests.add(digest)
-              require(len(digests) == 1, "Certificate differs between supported SDK ranges")
-              return next(iter(digests))
+          # Read the certificates from the official apksig verifier API inside
+          # the same installed SDK's apksigner.jar. No CLI text-format guesses.
+          jar = tools / "lib" / "apksigner.jar"
+          require(jar.is_file(), "SDK apksigner.jar not found")
+          import tempfile
+          with tempfile.TemporaryDirectory(prefix="dfl-apksig-") as tmp:
+              source = pathlib.Path(tmp) / "DflApkIdentity.java"
+              source.write_text("""
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.security.MessageDigest;
+          import java.security.cert.X509Certificate;
+          import java.util.HexFormat;
 
-          # Regression fixtures exercise both documented Android output forms
-          # and reject absent, foreign, malformed and multiple signers.
-          fake = "a" * 64
-          numbered = "Number of signers: 1\nSigner #1 certificate SHA-256 digest: "
-          ranged = "Number of signers: 1\nSigner (minSdkVersion=24, maxSdkVersion=32) certificate SHA-256 digest: "
-          newer = "\nSigner (minSdkVersion=33, maxSdkVersion=2147483647) certificate SHA-256 digest: "
-          require(signer_fingerprint(numbered + fake) == fake, "Numbered format regression")
-          require(signer_fingerprint(ranged + fake + newer + fake) == fake, "SDK-range format regression")
-          for invalid in (
-              "Number of signers: 1\n",
-              numbered + "abc",
-              numbered.replace("signers: 1", "signers: 2") + fake,
-              numbered + fake + "\nSigner #2 certificate SHA-256 digest: " + fake,
-              ranged + fake + newer + "b" * 64,
-          ):
-              try:
-                  signer_fingerprint(invalid)
-              except SystemExit:
-                  pass
-              else:
-                  raise SystemExit("APK signer parser negative regression")
-          print("APK signer output format regression: PASS", flush=True)
-          actual = signer_fingerprint(signature)
+          class DflApkIdentity {
+              static void require(boolean condition, String detail) {
+                  if (!condition) throw new IllegalStateException(detail);
+              }
+              static String fingerprint(X509Certificate cert) throws Exception {
+                  return HexFormat.of().formatHex(
+                      MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()));
+              }
+              static void equal(X509Certificate cert, String expected) throws Exception {
+                  require(fingerprint(cert).equals(expected),
+                          "Certificate differs across verified signature schemes");
+              }
+              public static void main(String[] args) throws Exception {
+                  ApkVerifier.Result result =
+                      new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  require(result.isVerified(), "ApkVerifier rejected APK");
+                  require(result.getSignerCertificates().size() == 1,
+                          "Expected exactly one verified APK signer");
+                  String expected = fingerprint(result.getSignerCertificates().get(0));
+                  // Check all verified schemes, including SDK-specific v3/v3.1
+                  // signer ranges; no silent certificate rotation permitted.
+                  if (result.isVerifiedUsingV1Scheme()) {
+                      require(result.getV1SchemeSigners().size() == 1, "Multiple or absent v1 signers");
+                      for (var signer : result.getV1SchemeSigners())
+                          equal(signer.getCertificate(), expected);
+                  }
+                  if (result.isVerifiedUsingV2Scheme()) {
+                      require(result.getV2SchemeSigners().size() == 1, "Multiple or absent v2 signers");
+                      for (var signer : result.getV2SchemeSigners())
+                          equal(signer.getCertificate(), expected);
+                  }
+                  if (result.isVerifiedUsingV3Scheme()) {
+                      require(!result.getV3SchemeSigners().isEmpty(), "Absent v3 signers");
+                      for (var signer : result.getV3SchemeSigners())
+                          equal(signer.getCertificate(), expected);
+                  }
+                  if (result.isVerifiedUsingV31Scheme()) {
+                      require(!result.getV31SchemeSigners().isEmpty(), "Absent v3.1 signers");
+                      for (var signer : result.getV31SchemeSigners())
+                          equal(signer.getCertificate(), expected);
+                  }
+                  require(result.isVerifiedUsingV1Scheme() || result.isVerifiedUsingV2Scheme()
+                      || result.isVerifiedUsingV3Scheme() || result.isVerifiedUsingV31Scheme(),
+                      "No supported verified APK signing scheme");
+                  System.out.println(expected);
+              }
+          }
+          """, encoding="utf-8")
+              actual = invoke("official apksig verified certificate extraction", [
+                  "java", "--class-path", str(jar), str(source), str(apk.resolve())
+              ]).decode("utf-8", errors="strict").strip()
+          require(re.fullmatch(r"[0-9a-f]{64}", actual), "Invalid verified certificate SHA-256")
+          print("APK signer identity via apksig API: PASS", flush=True)
           cert = invoke("stable signing certificate export", [
               "keytool", "-exportcert", "-keystore", "android/app/dfl-finance-debug.keystore",
               "-storepass", "android", "-alias", "dflfinancekey"
