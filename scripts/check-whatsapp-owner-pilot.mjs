@@ -109,6 +109,29 @@ function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',o
  const request=(body,session='synthetic-session')=>handler(new Request('https://finance.invalid/whatsapp-access',{method:'POST',headers:{'content-type':'application/json',...(session?{Authorization:'Bearer '+session}:{})},body:typeof body==='string'?body:JSON.stringify(body)}))
  return {request,calls}
 }
+// A provider outage remains unverified and logs only non-sensitive diagnostic fields.
+{
+ const diagnostic=isolatedManagement({providerFailure:true});
+ const originalInfo=console.info;
+ const captured=[];
+ try{
+  console.info=(...args)=>captured.push(args);
+  const response=await diagnostic.request({action:'status'});
+  assert.equal(response.status,200);
+  const status=await response.json();
+  assert.equal(status.transport,'unverified');
+  assert.equal(status.links[0].canBegin,false);
+ }finally{console.info=originalInfo}
+ const entry=captured.find(row=>row[0]==='finance_wa_transport_diagnostic');
+ assert.ok(entry);
+ const report=JSON.parse(entry[1]);
+ assert.deepEqual(report.httpStatuses,[0]);
+ assert.equal(report.dedicatedConfigured,true);
+ assert.equal(report.shouldCheck,true);
+ assert.equal(report.isPilotOwner,true);
+ for(const secret of [owner,num,official,'provider-synthetic-only','https://provider.invalid','synthetic-session'])assert.ok(!entry[1].includes(secret));
+ assert.equal(diagnostic.calls.rpc.length,0);
+}
 let lab=isolatedManagement()
 for(const session of ['', 'invalid'])assert.equal((await lab.request({action:'status'},session)).status,401)
 assert.equal(lab.calls.reads,0);assert.equal(lab.calls.rpc.length,0)

@@ -37,7 +37,28 @@ Deno.serve(async req => {
     const selfToken=typeof body.code==='string'?proofToken('/vincular '+body.code.trim()):null;
     const shouldCheck = configured && (body.action === 'status' || (body.action==='begin_enrollment'&&body.consent===true&&canEnroll) || ((body.action === 'begin'||body.action === 'test_roundtrip') && body.consent === true && validLink) || (body.action === 'confirm_self' && validLink && !!selfToken && selfFlag==='delivery-v1'));
     const providerConfig={url:financeEvolutionUrl(Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL'),Deno.env.get('EVOLUTION_API_URL')),key:Deno.env.get('EVOLUTION_API_KEY'),instance:configuredInstance,official};
-    const transport = shouldCheck ? await readProviderTransport(providerConfig,fetch) : 'unverified';
+    // Status-only, bounded diagnostics. Never log URLs, credentials, identities or provider bodies.
+    const providerHttpStatuses:number[]=[];
+    const diagnosticFetch:typeof fetch=async(input,init)=>{
+      try{
+        const response=await fetch(input,init);
+        providerHttpStatuses.push(response.status);
+        return response;
+      }catch(error){
+        providerHttpStatuses.push(0);
+        throw error;
+      }
+    };
+    const transport = shouldCheck ? await readProviderTransport(providerConfig,body.action==='status'?diagnosticFetch:fetch) : 'unverified';
+    if(body.action==='status'&&transport!=='connected'){
+      console.info('finance_wa_transport_diagnostic',JSON.stringify({
+        transport,enabled,officialConfigured:!!official,instanceConfigured:!!configuredInstance,
+        ownerConfigured:!!configuredOwner,isPilotOwner,canManage,shouldCheck,
+        dedicatedConfigured:Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL')!==undefined,
+        httpsConfigured:typeof providerConfig.url==='string'&&providerConfig.url.startsWith('https://'),
+        keyConfigured:!!providerConfig.key,httpStatuses:providerHttpStatuses
+      }));
+    }
     const ready = configured && transport === 'connected';
     const format=Deno.env.get('DFL_WA_SEND_TEXT_FORMAT');
     const sendReady=proofSendFormat(format)!==null;
