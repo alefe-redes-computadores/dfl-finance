@@ -6,6 +6,7 @@ on:
       - 'supabase/functions/whatsapp-webhook/**'
       - 'supabase/functions/_shared/whatsappAccessPolicy.ts'
       - 'docs/sql-candidates/whatsapp-owner-pilot-v1.sql'
+      - 'supabase/migrations/20261211155806_finance_whatsapp_verified_access_gold_w01_w04.sql'
       - 'scripts/check-whatsapp-owner-pilot.mjs'
       - 'src/components/WhatsAppAccessCard.tsx'
       - 'src/lib/whatsappAccessClient.ts'
@@ -54,6 +55,6 @@ jobs:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           set -Eeuo pipefail
-          for file in scripts/fixtures/wa-owner-pilot-base.sql docs/sql-candidates/whatsapp-owner-pilot-v1.sql scripts/fixtures/wa-owner-pilot-assertions.sql; do
+          for file in scripts/fixtures/wa-owner-pilot-base.sql supabase/migrations/20261211155806_finance_whatsapp_verified_access_gold_w01_w04.sql scripts/fixtures/wa-owner-pilot-assertions.sql; do
             docker exec -i "$PG_CONTAINER" psql -U postgres -d finance_wa_lab -v ON_ERROR_STOP=1 < "$file"
           done

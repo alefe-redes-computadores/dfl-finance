@@ -53,7 +53,7 @@ jobs:
             case "$changed" in
               src/lib/syncEngine.ts) ;;
               src/app/api/ocr-receipt/route.ts) ;;
-              supabase/functions/_shared/whatsappAccessPolicy.ts|supabase/functions/whatsapp-access/index.ts|supabase/functions/whatsapp-webhook/index.ts|supabase/migrations/20261210191525_finance_whatsapp_client_readonly_integrity_r474.sql)
+              supabase/functions/_shared/whatsappAccessPolicy.ts|supabase/functions/whatsapp-access/index.ts|supabase/functions/whatsapp-webhook/index.ts|supabase/migrations/20261210191525_finance_whatsapp_client_readonly_integrity_r474.sql|supabase/migrations/20261211155806_finance_whatsapp_verified_access_gold_w01_w04.sql)
                 if [[ "${GITHUB_HEAD_REF:-}" != "engineering/whatsapp-verified-access-gold-20261210" ]]; then
                   echo "Finance GOLD: WhatsApp exception restricted to authorized pilot branch"
                   exit 1
