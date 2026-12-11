@@ -1,4 +1,4 @@
-import {parseWhatsAppStatus,parseWhatsAppChallenge,safeWhatsAppUrl} from '@/lib/whatsappAccessClient'
+import {parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl} from '@/lib/whatsappAccessClient'
 const id='10000000-0000-4000-8000-000000000001',url='https://wa.me/5511000000001'
 const base={pilot:true,availability:'not_verified',transport:'connected',links:[{id,masked:'••••-0001',state:'legacy',canBegin:true,canRevoke:true}],officialUrl:url}
 test('legacy is not verified and has no general conversation route',()=>{
@@ -31,4 +31,13 @@ test('unknown or disconnected transport never authorizes activation or conversat
   expect(status?.pilot).toBe(false);expect(status?.links[0].canBegin).toBe(false)
   expect(parseWhatsAppStatus({...base,transport,links:[{...base.links[0],state:'verified'}]})?.officialUrl).toBeNull()
  }
+})
+
+test('self delivery never accepts a returned secret and requires exact code',()=>{
+ expect(parseSelfDeliveryChallenge({method:'self_delivery',officialUrl:url,expiresInSeconds:600},1000)).toEqual({method:'self_delivery',officialUrl:url,expiresAt:601000})
+ expect(parseSelfDeliveryChallenge({method:'self_delivery',officialUrl:url,expiresInSeconds:600,command:'secret'})).toBeNull()
+ expect(parseSelfDeliveryChallenge({method:'self_delivery',officialUrl:url,expiresInSeconds:600,code:'secret'})).toBeNull()
+ expect(parseSelfProofInput('/vincular '+'a'.repeat(64)+'\n\nDFL Finance')).toBe('a'.repeat(64))
+ expect(parseSelfProofInput('a'.repeat(64))).toBe('a'.repeat(64))
+ expect(parseSelfProofInput('a'.repeat(63))).toBeNull()
 })

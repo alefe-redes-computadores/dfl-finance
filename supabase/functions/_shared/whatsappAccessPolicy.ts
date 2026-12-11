@@ -86,3 +86,31 @@ export async function readProviderTransport(config:ProviderConfig,fetcher:typeof
   return state.state==='close'||state.state==='connecting'?'disconnected':'unverified'
  }catch{return 'unverified'}finally{clearTimeout(timer)}
 }
+
+
+/** Independent proof from a server-originated secret delivered only to the enrolled PN. */
+export function selfProofEligible(owner:unknown,configuredOwner:unknown,phone:unknown,official:unknown,flag:unknown):boolean {
+ const a=pilotOwner(owner),b=pilotOwner(configuredOwner),n=canonicalPilotPhone(phone),o=canonicalPilotPhone(official)
+ return flag==='delivery-v1'&&!!a&&a===b&&!!n&&n===o
+}
+export async function selfProofDigest(token:string):Promise<string>{
+ return proofDigest('self-delivery-v1:'+token)
+}
+export async function sendSelfProof(config:ProviderConfig,token:string,fetcher:typeof fetch=fetch):Promise<boolean>{
+ const {url,key,instance}=config,official=canonicalPilotPhone(config.official)
+ if(typeof url!=='string'||typeof key!=='string'||!key||typeof instance!=='string'||!instance||instance.length>128||!official||!proofToken('/vincular '+token))return false
+ let base:URL
+ try{base=new URL(url)}catch{return false}
+ if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash)return false
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000)
+ try{
+  // Reserved prefix intercepts all echoes before audit and finance dispatch.
+  const response=await fetcher(base.href.replace(/\/+$/,'')+'/message/sendText/'+encodeURIComponent(instance),{
+   method:'POST',headers:{apikey:key,'Content-Type':'application/json',Accept:'application/json'},redirect:'error',signal:controller.signal,cache:'no-store',
+   body:JSON.stringify({number:official,text:'/vincular '+token+'\n\nDFL Finance: copie somente o código para a tela de vinculação no aplicativo. Não compartilhe. Expira em 10 minutos.'})
+  })
+  const payload=asRecord(await limitedProviderJson(response)),message=asRecord(payload?.key)
+  // Acceptance alone is not delivery. User must return the independent secret in the app.
+  return !!message&&message.fromMe===true&&message.remoteJid===official+'@s.whatsapp.net'&&typeof message.id==='string'&&message.id.length>0&&message.id.length<=256&&payload?.status!=='ERROR'
+ }catch{return false}finally{clearTimeout(timer)}
+}

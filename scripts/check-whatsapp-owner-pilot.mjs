@@ -69,9 +69,9 @@ function loadActual(file,imports,deno,fetcher=async()=>{throw Error('Unexpected 
 const security=loadActual('supabase/functions/_shared/requestSecurity.ts',{}, {})
 const pilotLink='20000000-0000-4000-8000-000000000001',foreignLink='20000000-0000-4000-8000-000000000002'
 const official='5511000000003'
-function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false}={}){
+function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,selfFlag='',sendFailure=false}={}){
  const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
- const calls={auth:0,reads:0,rpc:[],provider:0}
+ const calls={auth:0,reads:0,rpc:[],provider:0,deliveries:[]}
  const db={
   auth:{async getUser(token){calls.auth++;return token==='synthetic-session'?{data:{user:{id:actor,is_anonymous:anonymous}},error:null}:{data:{user:null},error:{message:'denied'}}}},
   from(table){
@@ -81,16 +81,21 @@ function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',o
    const query={select(){return query},eq(key,value){filters[key]=value;return query},async maybeSingle(){const v=result();return {data:v.data[0]??null,error:v.error}},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}}
    return query
   },
-  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
+  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke','wa_pilot_begin_self','wa_pilot_ack_self','wa_pilot_consume_self'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
  }
- const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance,EVOLUTION_API_URL:'https://provider.invalid',EVOLUTION_API_KEY:'provider-synthetic-only'}
+ const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_SELF_PROOF:selfFlag,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance,EVOLUTION_API_URL:'https://provider.invalid',EVOLUTION_API_KEY:'provider-synthetic-only'}
  let handler
  loadActual('supabase/functions/whatsapp-access/index.ts',{
   'https://esm.sh/@supabase/supabase-js@2':{createClient:(url,key)=>{assert.equal(url,env.SUPABASE_URL);assert.equal(key,env.SUPABASE_SERVICE_ROLE_KEY);return db}},
   '../_shared/requestSecurity.ts':security,'../_shared/whatsappAccessPolicy.ts':p
  },{env:{get:key=>env[key]},serve:fn=>{handler=fn}},async(url,init)=>{
-  calls.provider++;assert.equal(init.method,'GET');assert.equal(init.redirect,'error');assert.equal(init.headers.apikey,'provider-synthetic-only');if(providerFailure)throw Error('simulated outage');
+  calls.provider++;assert.equal(init.redirect,'error');assert.equal(init.headers.apikey,'provider-synthetic-only');if(providerFailure)throw Error('simulated outage');
   const route=new URL(url);assert.equal(route.origin,'https://provider.invalid');
+  if(init.method==='POST'){
+   assert.equal(route.pathname,'/message/sendText/'+instance);const sent=JSON.parse(init.body);assert.equal(sent.number,officialNumber);calls.deliveries.push(sent);
+   return sendFailure?Response.json({status:'ERROR'},{status:503}):Response.json({key:{id:'synthetic-provider-message',fromMe:true,remoteJid:officialNumber+'@s.whatsapp.net'},status:'PENDING'})
+  }
+  assert.equal(init.method,'GET');
   if(route.pathname==='/instance/fetchInstances'){assert.equal(route.searchParams.get('instanceName'),instance);return Response.json([{name:instance,ownerJid:providerOwner+'@s.whatsapp.net',token:'must-not-leak'}])}
   assert.equal(route.pathname,'/instance/connectionState/'+instance);return Response.json({instance:{instanceName:instance,state:providerState}})
  })
@@ -165,3 +170,32 @@ for(const payload of [null,[],[{name:'finance-lab',ownerJid:'other@lid'}],[{name
 assert.equal(p.providerIdentity([{name:'finance-lab',ownerJid:official+'@s.whatsapp.net'}],'finance-lab',official),true)
 for(const url of ['http://provider.invalid','https://user:password@provider.invalid','https://provider.invalid?secret=1'])assert.equal(await p.readProviderTransport({url,key:'fake',instance:'finance-lab',official},async()=>{throw Error('network forbidden')}),'unverified')
 console.log('FIN-W01/W02 provider readback contract PASS (synthetic; no provider connection or delivery certified)')
+
+lab=isolatedManagement({officialNumber:num,selfFlag:'delivery-v1'})
+snapshot=await (await lab.request({action:'status'})).json()
+assert.equal(snapshot.links[0].canBegin,true);assert.equal(snapshot.links[0].proofMethod,'self_delivery');assert.equal(snapshot.links[0].verificationBlocked,null)
+assert.equal((await lab.request({action:'begin',linkId:pilotLink,consent:false})).status,400);assert.equal(lab.calls.deliveries.length,0)
+assert.equal((await lab.request({action:'begin',linkId:foreignLink,consent:true})).status,409);assert.equal(lab.calls.deliveries.length,0)
+res=await lab.request({action:'begin',linkId:pilotLink,consent:true})
+assert.equal(res.status,200);const selfIssued=await res.json()
+assert.equal(selfIssued.method,'self_delivery');assert.ok(!('code' in selfIssued)&&!('command' in selfIssued))
+assert.equal(lab.calls.deliveries.length,1)
+const selfCode=lab.calls.deliveries[0].text.split('\n')[0].slice(10)
+assert.match(selfCode,/^[0-9a-f]{64}$/);assert.ok(!JSON.stringify(selfIssued).includes(selfCode))
+const selfHash=await p.selfProofDigest(selfCode)
+assert.notEqual(selfHash,await p.proofDigest(selfCode))
+assert.deepEqual(lab.calls.rpc,[{name:'wa_pilot_begin_self',args:{p_owner:owner,p_link:pilotLink,p_phone:num,p_hash:selfHash}},{name:'wa_pilot_ack_self',args:{p_owner:owner,p_link:pilotLink,p_hash:selfHash}}])
+assert.equal((await lab.request({action:'confirm_self',linkId:foreignLink,code:selfCode})).status,409)
+assert.equal((await lab.request({action:'confirm_self',linkId:pilotLink,code:'bad'})).status,400)
+res=await lab.request({action:'confirm_self',linkId:pilotLink,code:selfCode})
+assert.equal(res.status,200);assert.deepEqual(await res.json(),{state:'verified'})
+assert.deepEqual(lab.calls.rpc.at(-1),{name:'wa_pilot_consume_self',args:{p_owner:owner,p_link:pilotLink,p_phone:num,p_hash:selfHash}})
+lab=isolatedManagement({officialNumber:num,selfFlag:'delivery-v1',sendFailure:true})
+assert.equal((await lab.request({action:'begin',linkId:pilotLink,consent:true})).status,503)
+assert.equal(lab.calls.rpc.length,1);assert.equal(lab.calls.rpc[0].name,'wa_pilot_begin_self')
+lab=isolatedManagement({officialNumber:num})
+assert.equal((await lab.request({action:'confirm_self',linkId:pilotLink,code:selfCode})).status,503);assert.equal(lab.calls.rpc.length,0)
+assert.equal(p.selfProofEligible(owner,owner,num,num,'delivery-v1'),true)
+assert.equal(p.selfProofEligible(other,owner,num,num,'delivery-v1'),false)
+assert.equal(p.selfProofEligible(owner,owner,num,official,'delivery-v1'),false)
+console.log('FIN-W02 independent self-delivery handler PASS (provider and database simulated; no live proof)')

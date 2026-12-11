@@ -35,3 +35,38 @@ select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001'
 do $$ begin if (select count(*) from public.user_phones) <> 1 then raise exception 'owner RLS'; end if; end $$;
 reset role;
 select 'FIN-W02 isolated SQL policy checks PASS' as result;
+
+-- Independent self-delivery contracts; synthetic database only.
+update public.user_phones set wa_access_state='legacy',wa_verified_at=null,wa_revoked_at=null;
+delete from public.wa_access_challenges;
+do $$ begin
+ if has_function_privilege('anon','public.wa_pilot_begin_self(uuid,uuid,text,text)','EXECUTE') or has_function_privilege('authenticated','public.wa_pilot_ack_self(uuid,uuid,text)','EXECUTE') or has_function_privilege('authenticated','public.wa_pilot_consume_self(uuid,uuid,text,text)','EXECUTE') then raise exception 'self proof client privilege'; end if;
+end $$;
+set role service_role;
+do $$
+declare a uuid:='10000000-0000-4000-8000-000000000001'; b uuid:='10000000-0000-4000-8000-000000000002';
+la uuid:='20000000-0000-4000-8000-000000000001'; lb uuid:='20000000-0000-4000-8000-000000000002';
+h text:=repeat('c',64); wrong text:=repeat('d',64); pn text:='5511000000001';
+begin
+ if public.wa_pilot_begin_self(b,la,pn,h) is distinct from false then raise exception 'self cross owner begin'; end if;
+ if public.wa_pilot_begin_self(a,la,'5511000000002',h) is distinct from false then raise exception 'wrong self number'; end if;
+ if public.wa_pilot_begin_self(a,la,pn,h) is distinct from true then raise exception 'self begin'; end if;
+ if public.wa_pilot_begin(a,la,wrong) is distinct from false then raise exception 'cross method cooldown'; end if;
+ if public.wa_pilot_consume(a,pn,h) is distinct from false then raise exception 'webhook consumed self proof'; end if;
+ if public.wa_pilot_consume_self(a,la,pn,h) is distinct from false then raise exception 'provider acceptance missing'; end if;
+ if public.wa_pilot_ack_self(b,la,h) is distinct from false then raise exception 'cross owner ack'; end if;
+ if public.wa_pilot_ack_self(a,la,wrong) is distinct from false then raise exception 'wrong hash ack'; end if;
+ if public.wa_pilot_ack_self(a,la,h) is distinct from true then raise exception 'self ack failed'; end if;
+ if public.wa_pilot_consume_self(a,la,pn,wrong) is distinct from false then raise exception 'wrong self secret'; end if;
+ if public.wa_pilot_consume_self(b,la,pn,h) is distinct from false then raise exception 'cross owner self proof'; end if;
+ if public.wa_pilot_consume_self(a,la,pn,h) is distinct from true then raise exception 'self proof failed'; end if;
+ if public.wa_pilot_consume_self(a,la,pn,h) is distinct from false then raise exception 'self replay'; end if;
+ if public.wa_pilot_begin_self(b,lb,'5511000000002',h) is distinct from true then raise exception 'second fixture begin'; end if;
+ if public.wa_pilot_ack_self(b,lb,h) is distinct from true then raise exception 'second fixture ack'; end if;
+ update public.wa_access_challenges set created_at=now()-interval '20 minutes',expires_at=now()-interval '10 minutes' where link_id=lb;
+ if public.wa_pilot_consume_self(b,lb,'5511000000002',h) is distinct from false then raise exception 'expired self proof'; end if;
+ if public.wa_pilot_revoke(b,lb) is distinct from true then raise exception 'self revoke'; end if;
+ if public.wa_pilot_begin_self(b,lb,'5511000000002',h) is distinct from false then raise exception 'revoked self reopened'; end if;
+end $$;
+reset role;
+select 'FIN-W02 independent self proof SQL PASS' as result;
