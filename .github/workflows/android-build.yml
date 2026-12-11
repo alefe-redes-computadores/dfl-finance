@@ -682,41 +682,85 @@ jobs:
           echo "APK gerado:"
           ls -lh "$APK"
 
-          # Validate the produced APK itself, not just the Gradle configuration.
-          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
-          test -d "$SDK/build-tools"
-          TOOLS=''
-          while IFS= read -r candidate; do
-            if [[ -x "$candidate/apksigner" && -x "$candidate/aapt" ]]; then
-              TOOLS="$candidate"
-            fi
-          done < <(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V)
-          test -n "$TOOLS"
-          "$TOOLS/apksigner" verify --verbose --print-certs "$APK" > /tmp/dfl-apk-signature.txt
-          EXPECTED_CERT="$(keytool -exportcert -keystore android/app/dfl-finance-debug.keystore -storepass android -alias dflfinancekey | sha256sum | awk '{print $1}')"
-          ACTUAL_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/dfl-apk-signature.txt | tr '[:upper:]' '[:lower:]')"
-          test "$(grep -c '^Signer #[0-9][0-9]* certificate SHA-256 digest:' /tmp/dfl-apk-signature.txt)" -eq 1
-          test "$EXPECTED_CERT" = "$ACTUAL_CERT"
-          "$TOOLS/aapt" dump badging "$APK" > /tmp/dfl-apk-badging.txt
-          PACKAGE="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" /tmp/dfl-apk-badging.txt)"
-          CODE="$(sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" /tmp/dfl-apk-badging.txt)"
-          test "$PACKAGE" = 'com.dflfinance.app'
-          test "$CODE" = "$GITHUB_RUN_NUMBER"
-          mkdir -p apk-evidence
-          python3 - "$APK" "$PACKAGE" "$CODE" "$ACTUAL_CERT" <<'PYAPK'
-          import hashlib, json, os, pathlib, sys
-          apk, package, code, cert = sys.argv[1:]
+          # Keep each certificate, identity and version check fail-closed and
+          # report the exact failed check; use modern aapt2 for package metadata.
+          python3 - "$APK" <<'PYAPK'
+          import hashlib, json, os, pathlib, re, subprocess, sys
+
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit("APK EVIDENCE FAILED: " + message)
+
+          def invoke(label, command):
+              result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              if result.returncode:
+                  print(result.stderr.decode("utf-8", errors="replace"))
+                  raise SystemExit(f"APK EVIDENCE FAILED: {label} (exit {result.returncode})")
+              return result.stdout
+
+          apk = pathlib.Path(sys.argv[1])
+          sdk = pathlib.Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or "")
+          tool_root = sdk / "build-tools"
+          require(tool_root.is_dir(), "Android SDK build-tools missing")
+          versions = [
+              p for p in tool_root.iterdir()
+              if p.is_dir() and re.fullmatch(r"\d+(?:\.\d+)*", p.name)
+              and (p / "apksigner").is_file() and (p / "aapt2").is_file()
+              and os.access(p / "apksigner", os.X_OK) and os.access(p / "aapt2", os.X_OK)
+          ]
+          require(bool(versions), "No stable Android build-tools with apksigner and aapt2")
+          tools = max(versions, key=lambda p: tuple(map(int, p.name.split("."))))
+          print(f"APK evidence build-tools: {tools.name}", flush=True)
+
+          signature = invoke("apksigner cryptographic verification", [
+              str(tools / "apksigner"), "verify", "--verbose", "--print-certs", str(apk)
+          ]).decode("utf-8", errors="strict")
+          # The signing certificate is public. Print only the verification status
+          # and SHA-256 certificate fingerprints, not the keystore or private key.
+          print("APK cryptographic verification: PASS", flush=True)
+          signer_rows = re.findall(
+              r"^\s*Signer\s+#(\d+)\s+certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]+)\s*$",
+              signature, flags=re.MULTILINE | re.IGNORECASE
+          )
+          require(len(signer_rows) == 1 and signer_rows[0][0] == "1",
+                  f"Expected exactly one signing certificate, found {len(signer_rows)}")
+          actual = signer_rows[0][1].replace(":", "").lower()
+          require(re.fullmatch(r"[0-9a-f]{64}", actual), "Invalid certificate SHA-256 format")
+          cert = invoke("stable signing certificate export", [
+              "keytool", "-exportcert", "-keystore", "android/app/dfl-finance-debug.keystore",
+              "-storepass", "android", "-alias", "dflfinancekey"
+          ])
+          require(bool(cert), "Empty certificate export")
+          expected = hashlib.sha256(cert).hexdigest()
+          print(f"Expected signer SHA-256: {expected}", flush=True)
+          print(f"APK signer SHA-256: {actual}", flush=True)
+          require(actual == expected, "APK signer differs from existing stable certificate")
+          print("APK stable signing identity: PASS", flush=True)
+
+          badging = invoke("aapt2 manifest metadata", [
+              str(tools / "aapt2"), "dump", "badging", str(apk)
+          ]).decode("utf-8", errors="strict")
+          rows = [line for line in badging.splitlines() if line.startswith("package:")]
+          require(len(rows) == 1, f"Expected one APK package record, found {len(rows)}")
+          attributes = dict(re.findall(r"([A-Za-z][A-Za-z0-9_]*)='([^']*)'", rows[0]))
+          package = attributes.get("name")
+          code = attributes.get("versionCode")
+          print(f"APK package={package}, versionCode={code}; expected versionCode={os.environ['GITHUB_RUN_NUMBER']}", flush=True)
+          require(package == "com.dflfinance.app", "Unexpected application identity")
+          require(code is not None and code.isdecimal() and code == os.environ["GITHUB_RUN_NUMBER"],
+                  "VersionCode differs from CI run number")
           proof = {
               "schema": 1,
               "commit": os.environ["GITHUB_SHA"],
               "runId": os.environ["GITHUB_RUN_ID"],
               "package": package,
               "versionCode": int(code),
-              "signerSha256": cert,
-              "apkSha256": hashlib.sha256(pathlib.Path(apk).read_bytes()).hexdigest(),
+              "signerSha256": actual,
+              "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
           }
+          pathlib.Path("apk-evidence").mkdir(exist_ok=True)
           pathlib.Path("apk-evidence/manifest.json").write_text(json.dumps(proof, indent=2) + "\n")
-          print(json.dumps(proof))
+          print(json.dumps(proof), flush=True)
           PYAPK
 
       - name: Upload signed APK evidence
