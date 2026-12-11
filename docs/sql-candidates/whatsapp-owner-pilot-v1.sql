@@ -117,7 +117,7 @@ grant execute on function public.wa_pilot_begin_self(uuid,uuid,text,text),public
 -- Optimistic version fence; authenticated clients cannot write the enrollment or invoke this RPC.
 -- No financial rows or bot sessions are changed here. Legacy access remains unmodified.
 create function public.wa_pilot_set_capabilities(p_owner uuid,p_link uuid,p_expected_revision integer,p_mask integer)
-returns jsonb language plpgsql security invoker set search_path='' as $
+returns jsonb language plpgsql security invoker set search_path='' as $wa_caps$
 declare link public.user_phones%rowtype;
 begin
  if p_owner is null or p_link is null or p_expected_revision is null or p_expected_revision<0 or p_mask is null or p_mask<0 or p_mask>31 or ((p_mask & 14)<>0 and (p_mask & 1)<>1) or ((p_mask & 12)<>0 and (p_mask & 2)<>2) then return null; end if;
@@ -128,7 +128,7 @@ begin
   where id=p_link returning * into link;
  end if;
  return jsonb_build_object('mask',link.wa_capability_mask,'revision',link.wa_capability_revision);
-end; $;
+end; $wa_caps$;
 revoke all on function public.wa_pilot_set_capabilities(uuid,uuid,integer,integer) from public,anon,authenticated;
 grant execute on function public.wa_pilot_set_capabilities(uuid,uuid,integer,integer) to service_role;
 
