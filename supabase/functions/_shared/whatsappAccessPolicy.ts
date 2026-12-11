@@ -41,3 +41,48 @@ export function directProofEligible(owner:unknown,configuredOwner:unknown,phone:
   const wanted=pilotOwner(configuredOwner), actual=pilotOwner(owner), source=canonicalPilotPhone(phone), target=canonicalPilotPhone(official)
   return !!wanted&&actual===wanted&&!!source&&!!target&&source!==target
 }
+
+
+// Read-only provider evidence. Connection is not proof of message delivery or user consent.
+// Do not return provider payload, account identifiers, tokens, or arbitrary error text.
+export type ProviderTransport = 'connected'|'disconnected'|'mismatch'|'unverified'
+type ProviderConfig={url:unknown;key:unknown;instance:unknown;official:unknown}
+function asRecord(value:unknown):Record<string,unknown>|null {
+ return value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null
+}
+export function providerIdentity(payload:unknown,instance:string,official:string):boolean {
+ if(!Array.isArray(payload)||payload.length!==1)return false
+ const row=asRecord(payload[0]);if(!row)return false
+ // Evolution v2 uses name/ownerJid; the explicit instanceName variant is accepted
+ // only if there is no conflicting identity. Aliases/LIDs are not phone proof.
+ if((row.name??row.instanceName)!==instance||(row.name!==undefined&&row.name!==instance)||(row.instanceName!==undefined&&row.instanceName!==instance))return false
+ return row.ownerJid===official+'@s.whatsapp.net'
+}
+async function limitedProviderJson(response:Response):Promise<unknown>{
+ if(!response.ok||!response.body)throw Error('provider_response')
+ const reader=response.body.getReader();const chunks:Uint8Array[]=[];let total=0
+ try{for(;;){const part=await reader.read();if(part.done)break;total+=part.value.length;if(total>65536)throw Error('provider_size');chunks.push(part.value)}}
+ finally{await reader.cancel().catch(()=>{})}
+ const bytes=new Uint8Array(total);let offset=0
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}
+ return JSON.parse(new TextDecoder().decode(bytes))
+}
+export async function readProviderTransport(config:ProviderConfig,fetcher:typeof fetch=fetch):Promise<ProviderTransport>{
+ const {url,key,instance}=config,official=canonicalPilotPhone(config.official)
+ if(typeof url!=='string'||typeof key!=='string'||!key||typeof instance!=='string'||!instance||instance.length>128||!official)return 'unverified'
+ let base:URL
+ try{base=new URL(url)}catch{return 'unverified'}
+ if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash)return 'unverified'
+ const root=base.href.replace(/\/+$/,'')
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500)
+ try{
+  const init:RequestInit={method:'GET',headers:{apikey:key,Accept:'application/json'},redirect:'error',signal:controller.signal,cache:'no-store'}
+  const identity=await limitedProviderJson(await fetcher(root+'/instance/fetchInstances?instanceName='+encodeURIComponent(instance),init))
+  if(!providerIdentity(identity,instance,official))return 'mismatch'
+  const payload=asRecord(await limitedProviderJson(await fetcher(root+'/instance/connectionState/'+encodeURIComponent(instance),init)))
+  const state=asRecord(payload?.instance)
+  if(!state||state.instanceName!==instance)return 'mismatch'
+  if(state.state==='open')return 'connected'
+  return state.state==='close'||state.state==='connecting'?'disconnected':'unverified'
+ }catch{return 'unverified'}finally{clearTimeout(timer)}
+}
