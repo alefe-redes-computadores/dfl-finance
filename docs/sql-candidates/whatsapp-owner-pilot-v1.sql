@@ -5,7 +5,10 @@ alter table public.user_phones
   add column wa_access_state text not null default 'legacy'
     check (wa_access_state in ('legacy','verified','revoked')),
   add column wa_verified_at timestamptz,
-  add column wa_revoked_at timestamptz;
+  add column wa_revoked_at timestamptz,
+  add column wa_capability_mask integer not null default 31 check (wa_capability_mask between 0 and 31 and ((wa_capability_mask & 14)=0 or (wa_capability_mask & 1)=1) and ((wa_capability_mask & 12)=0 or (wa_capability_mask & 2)=2)),
+  add column wa_capability_revision integer not null default 0 check (wa_capability_revision>=0),
+  add column wa_capability_changed_at timestamptz;
 create table public.wa_access_challenges (
   link_id uuid primary key references public.user_phones(id) on delete cascade,
   token_hash text not null check (token_hash ~ '^[0-9a-f]{64}$'),
@@ -109,5 +112,24 @@ begin
 end; $$;
 revoke all on function public.wa_pilot_begin_self(uuid,uuid,text,text),public.wa_pilot_ack_self(uuid,uuid,text),public.wa_pilot_consume_self(uuid,uuid,text,text) from public,anon,authenticated;
 grant execute on function public.wa_pilot_begin_self(uuid,uuid,text,text),public.wa_pilot_ack_self(uuid,uuid,text),public.wa_pilot_consume_self(uuid,uuid,text,text) to service_role;
+
+
+-- Optimistic version fence; authenticated clients cannot write the enrollment or invoke this RPC.
+-- No financial rows or bot sessions are changed here. Legacy access remains unmodified.
+create function public.wa_pilot_set_capabilities(p_owner uuid,p_link uuid,p_expected_revision integer,p_mask integer)
+returns jsonb language plpgsql security invoker set search_path='' as $
+declare link public.user_phones%rowtype;
+begin
+ if p_owner is null or p_link is null or p_expected_revision is null or p_expected_revision<0 or p_mask is null or p_mask<0 or p_mask>31 or ((p_mask & 14)<>0 and (p_mask & 1)<>1) or ((p_mask & 12)<>0 and (p_mask & 2)<>2) then return null; end if;
+ select * into link from public.user_phones where id=p_link and user_id=p_owner and wa_access_state='verified' for update;
+ if not found or link.wa_capability_revision<>p_expected_revision then return null; end if;
+ if link.wa_capability_mask<>p_mask then
+  update public.user_phones set wa_capability_mask=p_mask,wa_capability_revision=wa_capability_revision+1,wa_capability_changed_at=now()
+  where id=p_link returning * into link;
+ end if;
+ return jsonb_build_object('mask',link.wa_capability_mask,'revision',link.wa_capability_revision);
+end; $;
+revoke all on function public.wa_pilot_set_capabilities(uuid,uuid,integer,integer) from public,anon,authenticated;
+grant execute on function public.wa_pilot_set_capabilities(uuid,uuid,integer,integer) to service_role;
 
 commit;

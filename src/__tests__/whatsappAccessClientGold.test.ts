@@ -1,4 +1,4 @@
-import {parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl} from '@/lib/whatsappAccessClient'
+import {parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl,parseWhatsAppPermissions,validWhatsAppMask,changeWhatsAppPermission,parseWhatsAppPermissionAck} from '@/lib/whatsappAccessClient'
 const id='10000000-0000-4000-8000-000000000001',url='https://wa.me/5511000000001'
 const base={pilot:true,availability:'not_verified',transport:'connected',links:[{id,masked:'••••-0001',state:'legacy',canBegin:true,canRevoke:true}],officialUrl:url}
 test('legacy is not verified and has no general conversation route',()=>{
@@ -40,4 +40,19 @@ test('self delivery never accepts a returned secret and requires exact code',()=
  expect(parseSelfProofInput('/vincular '+'a'.repeat(64)+'\n\nDFL Finance')).toBe('a'.repeat(64))
  expect(parseSelfProofInput('a'.repeat(64))).toBe('a'.repeat(64))
  expect(parseSelfProofInput('a'.repeat(63))).toBeNull()
+})
+
+test('permission snapshots and changes preserve the dependency hierarchy',()=>{
+ expect(parseWhatsAppPermissions({mask:31,revision:0,canManage:true,audioAvailable:false})).toEqual({mask:31,revision:0,canManage:true,audioAvailable:false})
+ for(const mask of [-1,32,2,4,8,5,9,1.5,'31',null])expect(validWhatsAppMask(mask)).toBe(false)
+ expect(changeWhatsAppPermission(31,'query',false)).toBe(16)
+ expect(changeWhatsAppPermission(31,'prepare',false)).toBe(17)
+ expect(changeWhatsAppPermission(1,'execute',true)).toBeNull()
+ expect(changeWhatsAppPermission(1,'prepare',true)).toBe(3)
+ expect(changeWhatsAppPermission(3,'receipts',true)).toBe(11)
+ expect(changeWhatsAppPermission(3,'execute',true)).toBe(7)
+ expect(parseWhatsAppPermissionAck({permissions:{mask:3,revision:8}},3,7)).toBe(true)
+ expect(parseWhatsAppPermissionAck({permissions:{mask:3,revision:6}},3,7)).toBe(false)
+ expect(parseWhatsAppPermissionAck({permissions:{mask:7,revision:8}},3,7)).toBe(false)
+ expect(parseWhatsAppStatus({...base,links:[{...base.links[0],state:'legacy',permissions:{mask:31,revision:0,canManage:true,audioAvailable:true}}]})?.links[0].permissions).toBeNull()
 })

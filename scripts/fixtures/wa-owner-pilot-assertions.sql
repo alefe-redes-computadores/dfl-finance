@@ -70,3 +70,33 @@ begin
 end $$;
 reset role;
 select 'FIN-W02 independent self proof SQL PASS' as result;
+
+-- FIN-W03: verified authority and optimistic version fence (disposable lab).
+do $$ begin
+ if has_function_privilege('anon','public.wa_pilot_set_capabilities(uuid,uuid,integer,integer)','EXECUTE') or has_function_privilege('authenticated','public.wa_pilot_set_capabilities(uuid,uuid,integer,integer)','EXECUTE') then raise exception 'capability client privilege'; end if;
+ if (select count(*) from public.user_phones where wa_capability_mask=31 and wa_capability_revision=0)<>2 then raise exception 'legacy capabilities not preserved'; end if;
+end $$;
+set role service_role;
+do $$
+declare a uuid:='10000000-0000-4000-8000-000000000001';b uuid:='10000000-0000-4000-8000-000000000002';
+la uuid:='20000000-0000-4000-8000-000000000001';lb uuid:='20000000-0000-4000-8000-000000000002';
+res jsonb;m integer;
+begin
+ if public.wa_pilot_set_capabilities(b,la,0,1) is not null then raise exception 'cross owner permissions'; end if;
+ if public.wa_pilot_set_capabilities(b,lb,0,1) is not null then raise exception 'revoked permissions'; end if;
+ foreach m in array array[-1,32,2,4,8,5,9,6,10,12,14] loop
+  if public.wa_pilot_set_capabilities(a,la,0,m) is not null then raise exception 'invalid hierarchy %',m; end if;
+ end loop;
+ res:=public.wa_pilot_set_capabilities(a,la,0,3);
+ if res is distinct from '{"mask":3,"revision":1}'::jsonb then raise exception 'capability write mismatch %',res; end if;
+ if public.wa_pilot_set_capabilities(a,la,0,31) is not null then raise exception 'stale permission write'; end if;
+ res:=public.wa_pilot_set_capabilities(a,la,1,3);
+ if res is distinct from '{"mask":3,"revision":1}'::jsonb then raise exception 'same mask not idempotent'; end if;
+ res:=public.wa_pilot_set_capabilities(a,la,1,16);
+ if res is distinct from '{"mask":16,"revision":2}'::jsonb then raise exception 'dependent disable mismatch'; end if;
+ if not exists(select 1 from public.user_phones where id=la and wa_access_state='verified' and wa_capability_mask=16 and wa_capability_revision=2 and wa_capability_changed_at is not null) then raise exception 'permission persistence'; end if;
+ if public.wa_pilot_revoke(a,la) is distinct from true then raise exception 'revoke after permissions'; end if;
+ if public.wa_pilot_set_capabilities(a,la,2,31) is not null then raise exception 'revoked permission reactivation'; end if;
+end $$;
+reset role;
+select 'FIN-W03 persisted capability CAS PASS' as result;

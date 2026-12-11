@@ -69,8 +69,8 @@ function loadActual(file,imports,deno,fetcher=async()=>{throw Error('Unexpected 
 const security=loadActual('supabase/functions/_shared/requestSecurity.ts',{}, {})
 const pilotLink='20000000-0000-4000-8000-000000000001',foreignLink='20000000-0000-4000-8000-000000000002'
 const official='5511000000003'
-function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,selfFlag='',sendFailure=false}={}){
- const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
+function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,selfFlag='',sendFailure=false,mask=31,revision=0}={}){
+ const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null,wa_capability_mask:mask,wa_capability_revision:revision},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
  const calls={auth:0,reads:0,rpc:[],provider:0,deliveries:[]}
  const db={
   auth:{async getUser(token){calls.auth++;return token==='synthetic-session'?{data:{user:{id:actor,is_anonymous:anonymous}},error:null}:{data:{user:null},error:{message:'denied'}}}},
@@ -81,7 +81,7 @@ function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',o
    const query={select(){return query},eq(key,value){filters[key]=value;return query},async maybeSingle(){const v=result();return {data:v.data[0]??null,error:v.error}},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}}
    return query
   },
-  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke','wa_pilot_begin_self','wa_pilot_ack_self','wa_pilot_consume_self'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
+  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke','wa_pilot_begin_self','wa_pilot_ack_self','wa_pilot_consume_self','wa_pilot_set_capabilities'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);if(name==='wa_pilot_set_capabilities'){if(failRpc||!row||row.wa_access_state!=='verified'||row.wa_capability_revision!==args.p_expected_revision||!p.validWaMask(args.p_mask))return{data:null,error:failRpc?{message:'synthetic write failure'}:null};if(row.wa_capability_mask!==args.p_mask){row.wa_capability_mask=args.p_mask;row.wa_capability_revision++}return{data:{mask:row.wa_capability_mask,revision:row.wa_capability_revision},error:null}}return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
  }
  const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_SELF_PROOF:selfFlag,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance,EVOLUTION_API_URL:'https://provider.invalid',EVOLUTION_API_KEY:'provider-synthetic-only'}
  let handler
@@ -199,3 +199,47 @@ assert.equal(p.selfProofEligible(owner,owner,num,num,'delivery-v1'),true)
 assert.equal(p.selfProofEligible(other,owner,num,num,'delivery-v1'),false)
 assert.equal(p.selfProofEligible(owner,owner,num,official,'delivery-v1'),false)
 console.log('FIN-W02 independent self-delivery handler PASS (provider and database simulated; no live proof)')
+
+const allowedMasks=[0,1,3,7,11,15,16,17,19,23,27,31]
+for(let m=0;m<32;m++){
+ assert.equal(p.validWaMask(m),allowedMasks.includes(m),'mask '+m)
+ for(const [cap,bit] of Object.entries(p.WA_CAPABILITY)){
+  assert.equal(p.waAllows({wa_access_state:'legacy'},cap),true)
+  assert.equal(p.waAllows({wa_access_state:'revoked',wa_capability_mask:31},cap),false)
+  assert.equal(p.waAllows({wa_access_state:'verified',wa_capability_mask:m},cap),allowedMasks.includes(m)&&!!(m&bit))
+  assert.equal(p.waAllows({wa_access_state:'verified'},cap),false)
+ }
+}
+for(const [,step] of webhook.matchAll(/s\?\.step==="([A-Z_]+)"/g))assert.ok(p.waSessionCapability(step),'unclassified state '+step)
+for(const step of ['TR_CONFIRM','DEBT_PAY_CONFIRM','DEBT_EDIT_NAME','DEBT_EDIT_TOTAL','DEBT_EDIT_DUE','SUB_ACTION','SUB_ACC','SUB_CANCEL','DEBT_CONFIRM','CAT_CTX'])assert.equal(p.waSessionCapability(step),'execute')
+for(const step of ['TX_CONFIRM','TX_ACC','TX_CAT','TX_CAT_ALL','PENDING_EDIT'])assert.equal(p.waSessionCapability(step),'prepare')
+assert.equal(p.waSessionCapability('UNKNOWN'),null)
+assert.ok(webhook.includes('if(!waAllows(u,"audio"))return new Response("OK")'))
+assert.ok(webhook.includes('if(!waAllows(u,"receipts"))return new Response("OK")'))
+assert.equal((webhook.match(/if\(!waAllows\(u,"execute"\)\)return await denyWa\("execute"\);const rr=await db\.rpc\("bot_settle_transaction"/g)||[]).length,2)
+assert.ok(webhook.includes('if(!waAllows(u,"execute")&&(v2Mode||sd.recurrence))'))
+lab=isolatedManagement({state:'verified'})
+snapshot=await (await lab.request({action:'status'})).json()
+assert.deepEqual(snapshot.links[0].permissions,{mask:31,revision:0,canManage:true,audioAvailable:false})
+for(const invalid of [-1,32,2,4,8,5,9,1.5,'31',null]){
+ assert.equal((await lab.request({action:'set_permissions',linkId:pilotLink,mask:invalid,expectedRevision:0,confirm:true})).status,400)
+}
+assert.equal((await lab.request({action:'set_permissions',linkId:pilotLink,mask:3,expectedRevision:0,confirm:false})).status,400)
+assert.equal(lab.calls.rpc.length,0)
+assert.equal((await lab.request({action:'set_permissions',linkId:foreignLink,mask:3,expectedRevision:0,confirm:true})).status,409)
+res=await lab.request({action:'set_permissions',linkId:pilotLink,mask:3,expectedRevision:0,confirm:true})
+assert.equal(res.status,200);assert.deepEqual(await res.json(),{permissions:{mask:3,revision:1}})
+assert.equal((await lab.request({action:'set_permissions',linkId:pilotLink,mask:31,expectedRevision:0,confirm:true})).status,409)
+snapshot=await (await lab.request({action:'status'})).json()
+assert.equal(snapshot.links[0].permissions.mask,3);assert.equal(snapshot.links[0].permissions.revision,1)
+for(const state of ['legacy','revoked']){
+ lab=isolatedManagement({state})
+ assert.equal((await lab.request({action:'set_permissions',linkId:pilotLink,mask:3,expectedRevision:0,confirm:true})).status,409)
+}
+lab=isolatedManagement({actor:other,state:'verified'})
+assert.equal((await lab.request({action:'set_permissions',linkId:pilotLink,mask:3,expectedRevision:0,confirm:true})).status,403)
+assert.equal(lab.calls.rpc.length,0)
+lab=isolatedManagement({state:'verified',flag:''})
+res=await lab.request({action:'set_permissions',linkId:pilotLink,mask:1,expectedRevision:0,confirm:true})
+assert.equal(res.status,200);assert.equal(lab.calls.provider,0)
+console.log('FIN-W03 server capabilities matrix, owner/revision fence and dispatcher coverage PASS (synthetic)')

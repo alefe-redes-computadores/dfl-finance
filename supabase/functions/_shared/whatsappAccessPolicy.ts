@@ -114,3 +114,29 @@ export async function sendSelfProof(config:ProviderConfig,token:string,fetcher:t
   return !!message&&message.fromMe===true&&message.remoteJid===official+'@s.whatsapp.net'&&typeof message.id==='string'&&message.id.length>0&&message.id.length<=256&&payload?.status!=='ERROR'
  }catch{return false}finally{clearTimeout(timer)}
 }
+
+
+/** FIN-W03: stored capability policy. Existing legacy access is unchanged; verified
+ * enrollments fail closed when the authoritative mask is absent or malformed. */
+export const WA_CAPABILITY={query:1,prepare:2,execute:4,receipts:8,audio:16} as const
+export type WaCapability=keyof typeof WA_CAPABILITY
+export function validWaMask(value:unknown):value is number {
+ return typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<=31&&
+  (!(value&14)||!!(value&1))&&(!(value&12)||!!(value&2))
+}
+export function waAllows(link:{wa_access_state?:unknown;wa_capability_mask?:unknown},cap:WaCapability):boolean{
+ if(link.wa_access_state==='legacy')return true
+ return link.wa_access_state==='verified'&&validWaMask(link.wa_capability_mask)&&!!(link.wa_capability_mask&WA_CAPABILITY[cap])
+}
+export function waFullText(link:{wa_access_state?:unknown;wa_capability_mask?:unknown}):boolean{
+ return waAllows(link,'query')&&waAllows(link,'prepare')&&waAllows(link,'execute')
+}
+// Explicit conversational-state classification. Unknown states fail closed in a restricted profile.
+// Execution means finalization or mutation of records other than a pending income/expense proposal.
+const WA_QUERY_STEPS=new Set(['HELP_MENU','SALDO_CTX','RESUMO_CTX','PENDING_PICK','PENDING_CONFIRM','TX_SETTLE','DEBT_PAY_PICK','SUB_PICK'])
+const WA_PREPARE_STEPS=new Set(['TX_AMOUNT','TX_CONFIRM','TX_CORRECT','TX_CTX','TX_ACC','TX_CAT','TX_CAT_ALL','PENDING_EDIT','TR_CTX','TR_FROM','TR_TO','DEBT_DUE_PICK','DEBT_ACTION','DEBT_PAY_AMOUNT','DEBT_PAY_ACC','SUB_NAME','SUB_AMOUNT','SUB_DAY','SUB_CTX','DEBT_NAME','DEBT_AMOUNT','DEBT_DUE','DEBT_CTX','CAT_NAME','CAT_TYPE'])
+const WA_EXECUTE_STEPS=new Set(['TR_CONFIRM','DEBT_DUE_CONFIRM','DEBT_EDIT_NAME','DEBT_EDIT_TOTAL','DEBT_EDIT_DUE','DEBT_PAY_CONFIRM','SUB_ACTION','SUB_EDIT_AMOUNT','SUB_EDIT_DAY','SUB_CANCEL','SUB_ACC','DEBT_CONFIRM','CAT_CTX'])
+export function waSessionCapability(step:unknown):WaCapability|null{
+ if(typeof step!=='string')return null
+ return WA_QUERY_STEPS.has(step)?'query':WA_PREPARE_STEPS.has(step)?'prepare':WA_EXECUTE_STEPS.has(step)?'execute':null
+}

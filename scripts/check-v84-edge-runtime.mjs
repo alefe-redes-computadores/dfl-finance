@@ -87,22 +87,22 @@ function handler(file, client, webPush={setVapidDetails(){},async sendNotificati
 }
 const uid='00000000-0000-4000-8000-000000000001'
 const event={apikey:env.EVOLUTION_API_KEY,event:'messages.upsert',data:{key:{id:'provider-test',remoteJid:'5511999999999@s.whatsapp.net',fromMe:false},message:{imageMessage:{mimetype:'image/png',fileLength:100}}}}
-function mediaClient({session=null,target=null,accessState='legacy'}={}){
- const calls={db:0,upload:0,remove:0,targetReads:0,updates:[]}
+function mediaClient({session=null,target=null,accessState='legacy',mask=31}={}){
+ const calls={db:0,upload:0,remove:0,targetReads:0,updates:[],rpc:[],tables:[]}
  const client={from(table){
-  calls.db++
+  calls.db++;calls.tables.push(table)
   let mode='select',body
   const query={select(){return query},eq(){return query},is(){return query},order(){return query},limit(){return query},
    insert(value){mode='insert';body=value;return query},update(value){mode='update';body=value;calls.updates.push({table,value});return query},
    async maybeSingle(){
-    if(table==='user_phones')return{data:{user_id:uid,phone:'5511999999999',wa_access_state:accessState},error:null}
+    if(table==='user_phones')return{data:{user_id:uid,phone:'5511999999999',wa_access_state:accessState,wa_capability_mask:mask},error:null}
     if(table==='bot_sessions')return{data:session,error:null}
     if(table==='transactions')return{data:typeof target==='function'?target(++calls.targetReads):target,error:null}
     return{data:null,error:null}
    },async single(){return{data:mode==='insert'?{id:'audit-test'}:body,error:null}},
    then(resolve,reject){return Promise.resolve({data:null,error:null}).then(resolve,reject)},
   };return query
- },storage:{from(){return{async upload(){calls.upload++;return{error:null}},async remove(){calls.remove++;return{error:null}}}}}}
+ },async rpc(name,args){calls.rpc.push({name,args});if(name==='dfl_bot_v2_canary_is_locked')return{data:false,error:null};throw Error('Unexpected financial RPC '+name)},storage:{from(){return{async upload(){calls.upload++;return{error:null}},async remove(){calls.remove++;return{error:null}}}}}}
  return{client,calls}
 }
 await check('missing or wrong webhook credential fails closed before DB access',async()=>{
@@ -153,6 +153,38 @@ await check('concurrent link to the same receipt path is preserved',async()=>{
  try{assert.equal((await fn(jsonRequest(event))).status,200)}finally{globalThis.fetch=previous}
  assert.equal(calls.upload,1);assert.equal(calls.remove,0)
  assert.ok(calls.updates.some(x=>x.table==='whatsapp_messages'&&x.value.media_url===receiptPath&&x.value.transaction_id==='financial-test'))
+})
+await check('restricted or malformed verified masks block receipt and audio ingress before audit or storage',async()=>{
+ for(const [mask,message] of [[7,event.data.message],[3,{audioMessage:{mimetype:'audio/ogg',fileLength:100}}],[null,event.data.message],[4,event.data.message]]){
+  const {client,calls}=mediaClient({accessState:'verified',mask}),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+  const previous=globalThis.fetch;let fetched=0;globalThis.fetch=async()=>{fetched++;throw Error('external request forbidden')}
+  const previousFlag=env.DFL_WA_AUDIO_ROLLOUT;env.DFL_WA_AUDIO_ROLLOUT='enabled'
+  try{assert.equal((await fn(jsonRequest({...event,data:{...event.data,message}}))).status,200)}finally{globalThis.fetch=previous;env.DFL_WA_AUDIO_ROLLOUT=previousFlag}
+  assert.equal(fetched,0);assert.equal(calls.db,1);assert.equal(calls.upload,0);assert.equal(calls.rpc.length,0)
+ }
+})
+await check('no-query profile does not read or audit a financial command',async()=>{
+ const {client,calls}=mediaClient({accessState:'verified',mask:16}),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+ const body={...event,data:{...event.data,message:{conversation:'gastei 45 no posto'}}}
+ assert.equal((await fn(jsonRequest(body))).status,200);assert.equal(calls.db,1);assert.equal(calls.rpc.length,0)
+})
+await check('existing settlement session cannot bypass disabled execution capability',async()=>{
+ const {client,calls}=mediaClient({accessState:'verified',mask:3,session:{step:'TX_SETTLE',temp_data:{transaction_id:'financial-test'}}})
+ const fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+ const body={...event,data:{...event.data,message:{conversation:'1'}}}
+ const previous=globalThis.fetch;globalThis.fetch=async()=>Response.json({key:{id:'synthetic-reply'}})
+ try{assert.equal((await fn(jsonRequest(body))).status,200)}finally{globalThis.fetch=previous}
+ assert.ok(calls.updates.some(x=>x.value.extracted_json?.action==='wa.capability.denied'&&x.value.extracted_json?.capability==='execute'))
+ assert.equal(calls.rpc.filter(x=>x.name==='bot_settle_transaction').length,0)
+ assert.ok(!calls.tables.includes('transactions'))
+})
+await check('query-only profile cannot start an ordinary financial proposal',async()=>{
+ const {client,calls}=mediaClient({accessState:'verified',mask:1}),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+ const body={...event,data:{...event.data,message:{conversation:'gastei 45 no posto'}}}
+ const previous=globalThis.fetch;globalThis.fetch=async()=>Response.json({key:{id:'synthetic-reply'}})
+ try{assert.equal((await fn(jsonRequest(body))).status,200)}finally{globalThis.fetch=previous}
+ assert.ok(calls.updates.some(x=>x.value.extracted_json?.action==='wa.capability.denied'&&x.value.extracted_json?.capability==='prepare'))
+ assert.equal(calls.rpc.length,0);assert.ok(!calls.tables.includes('accounts')&&!calls.tables.includes('transactions'))
 })
 await check('private push endpoint rejects unauthenticated requests before DB',async()=>{
  let queries=0
