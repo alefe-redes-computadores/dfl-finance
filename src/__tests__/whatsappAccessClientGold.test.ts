@@ -1,4 +1,4 @@
-import {parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl,parseWhatsAppPermissions,validWhatsAppMask,changeWhatsAppPermission,parseWhatsAppPermissionAck} from '@/lib/whatsappAccessClient'
+import {parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl,parseWhatsAppPermissions,validWhatsAppMask,changeWhatsAppPermission,parseWhatsAppPermissionAck,parseRoundtripAck} from '@/lib/whatsappAccessClient'
 const id='10000000-0000-4000-8000-000000000001',url='https://wa.me/5511000000001'
 const base={pilot:true,availability:'not_verified',transport:'connected',links:[{id,masked:'••••-0001',state:'legacy',canBegin:true,canRevoke:true}],officialUrl:url}
 test('legacy is not verified and has no general conversation route',()=>{
@@ -55,4 +55,14 @@ test('permission snapshots and changes preserve the dependency hierarchy',()=>{
  expect(parseWhatsAppPermissionAck({permissions:{mask:3,revision:6}},3,7)).toBe(false)
  expect(parseWhatsAppPermissionAck({permissions:{mask:7,revision:8}},3,7)).toBe(false)
  expect(parseWhatsAppStatus({...base,links:[{...base.links[0],state:'legacy',permissions:{mask:31,revision:0,canManage:true,audioAvailable:true}}]})?.links[0].permissions).toBeNull()
+})
+
+test('communication proof is distinct from transport and activation',()=>{
+ const past='2026-01-01T00:00:00Z', row={...base.links[0],state:'verified',roundtripAt:past,canTest:true}
+ expect(parseWhatsAppStatus({...base,links:[row]})?.links[0]).toMatchObject({roundtripAt:past,canTest:true})
+ expect(parseWhatsAppStatus({...base,transport:'disconnected',links:[row]})?.links[0]).toMatchObject({roundtripAt:past,canTest:false})
+ expect(parseWhatsAppStatus({...base,links:[{...row,state:'revoked'}]})?.links[0]).toMatchObject({roundtripAt:null,canTest:false})
+ expect(parseRoundtripAck({state:'awaiting_reply',expiresInSeconds:600})).toBe(true)
+ expect(parseRoundtripAck({state:'awaiting_reply',expiresInSeconds:600,token:'secret'})).toBe(false)
+ expect(parseRoundtripAck({state:'verified',expiresInSeconds:600})).toBe(false)
 })

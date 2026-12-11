@@ -6,7 +6,7 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
-import { parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl,changeWhatsAppPermission,parseWhatsAppPermissionAck,WA_PERMISSION_BITS,type WaPermission,type WhatsAppStatus,type WhatsAppChallenge,type SelfDeliveryChallenge } from '@/lib/whatsappAccessClient'
+import { parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl,changeWhatsAppPermission,parseWhatsAppPermissionAck,parseRoundtripAck,WA_PERMISSION_BITS,type WaPermission,type WhatsAppStatus,type WhatsAppChallenge,type SelfDeliveryChallenge } from '@/lib/whatsappAccessClient'
 type Snapshot={kind:'server';status:WhatsAppStatus}|{kind:'fallback';masked:string[]}|{kind:'unavailable'}
 const actionClass='flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 px-3 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-50 dark:border-slate-600'
 const permissionRows:{key:WaPermission;label:string;detail:string}[]=[{key:'query',label:'Consultas financeiras',detail:'Saldos, relatórios e informações'},{key:'prepare',label:'Preparar lançamentos',detail:'Rascunhos e pendências, sem efetivar saldo'},{key:'execute',label:'Efetivar operações',detail:'Mantém confirmações e controles financeiros'},{key:'receipts',label:'Receber comprovantes',detail:'Vincular documentos ao lançamento autorizado'},{key:'audio',label:'Áudio',detail:'Transcrição prévia, quando o serviço estiver liberado'}]
@@ -35,6 +35,7 @@ function ScopedWhatsAppAccessCard(){
  const [challenge,setChallenge]=useState<((WhatsAppChallenge|SelfDeliveryChallenge)&{linkId:string})|null>(null)
  const [receivedCode,setReceivedCode]=useState('')
  const [seconds,setSeconds]=useState(0)
+ const [testFor,setTestFor]=useState<string|null>(null)
  const [permissionDraft,setPermissionDraft]=useState<{linkId:string;mask:number;revision:number}|null>(null)
  const generation=useRef(0),inFlight=useRef(false)
  const refresh=useCallback(async()=>{
@@ -91,6 +92,18 @@ function ScopedWhatsAppAccessCard(){
   }catch{if(ticket===generation.current)setMessage('Não foi possível confirmar a solicitação. Consulte novamente o vínculo antes de tentar.')}
   finally{if(ticket===generation.current){inFlight.current=false;setBusy(false);if(action==='revoke'||action==='confirm_self')void refresh()}}
  }
+ async function testCommunication(linkId:string){
+  if(!owner||inFlight.current||testFor!==linkId||snapshot?.kind!=='server'||!snapshot.status.links.some(link=>link.id===linkId&&link.canTest))return
+  inFlight.current=true;const ticket=++generation.current;setBusy(true);setMessage('')
+  try{
+   const data=await requestAccess(owner,{action:'test_roundtrip',linkId,consent:true})
+   if(ticket!==generation.current)return
+   if(!parseRoundtripAck(data))throw new Error('invalid_probe_ack')
+   setMessage('Solicitação aceita pelo provedor. Confira a mensagem no WhatsApp, responda somente na conversa oficial e atualize o vínculo. O teste não cria lançamentos.')
+   setTestFor(null)
+  }catch{if(ticket===generation.current)setMessage('Não foi possível confirmar a solicitação de teste. Aguarde ao menos um minuto antes de tentar novamente.')}
+  finally{if(ticket===generation.current){inFlight.current=false;setBusy(false)}}
+ }
  async function savePermissions(){
   if(!owner||inFlight.current||!permissionDraft||snapshot?.kind!=='server')return
   const proposed=permissionDraft,link=snapshot.status.links.find(row=>row.id===proposed.linkId),authority=link?.permissions
@@ -127,6 +140,7 @@ function ScopedWhatsAppAccessCard(){
     {link.canBegin&&!challenge&&consentFor!==link.id&&<button type="button" disabled={busy} className={primaryClass} onClick={()=>{setConsentFor(link.id);setConsent(false)}}><ShieldCheck size={17}/> Ativar assistente</button>}
     {link.canBegin&&consentFor===link.id&&<div className="space-y-3"><p className="text-sm font-semibold">Vinculação protegida</p><p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{link.proofMethod==='self_delivery'?'Enviaremos uma prova de uso único ao WhatsApp cadastrado. Você deverá confirmá-la aqui no aplicativo.':'Confirme que você controla o número cadastrado.'} A verificação não concede novas permissões financeiras.</p><label className="flex items-start gap-3 text-xs leading-5"><input type="checkbox" checked={consent} onChange={event=>setConsent(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-emerald-600"/> Autorizo a vinculação deste WhatsApp à minha conta Finance e estou ciente do tratamento das informações nesse canal.</label><button type="button" className={primaryClass} disabled={busy||!consent} onClick={()=>void mutate('begin',link.id)}>Solicitar vinculação</button><button type="button" className={actionClass} onClick={()=>{setConsentFor(null);setConsent(false)}}>Cancelar</button></div>}
     {link.state==='verified'&&status.officialUrl&&<button type="button" className={primaryClass} disabled={busy} onClick={()=>void openOfficial(status.officialUrl)}><ExternalLink size={16}/> Abrir conversa no WhatsApp</button>}
+    {link.state==='verified'&&<div className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><p className="text-xs font-semibold">Comunicação de ida e volta</p><p className="text-xs leading-5 text-slate-500">{link.roundtripAt?'Última resposta verificada: '+new Date(link.roundtripAt).toLocaleString('pt-BR')+'. Não garante disponibilidade contínua.':'Entrega e resposta ainda não verificadas.'}</p>{link.canTest&&testFor!==link.id&&<button type="button" disabled={busy} className={actionClass} onClick={()=>setTestFor(link.id)}><MessageCircle size={16}/> Testar comunicação</button>}{link.canTest&&testFor===link.id&&<><p className="text-xs leading-5">Será enviada uma única mensagem ao número vinculado. Responda apenas na conversa oficial. Nenhum lançamento será criado.</p><button type="button" disabled={busy} className={primaryClass} onClick={()=>void testCommunication(link.id)}>Enviar teste</button><button type="button" className={actionClass} disabled={busy} onClick={()=>setTestFor(null)}>Cancelar</button></>}</div>}
     {link.canRevoke&&confirmRevoke!==link.id&&<button type="button" className={actionClass} disabled={busy} onClick={()=>setConfirmRevoke(link.id)}>Gerenciar vinculação</button>}
     {link.canRevoke&&confirmRevoke===link.id&&<div className="space-y-2"><p className="text-xs leading-5">Revogar o vínculo bloqueia novas interações. Seus registros financeiros serão preservados. A alteração do número exige uma nova verificação segura.</p><button type="button" className={actionClass+' text-red-600 dark:text-red-400'} disabled={busy} onClick={()=>void mutate('revoke',link.id)}>Confirmar revogação</button><button type="button" className={actionClass} onClick={()=>setConfirmRevoke(null)}>Cancelar</button></div>}
   </div>)}
@@ -149,7 +163,7 @@ function ScopedWhatsAppAccessCard(){
   </div>
   {message&&<p role="status" className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-600 dark:text-slate-300"><Check size={16} className="shrink-0"/>{message}</p>}
   <button type="button" disabled={!owner||busy} onClick={()=>void refresh()} className={'mt-3 '+actionClass}><RefreshCw size={16} className={busy?'animate-spin':''}/>{busy?'Consultando serviço…':'Atualizar vínculo'}</button>
-  <div className="mt-3 flex gap-2 rounded-2xl bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"><CircleAlert size={17} className="shrink-0"/> {status?.transport==='connected'?'Conexão com a instância oficial confirmada. Entrega de mensagens ainda não aferida.':status?.transport==='disconnected'?'Instância oficial temporariamente desconectada. Utilize o chat no aplicativo.':status?.transport==='mismatch'?'Identidade da instância não corresponde à configuração oficial. Ativação bloqueada.':'Disponibilidade do canal não aferida. Utilize o chat no aplicativo enquanto isso.'}</div>
+  <div className="mt-3 flex gap-2 rounded-2xl bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300"><CircleAlert size={17} className="shrink-0"/> {status?.transport==='connected'?(status.links.some(link=>link.roundtripAt)?'Conexão com a instância oficial confirmada. Consulte acima a última resposta verificada.':'Conexão com a instância oficial confirmada. Entrega de mensagens ainda não aferida.'):status?.transport==='disconnected'?'Instância oficial temporariamente desconectada. Utilize o chat no aplicativo.':status?.transport==='mismatch'?'Identidade da instância não corresponde à configuração oficial. Ativação bloqueada.':'Disponibilidade do canal não aferida. Utilize o chat no aplicativo enquanto isso.'}</div>
   <Link href="/data-safety" className="mt-3 flex min-h-11 items-center gap-2 text-sm font-semibold text-teal-700 dark:text-teal-300"><ShieldCheck size={17}/> Saúde da comunicação <ChevronRight size={16} className="ml-auto"/></Link>
  </section>
 }

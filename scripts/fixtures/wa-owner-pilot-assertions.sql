@@ -100,3 +100,35 @@ begin
 end $$;
 reset role;
 select 'FIN-W03 persisted capability CAS PASS' as result;
+
+-- FIN-W01 independent probe, synthetic fixtures only.
+update public.user_phones set wa_access_state='verified',wa_revoked_at=null,wa_roundtrip_at=null where id='20000000-0000-4000-8000-000000000001';
+delete from public.wa_access_challenges;
+do $wa_assert$ begin
+ if has_function_privilege('anon','public.wa_pilot_begin_roundtrip(uuid,uuid,text,text)','EXECUTE') or has_function_privilege('authenticated','public.wa_pilot_ack_roundtrip(uuid,uuid,text)','EXECUTE') or has_function_privilege('authenticated','public.wa_pilot_consume_roundtrip(uuid,text,text)','EXECUTE') then raise exception 'roundtrip client privilege'; end if;
+end $wa_assert$;
+set role service_role;
+do $wa_assert$
+declare a uuid:='10000000-0000-4000-8000-000000000001';b uuid:='10000000-0000-4000-8000-000000000002';
+la uuid:='20000000-0000-4000-8000-000000000001';pn text:='5511000000001';h text:=repeat('e',64);wrong text:=repeat('f',64);
+begin
+ if public.wa_pilot_begin_roundtrip(b,la,pn,h) is distinct from false then raise exception 'cross owner probe'; end if;
+ if public.wa_pilot_begin_roundtrip(a,la,'5511000000002',h) is distinct from false then raise exception 'wrong number'; end if;
+ if public.wa_pilot_begin_roundtrip(a,la,pn,h) is distinct from true then raise exception 'probe issue'; end if;
+ if public.wa_pilot_begin_roundtrip(a,la,pn,wrong) is distinct from false then raise exception 'probe cooldown'; end if;
+ if public.wa_pilot_consume_roundtrip(a,pn,h) is distinct from false then raise exception 'unaccepted probe'; end if;
+ if public.wa_pilot_ack_roundtrip(a,la,h) is distinct from true then raise exception 'provider accepted'; end if;
+ if (select wa_roundtrip_at from public.user_phones where id=la) is not null then raise exception 'false delivery'; end if;
+ if public.wa_pilot_consume_roundtrip(b,pn,h) is distinct from false then raise exception 'wrong owner reply'; end if;
+ if public.wa_pilot_consume_roundtrip(a,pn,wrong) is distinct from false then raise exception 'wrong probe code'; end if;
+ if public.wa_pilot_consume_roundtrip(a,pn,h) is distinct from true then raise exception 'roundtrip failed'; end if;
+ if (select wa_roundtrip_at from public.user_phones where id=la) is null then raise exception 'missing communication proof'; end if;
+ if public.wa_pilot_consume_roundtrip(a,pn,h) is distinct from false then raise exception 'probe replay'; end if;
+ update public.wa_access_challenges set created_at=now()-interval '20 minutes',expires_at=now()-interval '10 minutes' where link_id=la;
+ if public.wa_pilot_begin_roundtrip(a,la,pn,wrong) is distinct from true then raise exception 'new probe'; end if;
+ if public.wa_pilot_ack_roundtrip(a,la,wrong) is distinct from true then raise exception 'new provider accepted'; end if;
+ if public.wa_pilot_revoke(a,la) is distinct from true then raise exception 'probe revoke'; end if;
+ if public.wa_pilot_consume_roundtrip(a,pn,wrong) is distinct from false then raise exception 'revoked probe consumed'; end if;
+end $wa_assert$;
+reset role;
+select 'FIN-W01 roundtrip evidence PASS' as result;

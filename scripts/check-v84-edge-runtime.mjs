@@ -102,7 +102,7 @@ function mediaClient({session=null,target=null,accessState='legacy',mask=31}={})
    },async single(){return{data:mode==='insert'?{id:'audit-test'}:body,error:null}},
    then(resolve,reject){return Promise.resolve({data:null,error:null}).then(resolve,reject)},
   };return query
- },async rpc(name,args){calls.rpc.push({name,args});if(name==='dfl_bot_v2_canary_is_locked')return{data:false,error:null};throw Error('Unexpected financial RPC '+name)},storage:{from(){return{async upload(){calls.upload++;return{error:null}},async remove(){calls.remove++;return{error:null}}}}}}
+ },async rpc(name,args){calls.rpc.push({name,args});if(name==='dfl_bot_v2_canary_is_locked')return{data:false,error:null};if(name==='wa_pilot_consume_roundtrip')return{data:true,error:null};throw Error('Unexpected financial RPC '+name)},storage:{from(){return{async upload(){calls.upload++;return{error:null}},async remove(){calls.remove++;return{error:null}}}}}}
  return{client,calls}
 }
 await check('missing or wrong webhook credential fails closed before DB access',async()=>{
@@ -185,6 +185,27 @@ await check('query-only profile cannot start an ordinary financial proposal',asy
  try{assert.equal((await fn(jsonRequest(body))).status,200)}finally{globalThis.fetch=previous}
  assert.ok(calls.updates.some(x=>x.value.extracted_json?.action==='wa.capability.denied'&&x.value.extracted_json?.capability==='prepare'))
  assert.equal(calls.rpc.length,0);assert.ok(!calls.tables.includes('accounts')&&!calls.tables.includes('transactions'))
+})
+await check('FIN-W01 reserved proof is handled before audit, storage, session and finance',async()=>{
+ const changes={DFL_WA_ACCESS_PILOT:'owner-pilot-v1',DFL_WA_ACCESS_PILOT_OWNER_ID:uid,DFL_WA_OFFICIAL_NUMBER:'5511000000003'}
+ const original=Object.fromEntries(Object.keys(changes).map(k=>[k,env[k]]));Object.assign(env,changes)
+ const priorFetch=globalThis.fetch
+ let callsToProvider=0
+ globalThis.fetch=async url=>{
+  callsToProvider++
+  assert.ok(String(url).startsWith(env.EVOLUTION_API_URL+'/instance/'))
+  return String(url).includes('fetchInstances')?Response.json([{name:'test',ownerJid:changes.DFL_WA_OFFICIAL_NUMBER+'@s.whatsapp.net'}]):Response.json({instance:{instanceName:'test',state:'open'}})
+ }
+ try{
+  const {client,calls}=mediaClient(),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+  const code='a'.repeat(64),make=conversation=>({...event,instance:'test',data:{...event.data,message:{conversation}}})
+  assert.equal((await fn(jsonRequest(make('DFL Finance — teste de comunicação sem movimentação financeira.\nResponda nesta conversa com /teste-finance '+code)))).status,200)
+  assert.equal((await fn(jsonRequest(make('/teste-finance malformed')))).status,200)
+  assert.equal(callsToProvider,0);assert.equal(calls.db,0);assert.equal(calls.rpc.length,0)
+  assert.equal((await fn(jsonRequest(make('/teste-finance '+code)))).status,200)
+  assert.equal(callsToProvider,2);assert.equal(calls.db,0);assert.equal(calls.upload,0)
+  assert.deepEqual(calls.rpc,[{name:'wa_pilot_consume_roundtrip',args:{p_owner:uid,p_phone:'5511999999999',p_hash:await whatsappAccessPolicy.roundtripDigest(code)}}])
+ }finally{globalThis.fetch=priorFetch;for(const [k,val] of Object.entries(original))env[k]=val}
 })
 await check('private push endpoint rejects unauthenticated requests before DB',async()=>{
  let queries=0

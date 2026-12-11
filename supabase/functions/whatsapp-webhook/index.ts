@@ -1,7 +1,7 @@
 import { atomicBotSingle, atomicBotFinalize } from '../_shared/atomicBotSingle.ts';
 import { handoffAtomicV2, recoverAtomicV2Handoff } from '../_shared/atomicV2WebhookHandoff.ts';
 import { trustedWebhook, readBoundedJson, receiptMimeMatches } from '../_shared/requestSecurity.ts';
-import { proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot, pilotOwner, proofInstanceMatches, canonicalPilotPhone, readProviderTransport, waAllows, waFullText, waSessionCapability, validWaMask, type WaCapability } from '../_shared/whatsappAccessPolicy.ts';
+import { proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot, pilotOwner, proofInstanceMatches, canonicalPilotPhone, readProviderTransport, waAllows, waFullText, waSessionCapability, validWaMask, type WaCapability, isRoundtripProof, roundtripToken, roundtripSender, roundtripDigest } from '../_shared/whatsappAccessPolicy.ts';
 import { audioFeatureEnabled, inspectWhatsAppAudio, transcribeWhatsAppAudio } from '../_shared/whatsappAudioIngress.ts';
 import { buildFinancePace } from '../_shared/financePace.ts';
 import { buildFinancePlanning, normalizePlanningGroups, normalizePlanningReserves, normalizePlanningFlexLimits } from '../_shared/financePlanning.ts';
@@ -512,6 +512,19 @@ const waDeniedText="🔒 Esta ação não está autorizada para o WhatsApp. Revi
 const waHelpText="🤖 DFL Finance: consulte as permissões do seu WhatsApp no aplicativo. Ações não autorizadas continuam bloqueadas.";
 const waPingText="🤖 DFL Finance: canal respondeu. Consulte as permissões no aplicativo.";
 if(text===waDeniedText||text===waHelpText||text===waPingText)return new Response("OK");
+// FIN-W01 reserved probe and its outbound echo never enter audit, AI, media or finance.
+if(text.startsWith("DFL Finance — teste de comunicação sem movimentação financeira."))return new Response("OK");
+if(isRoundtripProof(text)){
+ const owner=pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID'));
+ const official=canonicalPilotPhone(Deno.env.get('DFL_WA_OFFICIAL_NUMBER'));
+ const number=roundtripSender(raw,p.data?.key?.fromMe,official),token=roundtripToken(text);
+ if(!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!owner||!official||!number||!token||!proofInstanceMatches(p.instance,Deno.env.get('EVOLUTION_INSTANCE')))return new Response("OK");
+ if(number===official&&Deno.env.get('DFL_WA_SELF_PROOF')!=='delivery-v1')return new Response("OK");
+ if(await readProviderTransport({url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response("OK");
+ const result=await db.rpc('wa_pilot_consume_roundtrip',{p_owner:owner,p_phone:number,p_hash:await roundtripDigest(token)});
+ if(result.error)throw Error('WA_ROUNDTRIP_UNAVAILABLE');
+ return new Response("OK");
+}
 // Proof messages never reach audit, AI, attachments or the financial dispatcher.
 if(isPilotProof(text)){
   const number=proofSender(raw,p.data?.key?.fromMe), token=proofToken(text);

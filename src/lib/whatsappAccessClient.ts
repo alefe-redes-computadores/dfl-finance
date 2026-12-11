@@ -1,6 +1,6 @@
 /** Strict boundary for the server-authoritative pilot. No guessed phone/availability. */
 export type WhatsAppLinkState='legacy'|'verified'|'revoked'
-export type WhatsAppLink={id:string;masked:string;state:WhatsAppLinkState;canBegin:boolean;canRevoke:boolean;verificationBlocked:boolean;proofMethod:'direct'|'self_delivery';verifiedAt:string|null;permissions:WhatsAppPermissions|null}
+export type WhatsAppLink={id:string;masked:string;state:WhatsAppLinkState;canBegin:boolean;canRevoke:boolean;verificationBlocked:boolean;proofMethod:'direct'|'self_delivery';verifiedAt:string|null;roundtripAt:string|null;canTest:boolean;permissions:WhatsAppPermissions|null}
 export type WhatsAppPermissions={mask:number;revision:number;canManage:boolean;audioAvailable:boolean}
 export const WA_PERMISSION_BITS={query:1,prepare:2,execute:4,receipts:8,audio:16} as const
 export type WaPermission=keyof typeof WA_PERMISSION_BITS
@@ -47,7 +47,7 @@ export function parseWhatsAppStatus(value:unknown):WhatsAppStatus|null {
   if(!row||typeof row.id!=='string'||!uuid.test(row.id)||ids.has(row.id)||!['legacy','verified','revoked'].includes(String(row.state)))return null
   ids.add(row.id)
   const state=row.state as WhatsAppLinkState
-  links.push({id:row.id,state,masked:typeof row.masked==='string'&&/^••••-\d{4}$/.test(row.masked)?row.masked:'Número protegido',canBegin:pilot&&state==='legacy'&&row.canBegin===true,canRevoke:state!=='revoked'&&row.canRevoke===true,proofMethod:row.proofMethod==='self_delivery'?'self_delivery':'direct',permissions:state==='verified'?parseWhatsAppPermissions(row.permissions):null,verificationBlocked:row.verificationBlocked==='self_chat_requires_independent_proof',verifiedAt:state==='verified'&&typeof row.verifiedAt==='string'&&Number.isFinite(Date.parse(row.verifiedAt))?row.verifiedAt:null})
+  links.push({id:row.id,state,masked:typeof row.masked==='string'&&/^••••-\d{4}$/.test(row.masked)?row.masked:'Número protegido',canBegin:pilot&&state==='legacy'&&row.canBegin===true,canRevoke:state!=='revoked'&&row.canRevoke===true,roundtripAt:state==='verified'&&typeof row.roundtripAt==='string'&&Number.isFinite(Date.parse(row.roundtripAt))&&Date.parse(row.roundtripAt)<=Date.now()+60000?row.roundtripAt:null,canTest:pilot&&state==='verified'&&row.canTest===true,proofMethod:row.proofMethod==='self_delivery'?'self_delivery':'direct',permissions:state==='verified'?parseWhatsAppPermissions(row.permissions):null,verificationBlocked:row.verificationBlocked==='self_chat_requires_independent_proof',verifiedAt:state==='verified'&&typeof row.verifiedAt==='string'&&Number.isFinite(Date.parse(row.verifiedAt))?row.verifiedAt:null})
  }
  const officialUrl=transport==='connected'&&links.some(link=>link.state==='verified')?safeWhatsAppUrl(data.officialUrl):null
  return {pilot,links,officialUrl,transport}
@@ -65,4 +65,9 @@ export function parseSelfDeliveryChallenge(value:unknown,now=Date.now()):SelfDel
 }
 export function parseSelfProofInput(value:string):string|null{
  return /^(?:\/vincular )?([0-9a-f]{64})(?:\n[\s\S]*)?$/.exec(value.trim())?.[1]??null
+}
+
+export function parseRoundtripAck(value:unknown):boolean{
+ const row=record(value)
+ return !!row&&row.state==='awaiting_reply'&&row.expiresInSeconds===600&&!('code' in row)&&!('command' in row)&&!('token' in row)
 }

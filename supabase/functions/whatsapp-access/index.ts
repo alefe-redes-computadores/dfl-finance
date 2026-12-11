@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { readBoundedJson } from '../_shared/requestSecurity.ts';
-import { canonicalPilotPhone, newProofToken, pilotEnabled, proofDigest, pilotOwner, directProofEligible, readProviderTransport, selfProofEligible, selfProofDigest, sendSelfProof, proofToken, validWaMask } from '../_shared/whatsappAccessPolicy.ts';
+import { canonicalPilotPhone, newProofToken, pilotEnabled, proofDigest, pilotOwner, directProofEligible, readProviderTransport, selfProofEligible, selfProofDigest, sendSelfProof, proofToken, validWaMask, roundtripDigest, sendRoundtripProof } from '../_shared/whatsappAccessPolicy.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Cache-Control': 'no-store' };
 const json = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{...cors,'Content-Type':'application/json'}});
@@ -29,14 +29,14 @@ Deno.serve(async req => {
     const selfEligible=(phone:unknown)=>selfProofEligible(user.id,configuredOwner,phone,official,selfFlag);
     const validLink=typeof body.linkId === 'string' && uuid.test(body.linkId);
     const selfToken=typeof body.code==='string'?proofToken('/vincular '+body.code.trim()):null;
-    const shouldCheck = configured && (body.action === 'status' || (body.action === 'begin' && body.consent === true && validLink) || (body.action === 'confirm_self' && validLink && !!selfToken && selfFlag==='delivery-v1'));
+    const shouldCheck = configured && (body.action === 'status' || ((body.action === 'begin'||body.action === 'test_roundtrip') && body.consent === true && validLink) || (body.action === 'confirm_self' && validLink && !!selfToken && selfFlag==='delivery-v1'));
     const providerConfig={url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:configuredInstance,official};
     const transport = shouldCheck ? await readProviderTransport(providerConfig,fetch) : 'unverified';
     const ready = configured && transport === 'connected';
     if (body.action === 'status') {
-      const {data,error} = await db.from('user_phones').select('id,phone,wa_access_state,wa_verified_at,wa_revoked_at,wa_capability_mask,wa_capability_revision').eq('user_id',user.id);
+      const {data,error} = await db.from('user_phones').select('id,phone,wa_access_state,wa_verified_at,wa_revoked_at,wa_capability_mask,wa_capability_revision,wa_roundtrip_at').eq('user_id',user.id);
       if (error || !Array.isArray(data)) return json({error:'unavailable'},503);
-      return json({pilot:ready, availability:'not_verified', transport, links:data.map(row=>({id:row.id,masked:canonicalPilotPhone(row.phone)?'••••-'+canonicalPilotPhone(row.phone)!.slice(-4):'Número protegido',state:row.wa_access_state,permissions:row.wa_access_state==='verified'&&validWaMask(row.wa_capability_mask)&&Number.isSafeInteger(row.wa_capability_revision)&&row.wa_capability_revision>=0?{mask:row.wa_capability_mask,revision:row.wa_capability_revision,canManage:isPilotOwner,audioAvailable:Deno.env.get('DFL_WA_AUDIO_ROLLOUT')==='enabled'}:null,verifiedAt:row.wa_verified_at,revokedAt:row.wa_revoked_at,canBegin:ready&&row.wa_access_state==='legacy'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||selfEligible(row.phone)),proofMethod:selfEligible(row.phone)?'self_delivery':'direct',canRevoke:row.wa_access_state==='legacy'||row.wa_access_state==='verified',verificationBlocked:ready&&row.wa_access_state==='legacy'&&canonicalPilotPhone(row.phone)===official&&!selfEligible(row.phone)?'self_chat_requires_independent_proof':null})),officialUrl:ready&&data.some(row=>row.wa_access_state==='verified'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||selfEligible(row.phone)))?'https://wa.me/'+official:null});
+      return json({pilot:ready, availability:'not_verified', transport, links:data.map(row=>({id:row.id,masked:canonicalPilotPhone(row.phone)?'••••-'+canonicalPilotPhone(row.phone)!.slice(-4):'Número protegido',state:row.wa_access_state,permissions:row.wa_access_state==='verified'&&validWaMask(row.wa_capability_mask)&&Number.isSafeInteger(row.wa_capability_revision)&&row.wa_capability_revision>=0?{mask:row.wa_capability_mask,revision:row.wa_capability_revision,canManage:isPilotOwner,audioAvailable:Deno.env.get('DFL_WA_AUDIO_ROLLOUT')==='enabled'}:null,roundtripAt:row.wa_access_state==='verified'?row.wa_roundtrip_at:null,canTest:ready&&row.wa_access_state==='verified'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||selfEligible(row.phone)),verifiedAt:row.wa_verified_at,revokedAt:row.wa_revoked_at,canBegin:ready&&row.wa_access_state==='legacy'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||selfEligible(row.phone)),proofMethod:selfEligible(row.phone)?'self_delivery':'direct',canRevoke:row.wa_access_state==='legacy'||row.wa_access_state==='verified',verificationBlocked:ready&&row.wa_access_state==='legacy'&&canonicalPilotPhone(row.phone)===official&&!selfEligible(row.phone)?'self_chat_requires_independent_proof':null})),officialUrl:ready&&data.some(row=>row.wa_access_state==='verified'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||selfEligible(row.phone)))?'https://wa.me/'+official:null});
     }
     if (typeof body.linkId !== 'string' || !uuid.test(body.linkId)) return json({error:'invalid_request'},400);
     if (body.action === 'begin') {
@@ -71,6 +71,22 @@ Deno.serve(async req => {
       const {data,error}=await db.rpc('wa_pilot_consume_self',{p_owner:user.id,p_link:body.linkId,p_phone:official,p_hash:await selfProofDigest(selfToken)});
       if(error)return json({error:'unavailable'},503);
       return data===true?json({state:'verified'}):json({error:'invalid_or_expired_proof'},409);
+    }
+    if(body.action==='test_roundtrip'){
+      if(body.consent!==true)return json({error:'consent_required'},400);
+      if(!ready||!official)return json({error:'pilot_unavailable'},503);
+      const {data:link,error:linkError}=await db.from('user_phones').select('phone,wa_access_state').eq('user_id',user.id).eq('id',body.linkId).maybeSingle();
+      if(linkError)return json({error:'unavailable'},503);
+      const phone=canonicalPilotPhone(link?.phone);
+      if(!link||link.wa_access_state!=='verified'||!phone||!(directProofEligible(user.id,configuredOwner,phone,official)||selfEligible(phone)))return json({error:'not_available'},409);
+      const secret=newProofToken(),hash=await roundtripDigest(secret);
+      const start=await db.rpc('wa_pilot_begin_roundtrip',{p_owner:user.id,p_link:body.linkId,p_phone:phone,p_hash:hash});
+      if(start.error)return json({error:'unavailable'},503);
+      if(start.data!==true)return json({error:'not_available_or_cooldown'},409);
+      if(!await sendRoundtripProof(providerConfig,phone,secret,Deno.env.get('DFL_WA_SEND_TEXT_FORMAT'),fetch))return json({error:'delivery_not_confirmed'},503);
+      const ack=await db.rpc('wa_pilot_ack_roundtrip',{p_owner:user.id,p_link:body.linkId,p_hash:hash});
+      if(ack.error||ack.data!==true)return json({error:'unavailable'},503);
+      return json({state:'awaiting_reply',expiresInSeconds:600});
     }
     if(body.action==='set_permissions'){
       if(!isPilotOwner)return json({error:'not_available'},403);

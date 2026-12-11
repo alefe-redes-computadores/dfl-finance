@@ -140,3 +140,39 @@ export function waSessionCapability(step:unknown):WaCapability|null{
  if(typeof step!=='string')return null
  return WA_QUERY_STEPS.has(step)?'query':WA_PREPARE_STEPS.has(step)?'prepare':WA_EXECUTE_STEPS.has(step)?'execute':null
 }
+
+
+/** FIN-W01 real bidirectional proof, independent of financial authorization. */
+export function roundtripToken(text:string):string|null {
+ return /^\/teste-finance ([0-9a-f]{64})$/.exec(text.trim())?.[1]??null
+}
+export function isRoundtripProof(text:string):boolean{
+ return /^\/?teste-finance(?:\s|$)/i.test(text.trim())
+}
+export async function roundtripDigest(token:string):Promise<string>{
+ return proofDigest('wa-roundtrip-v1:'+token)
+}
+export function roundtripSender(jid:unknown,fromMe:unknown,official:unknown):string|null{
+ const target=canonicalPilotPhone(official)
+ if(!target||typeof jid!=='string')return null
+ const matched=/^([1-9][0-9]{9,14})@s\.whatsapp\.net$/.exec(jid)?.[1]
+ if(!matched)return null
+ return matched===target?(fromMe===true?matched:null):(fromMe===false?matched:null)
+}
+export async function sendRoundtripProof(config:ProviderConfig,recipient:unknown,token:string,format:unknown,fetcher:typeof fetch=fetch):Promise<boolean>{
+ const {url,key,instance}=config,phone=canonicalPilotPhone(recipient),official=canonicalPilotPhone(config.official)
+ if(typeof url!=='string'||typeof key!=='string'||!key||typeof instance!=='string'||!instance||instance.length>128||!phone||!official||!roundtripToken('/teste-finance '+token))return false
+ let base:URL
+ try{base=new URL(url)}catch{return false}
+ if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash)return false
+ // The outbound message is NOT a proof command. Only a deliberate reply can consume it.
+ const message='DFL Finance — teste de comunicação sem movimentação financeira.\nResponda nesta conversa com /teste-finance '+token+'\nCódigo de uso único, válido por 10 minutos.'
+ const body=format==='v2'?{number:phone,text:message}:format===undefined||format==='v1'?{number:phone,textMessage:{text:message}}:null
+ if(!body)return false
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000)
+ try{
+  const response=await fetcher(base.href.replace(/\/+$/,'')+'/message/sendText/'+encodeURIComponent(instance),{method:'POST',headers:{apikey:key,'Content-Type':'application/json',Accept:'application/json'},redirect:'error',signal:controller.signal,cache:'no-store',body:JSON.stringify(body)})
+  const payload=asRecord(await limitedProviderJson(response)),msg=asRecord(payload?.key)
+  return !!msg&&msg.fromMe===true&&msg.remoteJid===phone+'@s.whatsapp.net'&&typeof msg.id==='string'&&msg.id.length>0&&msg.id.length<=256&&payload?.status!=='ERROR'
+ }catch{return false}finally{clearTimeout(timer)}
+}

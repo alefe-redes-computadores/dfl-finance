@@ -69,8 +69,8 @@ function loadActual(file,imports,deno,fetcher=async()=>{throw Error('Unexpected 
 const security=loadActual('supabase/functions/_shared/requestSecurity.ts',{}, {})
 const pilotLink='20000000-0000-4000-8000-000000000001',foreignLink='20000000-0000-4000-8000-000000000002'
 const official='5511000000003'
-function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,selfFlag='',sendFailure=false,mask=31,revision=0}={}){
- const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null,wa_capability_mask:mask,wa_capability_revision:revision},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
+function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,selfFlag='',sendFailure=false,mask=31,revision=0,roundtripAt=null}={}){
+ const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null,wa_capability_mask:mask,wa_capability_revision:revision,wa_roundtrip_at:roundtripAt},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
  const calls={auth:0,reads:0,rpc:[],provider:0,deliveries:[]}
  const db={
   auth:{async getUser(token){calls.auth++;return token==='synthetic-session'?{data:{user:{id:actor,is_anonymous:anonymous}},error:null}:{data:{user:null},error:{message:'denied'}}}},
@@ -81,7 +81,7 @@ function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',o
    const query={select(){return query},eq(key,value){filters[key]=value;return query},async maybeSingle(){const v=result();return {data:v.data[0]??null,error:v.error}},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}}
    return query
   },
-  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke','wa_pilot_begin_self','wa_pilot_ack_self','wa_pilot_consume_self','wa_pilot_set_capabilities'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);if(name==='wa_pilot_set_capabilities'){if(failRpc||!row||row.wa_access_state!=='verified'||row.wa_capability_revision!==args.p_expected_revision||!p.validWaMask(args.p_mask))return{data:null,error:failRpc?{message:'synthetic write failure'}:null};if(row.wa_capability_mask!==args.p_mask){row.wa_capability_mask=args.p_mask;row.wa_capability_revision++}return{data:{mask:row.wa_capability_mask,revision:row.wa_capability_revision},error:null}}return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
+  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke','wa_pilot_begin_self','wa_pilot_ack_self','wa_pilot_consume_self','wa_pilot_set_capabilities','wa_pilot_begin_roundtrip','wa_pilot_ack_roundtrip'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);if(name==='wa_pilot_set_capabilities'){if(failRpc||!row||row.wa_access_state!=='verified'||row.wa_capability_revision!==args.p_expected_revision||!p.validWaMask(args.p_mask))return{data:null,error:failRpc?{message:'synthetic write failure'}:null};if(row.wa_capability_mask!==args.p_mask){row.wa_capability_mask=args.p_mask;row.wa_capability_revision++}return{data:{mask:row.wa_capability_mask,revision:row.wa_capability_revision},error:null}}return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
  }
  const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_SELF_PROOF:selfFlag,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance,EVOLUTION_API_URL:'https://provider.invalid',EVOLUTION_API_KEY:'provider-synthetic-only'}
  let handler
@@ -92,8 +92,8 @@ function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',o
   calls.provider++;assert.equal(init.redirect,'error');assert.equal(init.headers.apikey,'provider-synthetic-only');if(providerFailure)throw Error('simulated outage');
   const route=new URL(url);assert.equal(route.origin,'https://provider.invalid');
   if(init.method==='POST'){
-   assert.equal(route.pathname,'/message/sendText/'+instance);const sent=JSON.parse(init.body);assert.equal(sent.number,officialNumber);calls.deliveries.push(sent);
-   return sendFailure?Response.json({status:'ERROR'},{status:503}):Response.json({key:{id:'synthetic-provider-message',fromMe:true,remoteJid:officialNumber+'@s.whatsapp.net'},status:'PENDING'})
+   assert.equal(route.pathname,'/message/sendText/'+instance);const sent=JSON.parse(init.body);assert.equal(sent.number,state==='verified'?phone:officialNumber);calls.deliveries.push(sent);
+   return sendFailure?Response.json({status:'ERROR'},{status:503}):Response.json({key:{id:'synthetic-provider-message',fromMe:true,remoteJid:sent.number+'@s.whatsapp.net'},status:'PENDING'})
   }
   assert.equal(init.method,'GET');
   if(route.pathname==='/instance/fetchInstances'){assert.equal(route.searchParams.get('instanceName'),instance);return Response.json([{name:instance,ownerJid:providerOwner+'@s.whatsapp.net',token:'must-not-leak'}])}
@@ -243,3 +243,43 @@ lab=isolatedManagement({state:'verified',flag:''})
 res=await lab.request({action:'set_permissions',linkId:pilotLink,mask:1,expectedRevision:0,confirm:true})
 assert.equal(res.status,200);assert.equal(lab.calls.provider,0)
 console.log('FIN-W03 server capabilities matrix, owner/revision fence and dispatcher coverage PASS (synthetic)')
+
+const probeCode='a'.repeat(64)
+assert.equal(p.roundtripToken('/teste-finance '+probeCode),probeCode)
+assert.equal(p.roundtripToken('DFL Finance — teste de comunicação sem movimentação financeira.\nResponda nesta conversa com /teste-finance '+probeCode),null)
+assert.notEqual(await p.roundtripDigest(probeCode),await p.proofDigest(probeCode))
+assert.notEqual(await p.roundtripDigest(probeCode),await p.selfProofDigest(probeCode))
+assert.equal(p.roundtripSender(num+'@s.whatsapp.net',false,official),num)
+assert.equal(p.roundtripSender(num+'@s.whatsapp.net',true,official),null)
+assert.equal(p.roundtripSender(official+'@s.whatsapp.net',true,official),official)
+assert.equal(p.roundtripSender(official+'@s.whatsapp.net',false,official),null)
+assert.equal(p.roundtripSender(num+'@lid',false,official),null)
+lab=isolatedManagement({state:'verified',mask:0})
+snapshot=await (await lab.request({action:'status'})).json()
+assert.equal(snapshot.links[0].canTest,true)
+assert.equal(snapshot.links[0].roundtripAt,null)
+assert.equal((await lab.request({action:'test_roundtrip',linkId:pilotLink,consent:false})).status,400)
+assert.equal((await lab.request({action:'test_roundtrip',linkId:foreignLink,consent:true})).status,409)
+assert.equal(lab.calls.deliveries.length,0)
+res=await lab.request({action:'test_roundtrip',linkId:pilotLink,consent:true})
+assert.equal(res.status,200)
+const probeAck=await res.json()
+assert.deepEqual(probeAck,{state:'awaiting_reply',expiresInSeconds:600})
+const sentProbe=lab.calls.deliveries[0].textMessage.text
+const tokenMatch=sentProbe.match(/\/teste-finance ([0-9a-f]{64})/)
+assert.ok(tokenMatch)
+assert.equal(lab.calls.deliveries.length,1)
+assert.ok(!JSON.stringify(probeAck).includes(tokenMatch[1]))
+const probeHash=await p.roundtripDigest(tokenMatch[1])
+assert.deepEqual(lab.calls.rpc,[{name:'wa_pilot_begin_roundtrip',args:{p_owner:owner,p_link:pilotLink,p_phone:num,p_hash:probeHash}},{name:'wa_pilot_ack_roundtrip',args:{p_owner:owner,p_link:pilotLink,p_hash:probeHash}}])
+assert.equal((await (await lab.request({action:'status'})).json()).links[0].roundtripAt,null)
+for(const opts of [{state:'legacy'},{state:'revoked'},{state:'verified',actor:other},{state:'verified',providerState:'close'}]){
+ lab=isolatedManagement(opts)
+ assert.notEqual((await lab.request({action:'test_roundtrip',linkId:pilotLink,consent:true})).status,200)
+ assert.equal(lab.calls.deliveries.length,0)
+}
+lab=isolatedManagement({state:'verified',sendFailure:true})
+assert.equal((await lab.request({action:'test_roundtrip',linkId:pilotLink,consent:true})).status,503)
+assert.equal(lab.calls.rpc.length,1)
+assert.equal(lab.calls.rpc[0].name,'wa_pilot_begin_roundtrip')
+console.log('FIN-W01 roundtrip consent, explicit provider acceptance, and no false delivery PASS (synthetic)')
