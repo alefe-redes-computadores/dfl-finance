@@ -71,7 +71,7 @@ function loadActual(file,imports,deno,fetcher=async()=>{throw Error('Unexpected 
 const security=loadActual('supabase/functions/_shared/requestSecurity.ts',{}, {})
 const pilotLink='20000000-0000-4000-8000-000000000001',foreignLink='20000000-0000-4000-8000-000000000002'
 const official='5511000000003'
-function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,selfFlag='',sendFailure=false,mask=31,revision=0,roundtripAt=null,sendFormat=undefined,stage=undefined,allowlist=undefined,ceiling=31,pendingRequest=null,managed=false}={}){
+function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,providerVersion='v2',selfFlag='',sendFailure=false,mask=31,revision=0,roundtripAt=null,sendFormat=undefined,stage=undefined,allowlist=undefined,ceiling=31,pendingRequest=null,managed=false}={}){
  const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null,wa_capability_mask:mask,wa_capability_revision:revision,wa_roundtrip_at:roundtripAt,wa_capability_ceiling:ceiling,wa_enrollment_managed:managed},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
  const calls={auth:0,reads:0,rpc:[],provider:0,deliveries:[]}
  const db={
@@ -99,7 +99,7 @@ function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',o
    return sendFailure?Response.json({status:'ERROR'},{status:503}):Response.json({key:{id:'synthetic-provider-message',fromMe:true,remoteJid:sent.number+'@s.whatsapp.net'},status:'PENDING'})
   }
   assert.equal(init.method,'GET');
-  if(route.pathname==='/instance/fetchInstances'){assert.equal(route.searchParams.get('instanceName'),instance);return Response.json([{name:instance,ownerJid:providerOwner+'@s.whatsapp.net',token:'must-not-leak'}])}
+  if(route.pathname==='/instance/fetchInstances'){assert.equal(route.searchParams.get('instanceName'),instance);return Response.json(providerVersion==='v1'?{instance:{instanceName:instance,owner:providerOwner+'@s.whatsapp.net',status:providerState,apikey:'must-not-leak',integration:{token:'must-not-leak'}}}:[{name:instance,ownerJid:providerOwner+'@s.whatsapp.net',token:'must-not-leak'}])}
   assert.equal(route.pathname,'/instance/connectionState/'+instance);return Response.json({instance:{instanceName:instance,state:providerState}})
  })
  assert.equal(typeof handler,'function')
@@ -176,6 +176,34 @@ assert.equal(lab.calls.provider,0)
 for(const payload of [null,[],[{name:'finance-lab',ownerJid:'other@lid'}],[{name:'finance-lab',instanceName:'other',ownerJid:official+'@s.whatsapp.net'}],[{name:'other',ownerJid:official+'@s.whatsapp.net'}],[{name:'finance-lab',ownerJid:official+'@s.whatsapp.net'},{name:'finance-lab',ownerJid:official+'@s.whatsapp.net'}]])assert.equal(p.providerIdentity(payload,'finance-lab',official),false)
 assert.equal(p.providerIdentity([{name:'finance-lab',ownerJid:official+'@s.whatsapp.net'}],'finance-lab',official),true)
 for(const url of ['http://provider.invalid','https://user:password@provider.invalid','https://provider.invalid?secret=1'])assert.equal(await p.readProviderTransport({url,key:'fake',instance:'finance-lab',official},async()=>{throw Error('network forbidden')}),'unverified')
+// Observed Evolution v1.7 response shape, with synthetic identities and no production data.
+const v1Row={instanceName:'finance-lab',owner:official+'@s.whatsapp.net',status:'open'}
+assert.equal(p.providerIdentity({instance:v1Row},'finance-lab',official),true)
+for(const payload of [
+ {instance:{...v1Row,instanceName:'other'}},
+ {instance:{...v1Row,owner:'other@lid'}},
+ {instance:{...v1Row,owner:'5511000000004@s.whatsapp.net'}},
+ {instance:{...v1Row,ownerJid:'other@lid'}},
+ {instance:{...v1Row,name:'other'}},
+ {instance:v1Row,owner:'other@lid'},
+ {instance:[v1Row,v1Row]},
+ [ {instance:v1Row} ],
+ [{name:'finance-lab',ownerJid:official+'@s.whatsapp.net',owner:'other@lid'}]
+])assert.equal(p.providerIdentity(payload,'finance-lab',official),false)
+lab=isolatedManagement({providerVersion:'v1',officialNumber:num,selfFlag:'delivery-v1'})
+snapshot=await (await lab.request({action:'status'})).json()
+assert.equal(snapshot.transport,'connected');assert.equal(snapshot.links[0].canBegin,true)
+assert.ok(!JSON.stringify(snapshot).includes('must-not-leak'))
+res=await lab.request({action:'begin',linkId:pilotLink,consent:true})
+assert.equal(res.status,200);assert.equal((await res.json()).method,'self_delivery')
+assert.equal(lab.calls.deliveries.length,1)
+for(const [options,expected] of [[{providerOwner:official},'mismatch'],[{providerState:'close'},'disconnected']]){
+ lab=isolatedManagement({providerVersion:'v1',officialNumber:num,selfFlag:'delivery-v1',...options})
+ snapshot=await (await lab.request({action:'status'})).json()
+ assert.equal(snapshot.transport,expected);assert.equal(snapshot.links[0].canBegin,false)
+ assert.equal((await lab.request({action:'begin',linkId:pilotLink,consent:true})).status,503)
+ assert.equal(lab.calls.deliveries.length,0);assert.equal(lab.calls.rpc.length,0)
+}
 console.log('FIN-W01/W02 provider readback contract PASS (synthetic; no provider connection or delivery certified)')
 
 lab=isolatedManagement({officialNumber:num,selfFlag:'delivery-v1'})

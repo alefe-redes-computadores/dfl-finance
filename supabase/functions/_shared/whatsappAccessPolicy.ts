@@ -51,12 +51,21 @@ function asRecord(value:unknown):Record<string,unknown>|null {
  return value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:null
 }
 export function providerIdentity(payload:unknown,instance:string,official:string):boolean {
- if(!Array.isArray(payload)||payload.length!==1)return false
- const row=asRecord(payload[0]);if(!row)return false
- // Evolution v2 uses name/ownerJid; the explicit instanceName variant is accepted
- // only if there is no conflicting identity. Aliases/LIDs are not phone proof.
- if((row.name??row.instanceName)!==instance||(row.name!==undefined&&row.name!==instance)||(row.instanceName!==undefined&&row.instanceName!==instance))return false
- return row.ownerJid===official+'@s.whatsapp.net'
+ const jid=official+'@s.whatsapp.net'
+ if(!canonicalPilotPhone(official)||canonicalPilotPhone(official)!==official||!instance)return false
+ // v2: a unique row with the exact configured instance and owner JID.
+ if(Array.isArray(payload)){
+  if(payload.length!==1)return false
+  const row=asRecord(payload[0]);if(!row||row.instance!==undefined)return false
+  if((row.name??row.instanceName)!==instance||(row.name!==undefined&&row.name!==instance)||(row.instanceName!==undefined&&row.instanceName!==instance))return false
+  return row.ownerJid===jid&&(row.owner===undefined||row.owner===jid)
+ }
+ // v1.7: fetchInstances(instanceName=...) returns {instance:{instanceName,owner,status,...}}.
+ // Accept only the observed envelope. Reject mixed/conflicting identities, LIDs and aliases.
+ const envelope=asRecord(payload),row=asRecord(envelope?.instance)
+ if(!envelope||!row||envelope.name!==undefined||envelope.instanceName!==undefined||envelope.owner!==undefined||envelope.ownerJid!==undefined)return false
+ return row.instanceName===instance&&row.owner===jid&&
+  (row.name===undefined||row.name===instance)&&(row.ownerJid===undefined||row.ownerJid===jid)
 }
 async function limitedProviderJson(response:Response):Promise<unknown>{
  if(!response.ok||!response.body)throw Error('provider_response')
