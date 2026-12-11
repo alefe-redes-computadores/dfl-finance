@@ -5,6 +5,9 @@ const path='supabase/functions/_shared/whatsappAccessPolicy.ts'
 const source=fs.readFileSync(path,'utf8')
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
 const p=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
+assert.equal(p.financeEvolutionUrl('https://preferred.invalid','https://legacy.invalid'),'https://preferred.invalid')
+assert.equal(p.financeEvolutionUrl(undefined,'https://legacy.invalid'),'https://legacy.invalid')
+assert.equal(p.financeEvolutionUrl('','https://legacy.invalid'),'')
 const num='5511999999999'
 assert.equal(p.proofSender(num+'@s.whatsapp.net',false),num)
 for(const [jid,fromMe] of [[num+'@s.whatsapp.net',true],[num+'@s.whatsapp.net',undefined],[num+'@lid',false],[num+'@g.us',false],[num+'@s.whatsapp.net.extra',false]])assert.equal(p.proofSender(jid,fromMe),null)
@@ -86,7 +89,7 @@ function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',o
   },
   async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke','wa_pilot_begin_self','wa_pilot_ack_self','wa_pilot_consume_self','wa_pilot_set_capabilities','wa_pilot_begin_roundtrip','wa_pilot_ack_roundtrip','wa_enroll_begin','wa_enroll_cancel','wa_enroll_set_capabilities'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);if(name==='wa_enroll_begin')return{data:!failRpc&&(args.p_replace===null?!rows.some(r=>r.user_id===args.p_owner&&r.wa_access_state!=='revoked'):rows.some(r=>r.user_id===args.p_owner&&r.id===args.p_replace&&r.wa_access_state!=='revoked')),error:failRpc?{message:'synthetic write failure'}:null};if(name==='wa_enroll_cancel')return{data:true,error:null};if(name==='wa_pilot_set_capabilities'||name==='wa_enroll_set_capabilities'){if(failRpc||!row||row.wa_access_state!=='verified'||row.wa_capability_revision!==args.p_expected_revision||!p.validWaMask(args.p_mask)||(args.p_mask&(args.p_ceiling??row.wa_capability_ceiling??31))!==args.p_mask)return{data:null,error:failRpc?{message:'synthetic write failure'}:null};if(row.wa_capability_mask!==args.p_mask||(args.p_ceiling!==undefined&&row.wa_capability_ceiling!==args.p_ceiling)){row.wa_capability_mask=args.p_mask;if(args.p_ceiling!==undefined)row.wa_capability_ceiling=args.p_ceiling;row.wa_capability_revision++}return{data:{mask:row.wa_capability_mask,revision:row.wa_capability_revision},error:null}}return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
  }
- const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_SELF_PROOF:selfFlag,DFL_WA_SEND_TEXT_FORMAT:sendFormat,DFL_WA_ENROLLMENT_STAGE:stage,DFL_WA_ENROLLMENT_USERS:allowlist,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance,EVOLUTION_API_URL:'https://provider.invalid',EVOLUTION_API_KEY:'provider-synthetic-only'}
+ const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_SELF_PROOF:selfFlag,DFL_WA_SEND_TEXT_FORMAT:sendFormat,DFL_WA_ENROLLMENT_STAGE:stage,DFL_WA_ENROLLMENT_USERS:allowlist,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance,DFL_FINANCE_EVOLUTION_HTTPS_URL:'https://provider.invalid',EVOLUTION_API_URL:'https://legacy.invalid',EVOLUTION_API_KEY:'provider-synthetic-only'}
  let handler
  loadActual('supabase/functions/whatsapp-access/index.ts',{
   'https://esm.sh/@supabase/supabase-js@2':{createClient:(url,key)=>{assert.equal(url,env.SUPABASE_URL);assert.equal(key,env.SUPABASE_SERVICE_ROLE_KEY);return db}},

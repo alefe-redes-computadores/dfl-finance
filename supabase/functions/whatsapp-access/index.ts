@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { readBoundedJson } from '../_shared/requestSecurity.ts';
-import { canonicalPilotPhone, newProofToken, pilotEnabled, proofDigest, pilotOwner, directProofEligible, readProviderTransport, selfProofEligible, selfProofDigest, sendSelfProof, proofToken, validWaMask, roundtripDigest, sendRoundtripProof, proofSendFormat, enrollmentOwners, enrollmentPhone, enrollmentDigest, enrollmentCeiling } from '../_shared/whatsappAccessPolicy.ts';
+import { financeEvolutionUrl, canonicalPilotPhone, newProofToken, pilotEnabled, proofDigest, pilotOwner, directProofEligible, readProviderTransport, selfProofEligible, selfProofDigest, sendSelfProof, proofToken, validWaMask, roundtripDigest, sendRoundtripProof, proofSendFormat, enrollmentOwners, enrollmentPhone, enrollmentDigest, enrollmentCeiling } from '../_shared/whatsappAccessPolicy.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Cache-Control': 'no-store' };
 const json = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{...cors,'Content-Type':'application/json'}});
@@ -36,7 +36,7 @@ Deno.serve(async req => {
     const validLink=typeof body.linkId === 'string' && uuid.test(body.linkId);
     const selfToken=typeof body.code==='string'?proofToken('/vincular '+body.code.trim()):null;
     const shouldCheck = configured && (body.action === 'status' || (body.action==='begin_enrollment'&&body.consent===true&&canEnroll) || ((body.action === 'begin'||body.action === 'test_roundtrip') && body.consent === true && validLink) || (body.action === 'confirm_self' && validLink && !!selfToken && selfFlag==='delivery-v1'));
-    const providerConfig={url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:configuredInstance,official};
+    const providerConfig={url:financeEvolutionUrl(Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL'),Deno.env.get('EVOLUTION_API_URL')),key:Deno.env.get('EVOLUTION_API_KEY'),instance:configuredInstance,official};
     const transport = shouldCheck ? await readProviderTransport(providerConfig,fetch) : 'unverified';
     const ready = configured && transport === 'connected';
     const format=Deno.env.get('DFL_WA_SEND_TEXT_FORMAT');

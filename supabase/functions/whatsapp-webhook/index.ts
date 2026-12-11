@@ -1,7 +1,7 @@
 import { atomicBotSingle, atomicBotFinalize } from '../_shared/atomicBotSingle.ts';
 import { handoffAtomicV2, recoverAtomicV2Handoff } from '../_shared/atomicV2WebhookHandoff.ts';
 import { trustedWebhook, readBoundedJson, receiptMimeMatches } from '../_shared/requestSecurity.ts';
-import { proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot, pilotOwner, proofInstanceMatches, canonicalPilotPhone, readProviderTransport, waAllows, waFullText, waSessionCapability, validWaMask, type WaCapability, isRoundtripProof, roundtripToken, roundtripSender, roundtripDigest, enrollmentOwners, enrollmentToken, isEnrollmentProof, enrollmentDigest, enrollmentCeiling } from '../_shared/whatsappAccessPolicy.ts';
+import { financeEvolutionUrl, proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot, pilotOwner, proofInstanceMatches, canonicalPilotPhone, readProviderTransport, waAllows, waFullText, waSessionCapability, validWaMask, type WaCapability, isRoundtripProof, roundtripToken, roundtripSender, roundtripDigest, enrollmentOwners, enrollmentToken, isEnrollmentProof, enrollmentDigest, enrollmentCeiling } from '../_shared/whatsappAccessPolicy.ts';
 import { audioFeatureEnabled, inspectWhatsAppAudio, transcribeWhatsAppAudio } from '../_shared/whatsappAudioIngress.ts';
 import { buildFinancePace } from '../_shared/financePace.ts';
 import { buildFinancePlanning, normalizePlanningGroups, normalizePlanningReserves, normalizePlanningFlexLimits } from '../_shared/financePlanning.ts';
@@ -218,7 +218,7 @@ const allAccs=async(u:string)=>{const r=await db.from("accounts").select("id,nam
 async function learnCategory(u:string,description:string,categoryId:string|null){const key=merchantKey(description);if(!key||!categoryId)return;const q=await db.from("categorization_rules").select("id").eq("user_id",u).eq("match_text",key).maybeSingle();if(q.data)await db.from("categorization_rules").update({category_id:categoryId,confidence:1,last_used_at:new Date().toISOString()}).eq("id",q.data.id);else await db.from("categorization_rules").insert({user_id:u,match_text:key,category_id:categoryId,confidence:1,last_used_at:new Date().toISOString()})}
 async function uid(seed:string){const h=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(seed))),d=h.slice(0,16);d[6]=(d[6]&15)|80;d[8]=(d[8]&63)|128;const x=[...d].map(b=>b.toString(16).padStart(2,"0")).join("");return`${x.slice(0,8)}-${x.slice(8,12)}-${x.slice(12,16)}-${x.slice(16,20)}-${x.slice(20)}`}
 async function userFor(x:string){let r=await db.from("user_phones").select("user_id,phone,phone_id,name,wa_access_state,wa_capability_mask,wa_enrollment_managed").eq("phone",x).maybeSingle();if(r.error)throw r.error;if(r.data)return canEnterExistingBot(r.data.wa_access_state)?r.data:null;r=await db.from("user_phones").select("user_id,phone,phone_id,name,wa_access_state,wa_capability_mask,wa_enrollment_managed").eq("phone_id",x).maybeSingle();if(r.error)throw r.error;return r.data&&canEnterExistingBot(r.data.wa_access_state)?r.data:null}
-async function send(to:string,text:string){const r=await fetch(`${Deno.env.get("EVOLUTION_API_URL")}/message/sendText/${Deno.env.get("EVOLUTION_INSTANCE")}`,{method:"POST",headers:{"Content-Type":"application/json",apikey:Deno.env.get("EVOLUTION_API_KEY")!},body:JSON.stringify({number:to,textMessage:{text}})});if(!r.ok)throw Error(`Evolution ${r.status}`);return text}
+async function send(to:string,text:string){const r=await fetch(`${financeEvolutionUrl(Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL'),Deno.env.get('EVOLUTION_API_URL'))}/message/sendText/${Deno.env.get("EVOLUTION_INSTANCE")}`,{method:"POST",headers:{"Content-Type":"application/json",apikey:Deno.env.get("EVOLUTION_API_KEY")!},body:JSON.stringify({number:to,textMessage:{text}})});if(!r.ok)throw Error(`Evolution ${r.status}`);return text}
 async function save(phone:string,step:string,temp_data:any){const{error}=await db.from("bot_sessions").upsert({phone,step,temp_data},{onConflict:"phone"});if(error)throw error}
 /* V157: lifecycle seguro de comprovante mantido temporariamente na sessão. */
 const cleanupHeldReceipt=async(path?:string|null)=>{
@@ -519,7 +519,7 @@ if(isEnrollmentProof(text)){
  const primary=pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID')),official=canonicalPilotPhone(Deno.env.get('DFL_WA_OFFICIAL_NUMBER'));
  const number=proofSender(raw,p.data?.key?.fromMe),token=enrollmentToken(text);
  if(!primary||!official||!eligibleEnrollmentOwners.length||!number||number===official||!token||!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!proofInstanceMatches(p.instance,Deno.env.get('EVOLUTION_INSTANCE')))return new Response("OK");
- if(await readProviderTransport({url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response("OK");
+ if(await readProviderTransport({url:financeEvolutionUrl(Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL'),Deno.env.get('EVOLUTION_API_URL')),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response("OK");
  const result=await db.rpc('wa_enroll_consume',{p_phone:number,p_hash:await enrollmentDigest(token),p_eligible:eligibleEnrollmentOwners,p_primary_owner:primary,p_assisted:enrollmentStage==='assisted-v1'});
  if(result.error)throw Error('WA_ENROLLMENT_UNAVAILABLE');
  return new Response("OK");
@@ -532,7 +532,7 @@ if(isRoundtripProof(text)){
  const number=roundtripSender(raw,p.data?.key?.fromMe,official),token=roundtripToken(text);
  if(!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!owner||!official||!number||!token||!proofInstanceMatches(p.instance,Deno.env.get('EVOLUTION_INSTANCE')))return new Response("OK");
  if(number===official&&Deno.env.get('DFL_WA_SELF_PROOF')!=='delivery-v1')return new Response("OK");
- if(await readProviderTransport({url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response("OK");
+ if(await readProviderTransport({url:financeEvolutionUrl(Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL'),Deno.env.get('EVOLUTION_API_URL')),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response("OK");
  const result=eligibleEnrollmentOwners.length?await db.rpc('wa_roundtrip_consume_eligible',{p_phone:number,p_hash:await roundtripDigest(token),p_eligible:eligibleEnrollmentOwners}):await db.rpc('wa_pilot_consume_roundtrip',{p_owner:owner,p_phone:number,p_hash:await roundtripDigest(token)});
  if(result.error)throw Error('WA_ROUNDTRIP_UNAVAILABLE');
  return new Response("OK");
@@ -543,7 +543,7 @@ if(isPilotProof(text)){
   const owner=pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID'));
   const official=canonicalPilotPhone(Deno.env.get('DFL_WA_OFFICIAL_NUMBER'));
   if(!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!owner||!official||!number||number===official||!token||!proofInstanceMatches(p.instance,Deno.env.get('EVOLUTION_INSTANCE')))return new Response("OK");
-  if(await readProviderTransport({url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response('OK');
+  if(await readProviderTransport({url:financeEvolutionUrl(Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL'),Deno.env.get('EVOLUTION_API_URL')),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response('OK');
   const {data,error}=await db.rpc('wa_pilot_consume',{p_owner:owner,p_sender:number,p_hash:await proofDigest(token)});
   if(error)throw Error('WA_PILOT_PROOF_UNAVAILABLE');
   if(data===true)await send(number,'Vínculo verificado. Consulte o estado do canal no Finance. Nenhuma nova permissão financeira foi concedida.');
@@ -564,7 +564,7 @@ if(!text && p.data?.message?.audioMessage){
   try{
     const transcript=await transcribeWhatsAppAudio({
       message:p.data,mime:inspected.mime,maxBytes:inspected.size,fetcher:fetch,
-      evolutionUrl:Deno.env.get('EVOLUTION_API_URL')||'',
+      evolutionUrl:financeEvolutionUrl(Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL'),Deno.env.get('EVOLUTION_API_URL'))||'',
       evolutionInstance:Deno.env.get('EVOLUTION_INSTANCE')||'',
       evolutionKey:Deno.env.get('EVOLUTION_API_KEY')||'',
       geminiKey:Deno.env.get('GEMINI_API_KEY')||'',
@@ -615,7 +615,7 @@ if(!text){
         return new Response("OK")
       }
     }
-    const evo=await fetch(`${Deno.env.get("EVOLUTION_API_URL")}/chat/getBase64FromMediaMessage/${Deno.env.get("EVOLUTION_INSTANCE")}`,{method:"POST",headers:{"Content-Type":"application/json",apikey:Deno.env.get("EVOLUTION_API_KEY")!},body:JSON.stringify({message:p.data,convertToMp4:false})});
+    const evo=await fetch(`${financeEvolutionUrl(Deno.env.get('DFL_FINANCE_EVOLUTION_HTTPS_URL'),Deno.env.get('EVOLUTION_API_URL'))}/chat/getBase64FromMediaMessage/${Deno.env.get("EVOLUTION_INSTANCE")}`,{method:"POST",headers:{"Content-Type":"application/json",apikey:Deno.env.get("EVOLUTION_API_KEY")!},body:JSON.stringify({message:p.data,convertToMp4:false})});
     if(!evo.ok){const detail=(await evo.text()).slice(0,300);await db.from("whatsapp_messages").update({status:"error",response_text:`Evolution media ${evo.status}`}).eq("id",aid);console.error("[V95B_MEDIA_FETCH]",evo.status,detail);return new Response("OK")}
     const ej=await evo.json(), b64=String(ej?.base64||"").replace(/^data:[^;]+;base64,/,"");
     if(!b64)throw Error("Evolution media response without base64");

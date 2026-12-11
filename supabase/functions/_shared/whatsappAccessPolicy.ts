@@ -218,3 +218,8 @@ export async function enrollmentDigest(token:string):Promise<string>{
 export function enrollmentCeiling(stage:unknown,owner:unknown,primary:unknown):3|31{
  return pilotOwner(owner)===pilotOwner(primary)&&!!pilotOwner(primary)||stage==='assisted-v1'?31:3
 }
+
+/** Prefer the dedicated Finance ingress; never retry a failed request on the legacy origin. */
+export function financeEvolutionUrl(dedicated: string | undefined, legacy: string | undefined): string | undefined {
+ return dedicated === undefined ? legacy : dedicated
+}
