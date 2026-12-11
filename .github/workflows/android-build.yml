@@ -18,7 +18,11 @@ concurrency:
 jobs:
   android:
     name: Build Android APK
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || (github.ref == 'refs/heads/engineering/whatsapp-verified-access-gold-20261210' && startsWith(github.event.head_commit.message, 'ci(finance): terminal Android evidence'))
+    if: >-
+      ${{ github.ref == 'refs/heads/main'
+      || github.event_name == 'workflow_dispatch'
+      || (github.ref == 'refs/heads/engineering/whatsapp-verified-access-gold-20261210'
+      && startsWith(github.event.head_commit.message, 'ci(finance): terminal Android evidence')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
