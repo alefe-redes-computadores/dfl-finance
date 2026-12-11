@@ -223,3 +223,11 @@ export function enrollmentCeiling(stage:unknown,owner:unknown,primary:unknown):3
 export function financeEvolutionUrl(dedicated: string | undefined, legacy: string | undefined): string | undefined {
  return dedicated === undefined ? legacy : dedicated
 }
+
+/** Keep dedicated URL and key paired. Partial configuration fails closed; no legacy retry. */
+export function financeEvolutionKey(dedicatedUrl: string | undefined, dedicatedKey: string | undefined, legacyKey: string | undefined): string | undefined {
+ if(dedicatedUrl===undefined&&dedicatedKey===undefined)return legacyKey
+ if(!dedicatedUrl||!dedicatedKey)return undefined
+ try{const url=new URL(dedicatedUrl);if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)return undefined}catch{return undefined}
+ return dedicatedKey
+}
