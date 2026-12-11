@@ -96,23 +96,33 @@ export function selfProofEligible(owner:unknown,configuredOwner:unknown,phone:un
 export async function selfProofDigest(token:string):Promise<string>{
  return proofDigest('self-delivery-v1:'+token)
 }
-export async function sendSelfProof(config:ProviderConfig,token:string,fetcher:typeof fetch=fetch):Promise<boolean>{
- const {url,key,instance}=config,official=canonicalPilotPhone(config.official)
- if(typeof url!=='string'||typeof key!=='string'||!key||typeof instance!=='string'||!instance||instance.length>128||!official||!proofToken('/vincular '+token))return false
+/** Single proof transport contract: preserve the deployed sender's nested body by default.
+ * Explicit v2 selection is allowed only after provider verification. Never retry another format
+ * automatically: an ambiguous HTTP result can mean the original message was already delivered. */
+export function proofSendFormat(format:unknown):'v1'|'v2'|null {
+ return format===undefined||format==='v1'?'v1':format==='v2'?'v2':null
+}
+async function sendProofText(config:ProviderConfig,recipient:unknown,text:string,format:unknown,fetcher:typeof fetch):Promise<boolean>{
+ const {url,key,instance}=config,phone=canonicalPilotPhone(recipient),official=canonicalPilotPhone(config.official),selected=proofSendFormat(format)
+ if(typeof url!=='string'||typeof key!=='string'||!key||typeof instance!=='string'||!instance||instance.length>128||!phone||!official||!selected)return false
  let base:URL
  try{base=new URL(url)}catch{return false}
  if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash)return false
+ const body=selected==='v2'?{number:phone,text}:{number:phone,textMessage:{text}}
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000)
  try{
-  // Reserved prefix intercepts all echoes before audit and finance dispatch.
   const response=await fetcher(base.href.replace(/\/+$/,'')+'/message/sendText/'+encodeURIComponent(instance),{
-   method:'POST',headers:{apikey:key,'Content-Type':'application/json',Accept:'application/json'},redirect:'error',signal:controller.signal,cache:'no-store',
-   body:JSON.stringify({number:official,text:'/vincular '+token+'\n\nDFL Finance: copie somente o código para a tela de vinculação no aplicativo. Não compartilhe. Expira em 10 minutos.'})
+   method:'POST',headers:{apikey:key,'Content-Type':'application/json',Accept:'application/json'},redirect:'error',signal:controller.signal,cache:'no-store',body:JSON.stringify(body)
   })
   const payload=asRecord(await limitedProviderJson(response)),message=asRecord(payload?.key)
-  // Acceptance alone is not delivery. User must return the independent secret in the app.
-  return !!message&&message.fromMe===true&&message.remoteJid===official+'@s.whatsapp.net'&&typeof message.id==='string'&&message.id.length>0&&message.id.length<=256&&payload?.status!=='ERROR'
+  return !!message&&message.fromMe===true&&message.remoteJid===phone+'@s.whatsapp.net'&&typeof message.id==='string'&&message.id.length>0&&message.id.length<=256&&payload?.status!=='ERROR'
  }catch{return false}finally{clearTimeout(timer)}
+}
+export async function sendSelfProof(config:ProviderConfig,token:string,format:unknown,fetcher:typeof fetch=fetch):Promise<boolean>{
+ const official=canonicalPilotPhone(config.official)
+ if(!official||!proofToken('/vincular '+token))return false
+ // Reserved prefix intercepts all echoes before audit and finance dispatch.
+ return sendProofText(config,official,'/vincular '+token+'\n\nDFL Finance: copie somente o código para a tela de vinculação no aplicativo. Não compartilhe. Expira em 10 minutos.',format,fetcher)
 }
 
 
@@ -160,19 +170,8 @@ export function roundtripSender(jid:unknown,fromMe:unknown,official:unknown):str
  return matched===target?(fromMe===true?matched:null):(fromMe===false?matched:null)
 }
 export async function sendRoundtripProof(config:ProviderConfig,recipient:unknown,token:string,format:unknown,fetcher:typeof fetch=fetch):Promise<boolean>{
- const {url,key,instance}=config,phone=canonicalPilotPhone(recipient),official=canonicalPilotPhone(config.official)
- if(typeof url!=='string'||typeof key!=='string'||!key||typeof instance!=='string'||!instance||instance.length>128||!phone||!official||!roundtripToken('/teste-finance '+token))return false
- let base:URL
- try{base=new URL(url)}catch{return false}
- if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash)return false
+ if(!roundtripToken('/teste-finance '+token))return false
  // The outbound message is NOT a proof command. Only a deliberate reply can consume it.
  const message='DFL Finance — teste de comunicação sem movimentação financeira.\nResponda nesta conversa com /teste-finance '+token+'\nCódigo de uso único, válido por 10 minutos.'
- const body=format==='v2'?{number:phone,text:message}:format===undefined||format==='v1'?{number:phone,textMessage:{text:message}}:null
- if(!body)return false
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000)
- try{
-  const response=await fetcher(base.href.replace(/\/+$/,'')+'/message/sendText/'+encodeURIComponent(instance),{method:'POST',headers:{apikey:key,'Content-Type':'application/json',Accept:'application/json'},redirect:'error',signal:controller.signal,cache:'no-store',body:JSON.stringify(body)})
-  const payload=asRecord(await limitedProviderJson(response)),msg=asRecord(payload?.key)
-  return !!msg&&msg.fromMe===true&&msg.remoteJid===phone+'@s.whatsapp.net'&&typeof msg.id==='string'&&msg.id.length>0&&msg.id.length<=256&&payload?.status!=='ERROR'
- }catch{return false}finally{clearTimeout(timer)}
+ return sendProofText(config,recipient,message,format,fetcher)
 }
