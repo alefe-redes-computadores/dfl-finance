@@ -217,6 +217,20 @@ await check('FIN-W04 inactive managed link and pending enrollment cannot enter f
   assert.equal(calls.db,1);assert.equal(calls.rpc.length,0)
  }finally{env.DFL_WA_ENROLLMENT_STAGE=old}
 })
+await check('FIN-W04 managed owner dispatch rejects other shared provider instances before audit or writes',async()=>{
+ const changes={DFL_WA_ACCESS_PILOT:'owner-pilot-v1',DFL_WA_ACCESS_PILOT_OWNER_ID:uid,DFL_WA_ENROLLMENT_STAGE:'authorized-v1'}
+ const original=Object.fromEntries(Object.keys(changes).map(k=>[k,env[k]]));Object.assign(env,changes)
+ const previous=globalThis.fetch;globalThis.fetch=async()=>{throw Error('unexpected provider call')}
+ try{
+  for(const instance of [undefined,'wrong-instance','test-extra']){
+   const {client,calls}=mediaClient({accessState:'verified',managed:true,mask:3}),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+   const body={...event,instance,data:{...event.data,message:{conversation:'gastei 45 no posto'}}}
+   assert.equal((await fn(jsonRequest(body))).status,200)
+   assert.deepEqual(calls.tables,['user_phones'])
+   assert.equal(calls.rpc.length,0);assert.equal(calls.updates.length,0);assert.equal(calls.upload,0)
+  }
+ }finally{globalThis.fetch=previous;for(const [key,value] of Object.entries(original))env[key]=value}
+})
 await check('private push endpoint rejects unauthenticated requests before DB',async()=>{
  let queries=0
  const fn=handler('supabase/functions/send-push/index.ts',{from(){queries++;throw Error('unexpected query')}})

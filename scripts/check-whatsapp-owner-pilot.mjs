@@ -127,10 +127,14 @@ assert.equal(issued.expiresInSeconds,600);assert.equal(issued.officialUrl,'https
 assert.match(issued.command,/^\/vincular [0-9a-f]{64}$/)
 assert.deepEqual(lab.calls.rpc,[{name:'wa_pilot_begin',args:{p_owner:owner,p_link:pilotLink,p_hash:await p.proofDigest(issued.command.slice(10))}}])
 assert.ok(!JSON.stringify(lab.calls.rpc).includes(issued.command.slice(10)))
-for(const options of [{flag:''},{instance:''},{officialNumber:''},{actor:other}]){
+for(const [options,expected] of [[{flag:''},503],[{instance:''},503],[{officialNumber:''},503],[{actor:other},403]]){
  lab=isolatedManagement(options)
- assert.equal((await lab.request({action:'begin',linkId:pilotLink,consent:true})).status,503)
+ const denied=await lab.request({action:'begin',linkId:pilotLink,consent:true})
+ assert.equal(denied.status,expected)
  assert.equal(lab.calls.rpc.length,0)
+ assert.equal(lab.calls.deliveries.length,0)
+ assert.equal(lab.calls.reads,0)
+ assert.equal(lab.calls.provider,0)
 }
 lab=isolatedManagement({officialNumber:num})
 snapshot=await (await lab.request({action:'status'})).json()
@@ -369,3 +373,6 @@ assert.equal(res.status,200)
 assert.equal(lab.calls.rpc.at(-1).name,'wa_enroll_set_capabilities')
 assert.equal(lab.calls.rpc.at(-1).args.p_ceiling,31)
 assert.equal((await (await lab.request({action:'status'})).json()).links[0].permissions.mask,7)
+
+// Managed financial dispatch must come from the exact Finance instance, not another shared provider route.
+assert.ok(webhook.includes("wa_enrollment_managed===true&&(!proofInstanceMatches(p.instance,Deno.env.get('EVOLUTION_INSTANCE'))"))

@@ -106,9 +106,9 @@ function ScopedWhatsAppAccessCard(){
  }
  useEffect(()=>{
   if(!newProof)return
-  const timer=window.setTimeout(()=>{setNewProof(null);setMessage('Solicitação expirada. Gere uma nova verificação.')},Math.max(0,newProof.expiresAt-Date.now()))
+  const timer=window.setTimeout(()=>{setNewProof(null);setMessage('Solicitação expirada. Atualize o vínculo antes de gerar uma nova verificação.');void refresh()},Math.max(0,newProof.expiresAt-Date.now()))
   return()=>window.clearTimeout(timer)
- },[newProof])
+ },[newProof,refresh])
  async function beginEnrollment(){
   if(!owner||inFlight.current||!enrollment?.consent||snapshot?.kind!=='server'||!snapshot.status.canEnroll)return
   const phone=normalizeEnrollmentPhone(enrollment.phone);if(!phone)return
