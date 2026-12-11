@@ -13,3 +13,7 @@ insert into auth.users values ('10000000-0000-4000-8000-000000000001'),('1000000
 insert into public.user_phones(id,user_id,phone) values
 ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','5511000000001'),
 ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','5511000000002');
+
+-- Existing conversational state is a separate authority; never inherit an orphan session.
+create table public.bot_sessions(phone text primary key,step text,temp_data jsonb);
+grant select on public.bot_sessions to service_role;

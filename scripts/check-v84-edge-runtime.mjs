@@ -87,7 +87,7 @@ function handler(file, client, webPush={setVapidDetails(){},async sendNotificati
 }
 const uid='00000000-0000-4000-8000-000000000001'
 const event={apikey:env.EVOLUTION_API_KEY,event:'messages.upsert',data:{key:{id:'provider-test',remoteJid:'5511999999999@s.whatsapp.net',fromMe:false},message:{imageMessage:{mimetype:'image/png',fileLength:100}}}}
-function mediaClient({session=null,target=null,accessState='legacy',mask=31}={}){
+function mediaClient({session=null,target=null,accessState='legacy',mask=31,managed=false}={}){
  const calls={db:0,upload:0,remove:0,targetReads:0,updates:[],rpc:[],tables:[]}
  const client={from(table){
   calls.db++;calls.tables.push(table)
@@ -95,14 +95,14 @@ function mediaClient({session=null,target=null,accessState='legacy',mask=31}={})
   const query={select(){return query},eq(){return query},is(){return query},order(){return query},limit(){return query},
    insert(value){mode='insert';body=value;return query},update(value){mode='update';body=value;calls.updates.push({table,value});return query},
    async maybeSingle(){
-    if(table==='user_phones')return{data:{user_id:uid,phone:'5511999999999',wa_access_state:accessState,wa_capability_mask:mask},error:null}
+    if(table==='user_phones')return{data:{user_id:uid,phone:'5511999999999',wa_access_state:accessState,wa_capability_mask:mask,wa_enrollment_managed:managed},error:null}
     if(table==='bot_sessions')return{data:session,error:null}
     if(table==='transactions')return{data:typeof target==='function'?target(++calls.targetReads):target,error:null}
     return{data:null,error:null}
    },async single(){return{data:mode==='insert'?{id:'audit-test'}:body,error:null}},
    then(resolve,reject){return Promise.resolve({data:null,error:null}).then(resolve,reject)},
   };return query
- },async rpc(name,args){calls.rpc.push({name,args});if(name==='dfl_bot_v2_canary_is_locked')return{data:false,error:null};if(name==='wa_pilot_consume_roundtrip')return{data:true,error:null};throw Error('Unexpected financial RPC '+name)},storage:{from(){return{async upload(){calls.upload++;return{error:null}},async remove(){calls.remove++;return{error:null}}}}}}
+ },async rpc(name,args){calls.rpc.push({name,args});if(name==='dfl_bot_v2_canary_is_locked')return{data:false,error:null};if(name==='wa_pilot_consume_roundtrip'||name==='wa_enroll_consume'||name==='wa_roundtrip_consume_eligible')return{data:true,error:null};throw Error('Unexpected financial RPC '+name)},storage:{from(){return{async upload(){calls.upload++;return{error:null}},async remove(){calls.remove++;return{error:null}}}}}}
  return{client,calls}
 }
 await check('missing or wrong webhook credential fails closed before DB access',async()=>{
@@ -206,6 +206,16 @@ await check('FIN-W01 reserved proof is handled before audit, storage, session an
   assert.equal(callsToProvider,2);assert.equal(calls.db,0);assert.equal(calls.upload,0)
   assert.deepEqual(calls.rpc,[{name:'wa_pilot_consume_roundtrip',args:{p_owner:uid,p_phone:'5511999999999',p_hash:await whatsappAccessPolicy.roundtripDigest(code)}}])
  }finally{globalThis.fetch=priorFetch;for(const [k,val] of Object.entries(original))env[k]=val}
+})
+await check('FIN-W04 inactive managed link and pending enrollment cannot enter finance',async()=>{
+ const {client,calls}=mediaClient({accessState:'verified',managed:true,mask:3}),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+ const body={...event,data:{...event.data,message:{conversation:'gastei 45 no posto'}}}
+ const old=env.DFL_WA_ENROLLMENT_STAGE;delete env.DFL_WA_ENROLLMENT_STAGE
+ try{
+  assert.equal((await fn(jsonRequest(body))).status,200);assert.equal(calls.db,1);assert.equal(calls.rpc.length,0)
+  assert.equal((await fn(jsonRequest({...body,data:{...body.data,message:{conversation:'/ativar-finance '+'a'.repeat(64)}}}))).status,200)
+  assert.equal(calls.db,1);assert.equal(calls.rpc.length,0)
+ }finally{env.DFL_WA_ENROLLMENT_STAGE=old}
 })
 await check('private push endpoint rejects unauthenticated requests before DB',async()=>{
  let queries=0

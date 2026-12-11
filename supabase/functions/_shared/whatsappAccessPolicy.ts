@@ -175,3 +175,37 @@ export async function sendRoundtripProof(config:ProviderConfig,recipient:unknown
  const message='DFL Finance — teste de comunicação sem movimentação financeira.\nResponda nesta conversa com /teste-finance '+token+'\nCódigo de uso único, válido por 10 minutos.'
  return sendProofText(config,recipient,message,format,fetcher)
 }
+
+
+/** FIN-W04 explicitly authorized stage; no public rollout or automatic enrollment. */
+export function enrollmentOwners(stage:unknown,primary:unknown,allowlist:unknown):string[]{
+ const owner=pilotOwner(primary)
+ if((stage!=='authorized-v1'&&stage!=='assisted-v1')||!owner)return []
+ if(allowlist===undefined||allowlist==='')return [owner]
+ if(typeof allowlist!=='string'||allowlist.length>800)return []
+ const entries=allowlist.split(',').map(x=>pilotOwner(x.trim()))
+ if(entries.length>20||entries.some(x=>!x))return []
+ return [...new Set([owner,...entries as string[]])]
+}
+export function enrollmentPhone(value:unknown):string|null{
+ if(typeof value!=='string'||value.length>32||!/^\+?[\d ()-]+$/.test(value))return null
+ const digits=value.replace(/\D/g,'')
+ if(value.startsWith('+')&&(!digits.startsWith('55')||digits.length<12))return null
+ const full=digits.length===10||digits.length===11?'55'+digits:digits
+ return /^55[1-9][0-9][0-9]{8,9}$/.test(full)?full:null
+}
+export function enrollmentToken(text:string):string|null{
+ return /^\/ativar-finance ([0-9a-f]{64})$/.exec(text.trim())?.[1]??null
+}
+export function isEnrollmentProof(text:string):boolean{
+ return /^\/?ativar-finance(?:\s|$)/i.test(text.trim())
+}
+export async function enrollmentDigest(token:string):Promise<string>{
+ return proofDigest('wa-enrollment-v1:'+token)
+}
+
+/** Stage 2 limits new users to query/prepare; Stage 3 explicitly permits the full
+ * permission panel for the same bounded, authorized allowlist, never a public rollout. */
+export function enrollmentCeiling(stage:unknown,owner:unknown,primary:unknown):3|31{
+ return pilotOwner(owner)===pilotOwner(primary)&&!!pilotOwner(primary)||stage==='assisted-v1'?31:3
+}

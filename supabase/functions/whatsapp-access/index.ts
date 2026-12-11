@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { readBoundedJson } from '../_shared/requestSecurity.ts';
-import { canonicalPilotPhone, newProofToken, pilotEnabled, proofDigest, pilotOwner, directProofEligible, readProviderTransport, selfProofEligible, selfProofDigest, sendSelfProof, proofToken, validWaMask, roundtripDigest, sendRoundtripProof, proofSendFormat } from '../_shared/whatsappAccessPolicy.ts';
+import { canonicalPilotPhone, newProofToken, pilotEnabled, proofDigest, pilotOwner, directProofEligible, readProviderTransport, selfProofEligible, selfProofDigest, sendSelfProof, proofToken, validWaMask, roundtripDigest, sendRoundtripProof, proofSendFormat, enrollmentOwners, enrollmentPhone, enrollmentDigest, enrollmentCeiling } from '../_shared/whatsappAccessPolicy.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Cache-Control': 'no-store' };
 const json = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{...cors,'Content-Type':'application/json'}});
@@ -24,25 +24,59 @@ Deno.serve(async req => {
     const configuredOwner = pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID'));
     const configuredInstance = Deno.env.get('EVOLUTION_INSTANCE');
     const isPilotOwner=!!configuredOwner&&configuredOwner===user.id.toLowerCase();
-    const configured = enabled && !!official && !!configuredInstance && isPilotOwner;
+    const stage=Deno.env.get('DFL_WA_ENROLLMENT_STAGE');
+    const eligible=enrollmentOwners(stage,configuredOwner,Deno.env.get('DFL_WA_ENROLLMENT_USERS'));
+    const ceiling=enrollmentCeiling(stage,user.id,configuredOwner);
+    const canEnroll=eligible.includes(user.id.toLowerCase());
+    const canManage=isPilotOwner||canEnroll;
+    const configured = enabled && !!official && !!configuredInstance && canManage;
+    const directEligible=(phone:unknown)=>directProofEligible(user.id,user.id,phone,official);
     const selfFlag=Deno.env.get('DFL_WA_SELF_PROOF');
     const selfEligible=(phone:unknown)=>selfProofEligible(user.id,configuredOwner,phone,official,selfFlag);
     const validLink=typeof body.linkId === 'string' && uuid.test(body.linkId);
     const selfToken=typeof body.code==='string'?proofToken('/vincular '+body.code.trim()):null;
-    const shouldCheck = configured && (body.action === 'status' || ((body.action === 'begin'||body.action === 'test_roundtrip') && body.consent === true && validLink) || (body.action === 'confirm_self' && validLink && !!selfToken && selfFlag==='delivery-v1'));
+    const shouldCheck = configured && (body.action === 'status' || (body.action==='begin_enrollment'&&body.consent===true&&canEnroll) || ((body.action === 'begin'||body.action === 'test_roundtrip') && body.consent === true && validLink) || (body.action === 'confirm_self' && validLink && !!selfToken && selfFlag==='delivery-v1'));
     const providerConfig={url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:configuredInstance,official};
     const transport = shouldCheck ? await readProviderTransport(providerConfig,fetch) : 'unverified';
     const ready = configured && transport === 'connected';
     const format=Deno.env.get('DFL_WA_SEND_TEXT_FORMAT');
     const sendReady=proofSendFormat(format)!==null;
     if (body.action === 'status') {
-      const {data,error} = await db.from('user_phones').select('id,phone,wa_access_state,wa_verified_at,wa_revoked_at,wa_capability_mask,wa_capability_revision,wa_roundtrip_at').eq('user_id',user.id);
+      const {data,error} = await db.from('user_phones').select('id,phone,wa_access_state,wa_verified_at,wa_revoked_at,wa_capability_mask,wa_capability_revision,wa_roundtrip_at,wa_capability_ceiling,wa_enrollment_managed').eq('user_id',user.id);
       if (error || !Array.isArray(data)) return json({error:'unavailable'},503);
-      return json({pilot:ready, availability:'not_verified', transport, links:data.map(row=>({id:row.id,masked:canonicalPilotPhone(row.phone)?'••••-'+canonicalPilotPhone(row.phone)!.slice(-4):'Número protegido',state:row.wa_access_state,permissions:row.wa_access_state==='verified'&&validWaMask(row.wa_capability_mask)&&Number.isSafeInteger(row.wa_capability_revision)&&row.wa_capability_revision>=0?{mask:row.wa_capability_mask,revision:row.wa_capability_revision,canManage:isPilotOwner,audioAvailable:Deno.env.get('DFL_WA_AUDIO_ROLLOUT')==='enabled'}:null,roundtripAt:row.wa_access_state==='verified'?row.wa_roundtrip_at:null,canTest:ready&&sendReady&&row.wa_access_state==='verified'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||selfEligible(row.phone)),verifiedAt:row.wa_verified_at,revokedAt:row.wa_revoked_at,canBegin:ready&&row.wa_access_state==='legacy'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||(sendReady&&selfEligible(row.phone))),proofMethod:selfEligible(row.phone)?'self_delivery':'direct',canRevoke:row.wa_access_state==='legacy'||row.wa_access_state==='verified',verificationBlocked:ready&&row.wa_access_state==='legacy'&&canonicalPilotPhone(row.phone)===official&&!selfEligible(row.phone)?'self_chat_requires_independent_proof':null})),officialUrl:ready&&data.some(row=>row.wa_access_state==='verified'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||selfEligible(row.phone)))?'https://wa.me/'+official:null});
+      const pending=await db.from('wa_enrollment_requests').select('target_phone,expires_at,consumed_at').eq('user_id',user.id).maybeSingle();
+      if(pending.error)return json({error:'unavailable'},503);
+      const request=pending.data,validPending=request&&!request.consumed_at&&typeof request.expires_at==='string'&&Date.parse(request.expires_at)>Date.now()&&enrollmentPhone(request.target_phone);
+      const pendingEnrollment=validPending?{masked:'••••-'+String(validPending).slice(-4),expiresAt:request.expires_at}:null;
+      return json({pilot:ready, canEnroll:ready&&canEnroll, pendingEnrollment, availability:'not_verified', transport, links:data.map(row=>({id:row.id,masked:canonicalPilotPhone(row.phone)?'••••-'+canonicalPilotPhone(row.phone)!.slice(-4):'Número protegido',state:row.wa_access_state,permissions:row.wa_access_state==='verified'&&validWaMask(row.wa_capability_mask)&&Number.isSafeInteger(row.wa_capability_revision)&&row.wa_capability_revision>=0?{mask:row.wa_enrollment_managed===true&&!isPilotOwner?(canEnroll?row.wa_capability_mask&ceiling:0):row.wa_capability_mask,revision:row.wa_capability_revision,canManage:isPilotOwner||(canEnroll&&row.wa_enrollment_managed===true),ceiling:row.wa_enrollment_managed===true?ceiling:row.wa_capability_ceiling===3?3:31,audioAvailable:Deno.env.get('DFL_WA_AUDIO_ROLLOUT')==='enabled'}:null,roundtripAt:row.wa_access_state==='verified'?row.wa_roundtrip_at:null,canTest:ready&&sendReady&&row.wa_access_state==='verified'&&(directEligible(row.phone)||selfEligible(row.phone)),verifiedAt:row.wa_verified_at,revokedAt:row.wa_revoked_at,canBegin:ready&&isPilotOwner&&row.wa_access_state==='legacy'&&(directProofEligible(user.id,configuredOwner,row.phone,official)||(sendReady&&selfEligible(row.phone))),proofMethod:selfEligible(row.phone)?'self_delivery':'direct',canRevoke:row.wa_access_state==='legacy'||row.wa_access_state==='verified',verificationBlocked:ready&&row.wa_access_state==='legacy'&&canonicalPilotPhone(row.phone)===official&&!selfEligible(row.phone)?'self_chat_requires_independent_proof':null})),officialUrl:ready&&data.some(row=>row.wa_access_state==='verified'&&(directEligible(row.phone)||selfEligible(row.phone)))?'https://wa.me/'+official:null});
+    }
+    if(body.action==='history'){
+      const {data,error}=await db.from('whatsapp_messages').select('id,message_type,status,created_at,processed_at').eq('user_id',user.id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(30);
+      if(error||!Array.isArray(data))return json({error:'unavailable'},503);
+      return json({entries:data.map(row=>({id:row.id,type:row.message_type,status:row.status,createdAt:row.created_at,processedAt:row.processed_at}))});
+    }
+    if(body.action==='begin_enrollment'){
+      if(!canEnroll)return json({error:'not_available'},403);
+      if(body.consent!==true)return json({error:'consent_required'},400);
+      const phone=enrollmentPhone(body.phone);
+      const replace=body.replaceLinkId===null?null:typeof body.replaceLinkId==='string'&&uuid.test(body.replaceLinkId)?body.replaceLinkId:undefined;
+      if(!phone||replace===undefined||phone===official)return json({error:'invalid_request'},400);
+      if(!ready||!official)return json({error:'pilot_unavailable'},503);
+      const proof=newProofToken();
+      const {data,error}=await db.rpc('wa_enroll_begin',{p_owner:user.id,p_phone:phone,p_replace:replace,p_hash:await enrollmentDigest(proof)});
+      if(error)return json({error:'unavailable'},503);
+      if(data!==true)return json({error:'not_available_or_cooldown'},409);
+      return json({command:'/ativar-finance '+proof,expiresInSeconds:600,officialUrl:'https://wa.me/'+official});
+    }
+    if(body.action==='cancel_enrollment'){
+      if(body.confirm!==true)return json({error:'invalid_request'},400);
+      const {error}=await db.rpc('wa_enroll_cancel',{p_owner:user.id});
+      return error?json({error:'unavailable'},503):json({state:'cancelled'});
     }
     if (typeof body.linkId !== 'string' || !uuid.test(body.linkId)) return json({error:'invalid_request'},400);
     if (body.action === 'begin') {
       if (body.consent !== true) return json({error:'consent_required'},400);
+      if(!isPilotOwner)return json({error:'not_available'},403);
       if (!ready || !official) return json({error:'pilot_unavailable'},503);
       const {data:link,error:linkError}=await db.from('user_phones').select('phone,wa_access_state').eq('user_id',user.id).eq('id',body.linkId).maybeSingle();
       if(linkError) return json({error:'unavailable'},503);
@@ -81,7 +115,7 @@ Deno.serve(async req => {
       const {data:link,error:linkError}=await db.from('user_phones').select('phone,wa_access_state').eq('user_id',user.id).eq('id',body.linkId).maybeSingle();
       if(linkError)return json({error:'unavailable'},503);
       const phone=canonicalPilotPhone(link?.phone);
-      if(!link||link.wa_access_state!=='verified'||!phone||!(directProofEligible(user.id,configuredOwner,phone,official)||selfEligible(phone)))return json({error:'not_available'},409);
+      if(!link||link.wa_access_state!=='verified'||!phone||!(directEligible(phone)||selfEligible(phone)))return json({error:'not_available'},409);
       const secret=newProofToken(),hash=await roundtripDigest(secret);
       const start=await db.rpc('wa_pilot_begin_roundtrip',{p_owner:user.id,p_link:body.linkId,p_phone:phone,p_hash:hash});
       if(start.error)return json({error:'unavailable'},503);
@@ -92,9 +126,15 @@ Deno.serve(async req => {
       return json({state:'awaiting_reply',expiresInSeconds:600});
     }
     if(body.action==='set_permissions'){
-      if(!isPilotOwner)return json({error:'not_available'},403);
+      if(!canManage)return json({error:'not_available'},403);
       if(body.confirm!==true||!validWaMask(body.mask)||!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0||body.expectedRevision>2147483647)return json({error:'invalid_request'},400);
-      const {data,error}=await db.rpc('wa_pilot_set_capabilities',{p_owner:user.id,p_link:body.linkId,p_expected_revision:body.expectedRevision,p_mask:body.mask});
+      const args={p_owner:user.id,p_link:body.linkId,p_expected_revision:body.expectedRevision,p_mask:body.mask};
+      const owned=await db.from('user_phones').select('wa_enrollment_managed,wa_access_state').eq('user_id',user.id).eq('id',body.linkId).maybeSingle();
+      if(owned.error)return json({error:'unavailable'},503);
+      if(!owned.data||owned.data.wa_access_state!=='verified')return json({error:'conflict_or_not_available'},409);
+      if(!isPilotOwner&&owned.data.wa_enrollment_managed!==true)return json({error:'not_available'},403);
+      if(owned.data.wa_enrollment_managed===true&&(body.mask&ceiling)!==body.mask)return json({error:'not_available'},403);
+      const {data,error}=owned.data.wa_enrollment_managed===true?await db.rpc('wa_enroll_set_capabilities',{...args,p_ceiling:ceiling}):await db.rpc('wa_pilot_set_capabilities',args);
       if(error)return json({error:'unavailable'},503);
       if(!data||!validWaMask(data.mask)||data.mask!==body.mask||!Number.isSafeInteger(data.revision)||data.revision<body.expectedRevision||data.revision>body.expectedRevision+1)return json({error:'conflict_or_not_available'},409);
       return json({permissions:{mask:data.mask,revision:data.revision}});

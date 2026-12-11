@@ -132,3 +132,47 @@ begin
 end $wa_assert$;
 reset role;
 select 'FIN-W01 roundtrip evidence PASS' as result;
+
+-- FIN-W04: synthetic proof, replacement, isolation, session fence, capability ceilings.
+update public.user_phones set wa_access_state='verified',wa_revoked_at=null,wa_capability_mask=3 where id='20000000-0000-4000-8000-000000000001';
+insert into auth.users values ('10000000-0000-4000-8000-000000000003');
+insert into public.bot_sessions values ('5511999990002','TX_CONFIRM','{}');
+do $wa_assert$ begin
+ if has_table_privilege('authenticated','public.wa_enrollment_requests','SELECT') or has_function_privilege('authenticated','public.wa_enroll_begin(uuid,text,uuid,text)','EXECUTE') or has_function_privilege('anon','public.wa_enroll_consume(text,text,uuid[],uuid,boolean)','EXECUTE') then raise exception 'enrollment client privilege'; end if;
+end $wa_assert$;
+set role service_role;
+do $wa_assert$
+declare a uuid:='10000000-0000-4000-8000-000000000001';b uuid:='10000000-0000-4000-8000-000000000002';c uuid:='10000000-0000-4000-8000-000000000003';
+la uuid:='20000000-0000-4000-8000-000000000001';pn text:='5511999990001';h text:=repeat('a',64);h2 text:=repeat('b',64);new_id uuid;
+begin
+ if public.wa_enroll_begin(b,pn,la,h) is distinct from false then raise exception 'cross owner replacement'; end if;
+ if public.wa_enroll_begin(a,pn,null,h) is distinct from false then raise exception 'active link bypass'; end if;
+ if public.wa_enroll_begin(a,'5511999990002',la,h) is distinct from false then raise exception 'old session inherited'; end if;
+ if public.wa_enroll_begin(a,'5511000000002',la,h) is distinct from false then raise exception 'reserved number reused'; end if;
+ if public.wa_enroll_begin(a,pn,la,h) is distinct from true then raise exception 'replacement issue'; end if;
+ if public.wa_enroll_begin(a,pn,la,h2) is distinct from false then raise exception 'cooldown bypass'; end if;
+ if not exists(select 1 from public.user_phones where id=la and wa_access_state='verified') then raise exception 'old link revoked before proof'; end if;
+ if exists(select 1 from public.user_phones where phone=pn) then raise exception 'pending link entered authority'; end if;
+ if public.wa_enroll_consume(pn,h,array[b],a) is distinct from false then raise exception 'ineligible owner'; end if;
+ if public.wa_enroll_consume(pn,h2,array[a],a) is distinct from false then raise exception 'wrong proof'; end if;
+ if public.wa_enroll_consume(pn,h,array[a],a) is distinct from true then raise exception 'replacement proof'; end if;
+ if not exists(select 1 from public.user_phones where id=la and wa_access_state='revoked') then raise exception 'old link not revoked'; end if;
+ if not exists(select 1 from public.user_phones where phone=pn and user_id=a and wa_access_state='verified' and wa_capability_mask=3 and wa_capability_ceiling=31 and wa_enrollment_managed) then raise exception 'new owner authority invalid'; end if;
+ if public.wa_enroll_consume(pn,h,array[a],a) is distinct from false then raise exception 'enrollment replay'; end if;
+ if public.wa_enroll_begin(c,'5511999990003',null,h2) is distinct from true then raise exception 'new account request'; end if;
+ if public.wa_enroll_consume('5511999990003',h2,array[a,c],a) is distinct from true then raise exception 'new account proof'; end if;
+ select id into new_id from public.user_phones where user_id=c and phone='5511999990003' and wa_access_state='verified' and wa_capability_mask=1 and wa_capability_ceiling=3;
+ if new_id is null then raise exception 'new account authority invalid'; end if;
+ if public.wa_pilot_set_capabilities(c,new_id,0,7) is not null then raise exception 'ceiling escalation'; end if;
+ if public.wa_pilot_set_capabilities(c,new_id,0,3) is distinct from '{"mask":3,"revision":1}'::jsonb then raise exception 'authorized preparation'; end if;
+ if public.wa_roundtrip_consume_eligible('5511999990003',h,array[a]) is distinct from false then raise exception 'foreign roundtrip'; end if;
+ if public.wa_enroll_set_capabilities(c,new_id,1,7,3) is not null then raise exception 'stage 2 ceiling escalation'; end if;
+ if public.wa_enroll_set_capabilities(a,new_id,1,7,31) is not null then raise exception 'foreign ceiling escalation'; end if;
+ if public.wa_enroll_set_capabilities(c,new_id,1,7,31) is distinct from '{"mask":7,"revision":2}'::jsonb then raise exception 'authorized assisted permission save'; end if;
+ if public.wa_enroll_set_capabilities(c,new_id,2,3,3) is distinct from '{"mask":3,"revision":3}'::jsonb then raise exception 'stage rollback permission save'; end if;
+ if public.wa_enroll_begin(b,'5511999990004',null,repeat('c',64)) is distinct from true then raise exception 'cancel fixture'; end if;
+ if public.wa_enroll_cancel(b) is distinct from true then raise exception 'cancel failed'; end if;
+ if public.wa_enroll_consume('5511999990004',repeat('c',64),array[a,b],a) is distinct from false then raise exception 'cancelled proof accepted'; end if;
+end $wa_assert$;
+reset role;
+select 'FIN-W04 enrollment/replace/ceiling PASS' as result;

@@ -41,7 +41,9 @@ assert.ok(sql.includes('security invoker'))
 assert.ok(sql.includes('consumed_at is null and expires_at>now()'))
 assert.ok(sql.includes('for update'))
 assert.ok(sql.includes('revoke all on public.wa_access_challenges from public, anon, authenticated'))
-assert.ok(!/insert\s+into\s+public\.user_phones/i.test(sql))
+const enrollSQL=sql.slice(sql.indexOf('create function public.wa_enroll_consume('),sql.indexOf('create function public.wa_enroll_cancel('))
+assert.equal((sql.match(/insert\s+into\s+public\.user_phones/gi)||[]).length,1)
+assert.ok(enrollSQL.includes('insert into public.user_phones')&&enrollSQL.includes('wa_pilot_revoke')&&enrollSQL.includes('consumed_at is null and expires_at>now()'))
 const api=fs.readFileSync('supabase/functions/whatsapp-access/index.ts','utf8')
 assert.ok(api.includes('db.auth.getUser(token)'))
 assert.ok(api.includes('p_owner:user.id'))
@@ -69,21 +71,22 @@ function loadActual(file,imports,deno,fetcher=async()=>{throw Error('Unexpected 
 const security=loadActual('supabase/functions/_shared/requestSecurity.ts',{}, {})
 const pilotLink='20000000-0000-4000-8000-000000000001',foreignLink='20000000-0000-4000-8000-000000000002'
 const official='5511000000003'
-function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,selfFlag='',sendFailure=false,mask=31,revision=0,roundtripAt=null,sendFormat=undefined}={}){
- const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null,wa_capability_mask:mask,wa_capability_revision:revision,wa_roundtrip_at:roundtripAt},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
+function isolatedManagement({actor=owner,anonymous=false,flag='owner-pilot-v1',officialNumber=official,instance='finance-lab',state='legacy',phone=num,failRead=false,failRpc=false,providerState='open',providerOwner=officialNumber,providerFailure=false,selfFlag='',sendFailure=false,mask=31,revision=0,roundtripAt=null,sendFormat=undefined,stage=undefined,allowlist=undefined,ceiling=31,pendingRequest=null,managed=false}={}){
+ const rows=[{id:pilotLink,user_id:owner,phone,wa_access_state:state,wa_verified_at:null,wa_revoked_at:null,wa_capability_mask:mask,wa_capability_revision:revision,wa_roundtrip_at:roundtripAt,wa_capability_ceiling:ceiling,wa_enrollment_managed:managed},{id:foreignLink,user_id:other,phone:'5511000000004',wa_access_state:'legacy'}]
  const calls={auth:0,reads:0,rpc:[],provider:0,deliveries:[]}
  const db={
   auth:{async getUser(token){calls.auth++;return token==='synthetic-session'?{data:{user:{id:actor,is_anonymous:anonymous}},error:null}:{data:{user:null},error:{message:'denied'}}}},
   from(table){
-   assert.equal(table,'user_phones');calls.reads++
+   assert.ok(['user_phones','whatsapp_messages','wa_enrollment_requests'].includes(table));calls.reads++
+   const sourceRows=table==='user_phones'?rows:table==='wa_enrollment_requests'?(pendingRequest?[{...pendingRequest,user_id:owner}]:[]):[{id:pilotLink,user_id:owner,message_type:'text',status:'extracted',created_at:'2026-01-01T00:00:00Z',processed_at:null,message_text:'private-content'},{id:foreignLink,user_id:other,message_type:'audio',status:'ignored',created_at:'2026-01-01T00:00:00Z',processed_at:null,message_text:'foreign-content'}]
    const filters={}
-   const result=()=>({data:rows.filter(row=>Object.entries(filters).every(([key,value])=>row[key]===value)),error:failRead?{message:'synthetic read failure'}:null})
-   const query={select(){return query},eq(key,value){filters[key]=value;return query},async maybeSingle(){const v=result();return {data:v.data[0]??null,error:v.error}},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}}
+   const result=()=>({data:sourceRows.filter(row=>Object.entries(filters).every(([key,value])=>row[key]===value)),error:failRead?{message:'synthetic read failure'}:null})
+   const query={select(){return query},order(){return query},limit(){return query},eq(key,value){filters[key]=value;return query},async maybeSingle(){const v=result();return {data:v.data[0]??null,error:v.error}},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}}
    return query
   },
-  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke','wa_pilot_begin_self','wa_pilot_ack_self','wa_pilot_consume_self','wa_pilot_set_capabilities','wa_pilot_begin_roundtrip','wa_pilot_ack_roundtrip'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);if(name==='wa_pilot_set_capabilities'){if(failRpc||!row||row.wa_access_state!=='verified'||row.wa_capability_revision!==args.p_expected_revision||!p.validWaMask(args.p_mask))return{data:null,error:failRpc?{message:'synthetic write failure'}:null};if(row.wa_capability_mask!==args.p_mask){row.wa_capability_mask=args.p_mask;row.wa_capability_revision++}return{data:{mask:row.wa_capability_mask,revision:row.wa_capability_revision},error:null}}return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
+  async rpc(name,args){calls.rpc.push({name,args});assert.ok(['wa_pilot_begin','wa_pilot_revoke','wa_pilot_begin_self','wa_pilot_ack_self','wa_pilot_consume_self','wa_pilot_set_capabilities','wa_pilot_begin_roundtrip','wa_pilot_ack_roundtrip','wa_enroll_begin','wa_enroll_cancel','wa_enroll_set_capabilities'].includes(name));const row=rows.find(r=>r.id===args.p_link&&r.user_id===args.p_owner);if(name==='wa_enroll_begin')return{data:!failRpc&&(args.p_replace===null?!rows.some(r=>r.user_id===args.p_owner&&r.wa_access_state!=='revoked'):rows.some(r=>r.user_id===args.p_owner&&r.id===args.p_replace&&r.wa_access_state!=='revoked')),error:failRpc?{message:'synthetic write failure'}:null};if(name==='wa_enroll_cancel')return{data:true,error:null};if(name==='wa_pilot_set_capabilities'||name==='wa_enroll_set_capabilities'){if(failRpc||!row||row.wa_access_state!=='verified'||row.wa_capability_revision!==args.p_expected_revision||!p.validWaMask(args.p_mask)||(args.p_mask&(args.p_ceiling??row.wa_capability_ceiling??31))!==args.p_mask)return{data:null,error:failRpc?{message:'synthetic write failure'}:null};if(row.wa_capability_mask!==args.p_mask||(args.p_ceiling!==undefined&&row.wa_capability_ceiling!==args.p_ceiling)){row.wa_capability_mask=args.p_mask;if(args.p_ceiling!==undefined)row.wa_capability_ceiling=args.p_ceiling;row.wa_capability_revision++}return{data:{mask:row.wa_capability_mask,revision:row.wa_capability_revision},error:null}}return {data:!failRpc&&!!row&&row.wa_access_state!=='revoked',error:failRpc?{message:'synthetic write failure'}:null}}
  }
- const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_SELF_PROOF:selfFlag,DFL_WA_SEND_TEXT_FORMAT:sendFormat,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance,EVOLUTION_API_URL:'https://provider.invalid',EVOLUTION_API_KEY:'provider-synthetic-only'}
+ const env={SUPABASE_URL:'https://finance.invalid',SUPABASE_SERVICE_ROLE_KEY:'synthetic-only',DFL_WA_ACCESS_PILOT:flag,DFL_WA_SELF_PROOF:selfFlag,DFL_WA_SEND_TEXT_FORMAT:sendFormat,DFL_WA_ENROLLMENT_STAGE:stage,DFL_WA_ENROLLMENT_USERS:allowlist,DFL_WA_OFFICIAL_NUMBER:officialNumber,DFL_WA_ACCESS_PILOT_OWNER_ID:owner,EVOLUTION_INSTANCE:instance,EVOLUTION_API_URL:'https://provider.invalid',EVOLUTION_API_KEY:'provider-synthetic-only'}
  let handler
  loadActual('supabase/functions/whatsapp-access/index.ts',{
   'https://esm.sh/@supabase/supabase-js@2':{createClient:(url,key)=>{assert.equal(url,env.SUPABASE_URL);assert.equal(key,env.SUPABASE_SERVICE_ROLE_KEY);return db}},
@@ -220,7 +223,7 @@ assert.equal((webhook.match(/if\(!waAllows\(u,"execute"\)\)return await denyWa\(
 assert.ok(webhook.includes('if(!waAllows(u,"execute")&&(v2Mode||sd.recurrence))'))
 lab=isolatedManagement({state:'verified'})
 snapshot=await (await lab.request({action:'status'})).json()
-assert.deepEqual(snapshot.links[0].permissions,{mask:31,revision:0,canManage:true,audioAvailable:false})
+assert.deepEqual(snapshot.links[0].permissions,{mask:31,revision:0,canManage:true,ceiling:31,audioAvailable:false})
 for(const invalid of [-1,32,2,4,8,5,9,1.5,'31',null]){
  assert.equal((await lab.request({action:'set_permissions',linkId:pilotLink,mask:invalid,expectedRevision:0,confirm:true})).status,400)
 }
@@ -307,3 +310,62 @@ for(const opts of [{officialNumber:num,selfFlag:'delivery-v1',sendFormat:'invali
  assert.equal(lab.calls.deliveries.length,0)
 }
 console.log('FIN-W01/W02 common send contract, explicit version and no retry PASS')
+
+assert.deepEqual(p.enrollmentOwners(undefined,owner,other),[])
+assert.deepEqual(p.enrollmentOwners('authorized-v1',owner,other),[owner,other])
+assert.deepEqual(p.enrollmentOwners('authorized-v1',owner,'bad'),[])
+assert.equal(p.enrollmentPhone('(11) 99999-0001'),'5511999990001')
+assert.equal(p.enrollmentPhone('invalid'),null)
+assert.notEqual(await p.enrollmentDigest(token),await p.proofDigest(token))
+lab=isolatedManagement()
+assert.equal((await lab.request({action:'begin_enrollment',phone:'5511999990001',replaceLinkId:pilotLink,consent:true})).status,403)
+assert.equal(lab.calls.rpc.length,0)
+lab=isolatedManagement({stage:'authorized-v1'})
+assert.equal((await (await lab.request({action:'status'})).json()).canEnroll,true)
+assert.equal((await lab.request({action:'begin_enrollment',phone:'5511999990001',replaceLinkId:pilotLink,consent:false})).status,400)
+assert.equal((await lab.request({action:'begin_enrollment',phone:official,replaceLinkId:pilotLink,consent:true})).status,400)
+assert.equal((await lab.request({action:'begin_enrollment',phone:'5511999990001',replaceLinkId:foreignLink,consent:true})).status,409)
+res=await lab.request({action:'begin_enrollment',phone:'(11) 99999-0001',replaceLinkId:pilotLink,consent:true})
+assert.equal(res.status,200)
+const enrollment=await res.json()
+const enrollmentCode=p.enrollmentToken(enrollment.command)
+assert.ok(enrollmentCode);assert.equal(enrollment.expiresInSeconds,600)
+assert.equal(lab.calls.deliveries.length,0)
+assert.deepEqual(lab.calls.rpc.at(-1),{name:'wa_enroll_begin',args:{p_owner:owner,p_phone:'5511999990001',p_replace:pilotLink,p_hash:await p.enrollmentDigest(enrollmentCode)}})
+assert.equal((await lab.request({action:'cancel_enrollment',confirm:true})).status,200)
+lab=isolatedManagement({stage:'authorized-v1',actor:other,allowlist:other})
+assert.equal((await (await lab.request({action:'status'})).json()).canEnroll,true)
+assert.equal((await lab.request({action:'begin_enrollment',phone:'5511999990001',replaceLinkId:pilotLink,consent:true})).status,409)
+lab=isolatedManagement({stage:'authorized-v1',actor:other})
+assert.equal((await lab.request({action:'begin_enrollment',phone:'5511999990001',replaceLinkId:foreignLink,consent:true})).status,403)
+lab=isolatedManagement({state:'verified',mask:3,ceiling:3})
+assert.equal((await lab.request({action:'set_permissions',linkId:pilotLink,mask:7,expectedRevision:0,confirm:true})).status,409)
+for(const actor of [owner,other]){
+ lab=isolatedManagement({actor})
+ res=await lab.request({action:'history',ownerId:actor===owner?other:owner})
+ assert.equal(res.status,200)
+ const result=await res.json()
+ assert.equal(result.entries.length,1)
+ assert.equal(result.entries[0].id,actor===owner?pilotLink:foreignLink)
+ assert.ok(!JSON.stringify(result).includes('private-content')&&!JSON.stringify(result).includes('foreign-content'))
+}
+console.log('FIN-W04 staged enrollment, owner boundary, history privacy PASS (synthetic)')
+
+lab=isolatedManagement({pendingRequest:{target_phone:'5511999990001',expires_at:new Date(Date.now()+600000).toISOString(),consumed_at:null}})
+snapshot=await (await lab.request({action:'status'})).json()
+assert.equal(snapshot.pendingEnrollment.masked,'••••-0001')
+assert.ok(!JSON.stringify(snapshot).includes('5511999990001'))
+lab=isolatedManagement({actor:other,pendingRequest:{target_phone:'5511999990001',expires_at:new Date(Date.now()+600000).toISOString(),consumed_at:null}})
+assert.equal((await (await lab.request({action:'status'})).json()).pendingEnrollment,null)
+
+assert.deepEqual(p.enrollmentOwners('assisted-v1',owner,other),[owner,other])
+assert.equal(p.enrollmentCeiling('authorized-v1',other,owner),3)
+assert.equal(p.enrollmentCeiling('assisted-v1',other,owner),31)
+assert.equal(p.enrollmentCeiling(undefined,owner,owner),31)
+assert.equal(p.enrollmentPhone('+1 202 555 0123'),null)
+lab=isolatedManagement({state:'verified',mask:3,ceiling:3,managed:true,stage:'assisted-v1'})
+res=await lab.request({action:'set_permissions',linkId:pilotLink,mask:7,expectedRevision:0,confirm:true})
+assert.equal(res.status,200)
+assert.equal(lab.calls.rpc.at(-1).name,'wa_enroll_set_capabilities')
+assert.equal(lab.calls.rpc.at(-1).args.p_ceiling,31)
+assert.equal((await (await lab.request({action:'status'})).json()).links[0].permissions.mask,7)

@@ -1,4 +1,4 @@
-import {parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl,parseWhatsAppPermissions,validWhatsAppMask,changeWhatsAppPermission,parseWhatsAppPermissionAck,parseRoundtripAck} from '@/lib/whatsappAccessClient'
+import {parseWhatsAppStatus,parseWhatsAppChallenge,parseSelfDeliveryChallenge,parseSelfProofInput,safeWhatsAppUrl,parseWhatsAppPermissions,validWhatsAppMask,changeWhatsAppPermission,parseWhatsAppPermissionAck,parseRoundtripAck,normalizeEnrollmentPhone,parseEnrollmentChallenge,parseWaHistory} from '@/lib/whatsappAccessClient'
 const id='10000000-0000-4000-8000-000000000001',url='https://wa.me/5511000000001'
 const base={pilot:true,availability:'not_verified',transport:'connected',links:[{id,masked:'••••-0001',state:'legacy',canBegin:true,canRevoke:true}],officialUrl:url}
 test('legacy is not verified and has no general conversation route',()=>{
@@ -65,4 +65,21 @@ test('communication proof is distinct from transport and activation',()=>{
  expect(parseRoundtripAck({state:'awaiting_reply',expiresInSeconds:600})).toBe(true)
  expect(parseRoundtripAck({state:'awaiting_reply',expiresInSeconds:600,token:'secret'})).toBe(false)
  expect(parseRoundtripAck({state:'verified',expiresInSeconds:600})).toBe(false)
+})
+
+test('controlled enrollment and private metadata history',()=>{
+ expect(normalizeEnrollmentPhone('(11) 99999-0001')).toBe('5511999990001')
+ expect(normalizeEnrollmentPhone('+55 11 99999-0001')).toBe('5511999990001')
+ expect(normalizeEnrollmentPhone('+1 202 555 0123')).toBeNull()
+ expect(normalizeEnrollmentPhone('5511999990001;invalid')).toBeNull()
+ const command='/ativar-finance '+'a'.repeat(64)
+ expect(parseEnrollmentChallenge({command,officialUrl:url,expiresInSeconds:600},1000)).toEqual({command,officialUrl:url,expiresAt:601000})
+ expect(parseEnrollmentChallenge({command:'/vincular '+'a'.repeat(64),officialUrl:url,expiresInSeconds:600})).toBeNull()
+ expect(parseWhatsAppStatus({...base,canEnroll:true})?.canEnroll).toBe(true)
+ expect(parseWhatsAppStatus({...base,pilot:false,canEnroll:true})?.canEnroll).toBe(false)
+ expect(parseWhatsAppPermissions({mask:7,revision:0,canManage:true,audioAvailable:false,ceiling:3})).toBeNull()
+ expect(parseWhatsAppPermissions({mask:3,revision:0,canManage:true,audioAvailable:false,ceiling:3})?.ceiling).toBe(3)
+ const createdAt='2026-01-01T00:00:00Z'
+ expect(parseWaHistory({entries:[{id,type:'text',status:'extracted',createdAt,processedAt:null,message_text:'private'}]})).toEqual([{id,type:'text',status:'extracted',createdAt,processedAt:null}])
+ expect(parseWaHistory({entries:[{id,type:'text',status:'extracted',createdAt:'bad'}]})).toBeNull()
 })

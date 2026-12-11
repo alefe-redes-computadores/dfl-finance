@@ -1,7 +1,7 @@
 import { atomicBotSingle, atomicBotFinalize } from '../_shared/atomicBotSingle.ts';
 import { handoffAtomicV2, recoverAtomicV2Handoff } from '../_shared/atomicV2WebhookHandoff.ts';
 import { trustedWebhook, readBoundedJson, receiptMimeMatches } from '../_shared/requestSecurity.ts';
-import { proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot, pilotOwner, proofInstanceMatches, canonicalPilotPhone, readProviderTransport, waAllows, waFullText, waSessionCapability, validWaMask, type WaCapability, isRoundtripProof, roundtripToken, roundtripSender, roundtripDigest } from '../_shared/whatsappAccessPolicy.ts';
+import { proofSender, proofToken, proofDigest, isPilotProof, pilotEnabled, canEnterExistingBot, pilotOwner, proofInstanceMatches, canonicalPilotPhone, readProviderTransport, waAllows, waFullText, waSessionCapability, validWaMask, type WaCapability, isRoundtripProof, roundtripToken, roundtripSender, roundtripDigest, enrollmentOwners, enrollmentToken, isEnrollmentProof, enrollmentDigest, enrollmentCeiling } from '../_shared/whatsappAccessPolicy.ts';
 import { audioFeatureEnabled, inspectWhatsAppAudio, transcribeWhatsAppAudio } from '../_shared/whatsappAudioIngress.ts';
 import { buildFinancePace } from '../_shared/financePace.ts';
 import { buildFinancePlanning, normalizePlanningGroups, normalizePlanningReserves, normalizePlanningFlexLimits } from '../_shared/financePlanning.ts';
@@ -217,7 +217,7 @@ const merchantKey=(s:string)=>N(s).replace(/r?\$?\s*\d+[\d.,]*/g," ").replace(/\
 const allAccs=async(u:string)=>{const r=await db.from("accounts").select("id,name,balance,context").eq("user_id",u).eq("is_archived",false).order("name");return r.data||[]};
 async function learnCategory(u:string,description:string,categoryId:string|null){const key=merchantKey(description);if(!key||!categoryId)return;const q=await db.from("categorization_rules").select("id").eq("user_id",u).eq("match_text",key).maybeSingle();if(q.data)await db.from("categorization_rules").update({category_id:categoryId,confidence:1,last_used_at:new Date().toISOString()}).eq("id",q.data.id);else await db.from("categorization_rules").insert({user_id:u,match_text:key,category_id:categoryId,confidence:1,last_used_at:new Date().toISOString()})}
 async function uid(seed:string){const h=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(seed))),d=h.slice(0,16);d[6]=(d[6]&15)|80;d[8]=(d[8]&63)|128;const x=[...d].map(b=>b.toString(16).padStart(2,"0")).join("");return`${x.slice(0,8)}-${x.slice(8,12)}-${x.slice(12,16)}-${x.slice(16,20)}-${x.slice(20)}`}
-async function userFor(x:string){let r=await db.from("user_phones").select("user_id,phone,phone_id,name,wa_access_state,wa_capability_mask").eq("phone",x).maybeSingle();if(r.error)throw r.error;if(r.data)return canEnterExistingBot(r.data.wa_access_state)?r.data:null;r=await db.from("user_phones").select("user_id,phone,phone_id,name,wa_access_state,wa_capability_mask").eq("phone_id",x).maybeSingle();if(r.error)throw r.error;return r.data&&canEnterExistingBot(r.data.wa_access_state)?r.data:null}
+async function userFor(x:string){let r=await db.from("user_phones").select("user_id,phone,phone_id,name,wa_access_state,wa_capability_mask,wa_enrollment_managed").eq("phone",x).maybeSingle();if(r.error)throw r.error;if(r.data)return canEnterExistingBot(r.data.wa_access_state)?r.data:null;r=await db.from("user_phones").select("user_id,phone,phone_id,name,wa_access_state,wa_capability_mask,wa_enrollment_managed").eq("phone_id",x).maybeSingle();if(r.error)throw r.error;return r.data&&canEnterExistingBot(r.data.wa_access_state)?r.data:null}
 async function send(to:string,text:string){const r=await fetch(`${Deno.env.get("EVOLUTION_API_URL")}/message/sendText/${Deno.env.get("EVOLUTION_INSTANCE")}`,{method:"POST",headers:{"Content-Type":"application/json",apikey:Deno.env.get("EVOLUTION_API_KEY")!},body:JSON.stringify({number:to,textMessage:{text}})});if(!r.ok)throw Error(`Evolution ${r.status}`);return text}
 async function save(phone:string,step:string,temp_data:any){const{error}=await db.from("bot_sessions").upsert({phone,step,temp_data},{onConflict:"phone"});if(error)throw error}
 /* V157: lifecycle seguro de comprovante mantido temporariamente na sessão. */
@@ -512,6 +512,18 @@ const waDeniedText="🔒 Esta ação não está autorizada para o WhatsApp. Revi
 const waHelpText="🤖 DFL Finance: consulte as permissões do seu WhatsApp no aplicativo. Ações não autorizadas continuam bloqueadas.";
 const waPingText="🤖 DFL Finance: canal respondeu. Consulte as permissões no aplicativo.";
 if(text===waDeniedText||text===waHelpText||text===waPingText)return new Response("OK");
+// FIN-W04 proof is distinct from old enrollment; no pending account has bot authority.
+const enrollmentStage=Deno.env.get('DFL_WA_ENROLLMENT_STAGE');
+const eligibleEnrollmentOwners=enrollmentOwners(enrollmentStage,Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID'),Deno.env.get('DFL_WA_ENROLLMENT_USERS'));
+if(isEnrollmentProof(text)){
+ const primary=pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID')),official=canonicalPilotPhone(Deno.env.get('DFL_WA_OFFICIAL_NUMBER'));
+ const number=proofSender(raw,p.data?.key?.fromMe),token=enrollmentToken(text);
+ if(!primary||!official||!eligibleEnrollmentOwners.length||!number||number===official||!token||!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!proofInstanceMatches(p.instance,Deno.env.get('EVOLUTION_INSTANCE')))return new Response("OK");
+ if(await readProviderTransport({url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response("OK");
+ const result=await db.rpc('wa_enroll_consume',{p_phone:number,p_hash:await enrollmentDigest(token),p_eligible:eligibleEnrollmentOwners,p_primary_owner:primary,p_assisted:enrollmentStage==='assisted-v1'});
+ if(result.error)throw Error('WA_ENROLLMENT_UNAVAILABLE');
+ return new Response("OK");
+}
 // FIN-W01 reserved probe and its outbound echo never enter audit, AI, media or finance.
 if(text.startsWith("DFL Finance — teste de comunicação sem movimentação financeira."))return new Response("OK");
 if(isRoundtripProof(text)){
@@ -521,7 +533,7 @@ if(isRoundtripProof(text)){
  if(!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!owner||!official||!number||!token||!proofInstanceMatches(p.instance,Deno.env.get('EVOLUTION_INSTANCE')))return new Response("OK");
  if(number===official&&Deno.env.get('DFL_WA_SELF_PROOF')!=='delivery-v1')return new Response("OK");
  if(await readProviderTransport({url:Deno.env.get('EVOLUTION_API_URL'),key:Deno.env.get('EVOLUTION_API_KEY'),instance:Deno.env.get('EVOLUTION_INSTANCE'),official},fetch)!=='connected')return new Response("OK");
- const result=await db.rpc('wa_pilot_consume_roundtrip',{p_owner:owner,p_phone:number,p_hash:await roundtripDigest(token)});
+ const result=eligibleEnrollmentOwners.length?await db.rpc('wa_roundtrip_consume_eligible',{p_phone:number,p_hash:await roundtripDigest(token),p_eligible:eligibleEnrollmentOwners}):await db.rpc('wa_pilot_consume_roundtrip',{p_owner:owner,p_phone:number,p_hash:await roundtripDigest(token)});
  if(result.error)throw Error('WA_ROUNDTRIP_UNAVAILABLE');
  return new Response("OK");
 }
@@ -537,7 +549,7 @@ if(isPilotProof(text)){
   if(data===true)await send(number,'Vínculo verificado. Consulte o estado do canal no Finance. Nenhuma nova permissão financeira foi concedida.');
   return new Response("OK");
 }
-const u=await userFor(sender);if(!u)return new Response("OK");if(u.wa_access_state==="verified"&&!validWaMask(u.wa_capability_mask))return new Response("OK");const fromMe=!!p.data?.key?.fromMe;if(fromMe&&sender!==String(u.phone_id||"")&&sender!==String(u.phone||""))return new Response("OK");
+const u=await userFor(sender);if(!u)return new Response("OK");if(u.wa_enrollment_managed===true&&(raw!==String(u.phone)+'@s.whatsapp.net'||p.data?.key?.fromMe!==false||(String(u.user_id).toLowerCase()!==pilotOwner(Deno.env.get('DFL_WA_ACCESS_PILOT_OWNER_ID'))&&(!pilotEnabled(Deno.env.get('DFL_WA_ACCESS_PILOT'))||!eligibleEnrollmentOwners.includes(String(u.user_id).toLowerCase())))))return new Response("OK");if(u.wa_access_state==="verified"&&!validWaMask(u.wa_capability_mask))return new Response("OK");if(u.wa_enrollment_managed===true)u.wa_capability_mask&=enrollmentCeiling(enrollmentStage,u.user_id,Deno.env.get("DFL_WA_ACCESS_PILOT_OWNER_ID"));const fromMe=!!p.data?.key?.fromMe;if(fromMe&&sender!==String(u.phone_id||"")&&sender!==String(u.phone||""))return new Response("OK");
 /* R413: entrada de audio isolada do motor financeiro.
  * A transcricao NUNCA vira comando automaticamente: usuario deve reenviar texto.
  * Flag desligada por padrao inclusive em producao. */
