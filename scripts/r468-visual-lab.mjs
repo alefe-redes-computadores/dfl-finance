@@ -624,6 +624,27 @@ async function runVisual(browser, { version, port, assertCandidate }) {
         try {
           await go(page, port, route)
           await auditR470Viewport(page, route, suffix)
+          if (route === '/home') {
+            const header=page.locator('[data-home-header]')
+            await header.waitFor({timeout:45000})
+            const g=await header.evaluate(el=>{
+              const rect=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,center:(r.top+r.bottom)/2,width:r.width}}
+              const host=rect(el),greeting=rect(el.querySelector('[data-home-header-greeting]')),actions=rect(el.querySelector('[data-home-header-actions]')),context=rect(el.querySelector('[data-home-header-context]')),month=rect(el.querySelector('[aria-label="Selecionar mês da Home"]'))
+              const inHeader=r=>r&&r.left>=host.left-2&&r.right<=host.right+2
+              return {aligned:Math.abs(greeting.center-actions.center)<=2,contained:[greeting,actions,month].every(inHeader)&&(!context||inHeader(context)),separated:month.top>=actions.bottom-2&&(!context||context.right<=month.left+2||context.bottom<=month.top+2),host,greeting,actions,context,month}
+            })
+            record('candidate:home-header:alignment:'+suffix,g.aligned&&g.contained&&g.separated,JSON.stringify(g))
+            if(suffix==='390'){
+              const current=header.getByRole('group',{name:'Selecionar mês da Home'}).locator('[aria-live="polite"]')
+              const before=await current.innerText()
+              await header.getByRole('button',{name:'Mês anterior',exact:true}).click()
+              const previous=await current.innerText()
+              record('candidate:home-header:month-navigation',previous!==before)
+              await header.getByRole('button',{name:'Voltar ao mês atual',exact:true}).click()
+              record('candidate:home-header:month-reset',(await current.innerText())===before)
+            }
+            await shoot(page,'candidate-home-header-'+suffix)
+          }
           if (['/home', '/transactions', '/analysis', '/more'].includes(route)) {
             await auditR472LastRow(page, route, suffix)
           }
