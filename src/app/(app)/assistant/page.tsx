@@ -334,11 +334,11 @@ function AssistantContent() {
   const netTone = net > 0 ? 'text-emerald-700 dark:text-emerald-400' : net < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'
   const panel = 'rounded-[24px] border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900'
   const modules = [
-    { title: 'Agenda Financeira 360', detail: 'Faturas, pendências, cobranças e planejamento separados', href: '/agenda', Icon: FileText, tone: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300' },
-    { title: 'Central de Revisão Inteligente', detail: 'Duplicações, recorrências, importações e gastos fora do padrão', href: '/review', Icon: Bot, tone: 'bg-teal-500/10 text-teal-700 dark:text-teal-300' },
-    { title: 'Radar de Fôlego', detail: 'Caixa, vencimentos, cenários e prioridades', href: '/cash-pressure', Icon: Activity, tone: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
-    { title: 'Meu plano financeiro', detail: 'Fixos, flexíveis, reservas e orçamento não mensal', href: '/planning', Icon: Target, tone: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
-    { title: 'Ritmo Financeiro', detail: 'Comparar meses, configurar limite e identificar gastos', href: '/spending-pulse', Icon: TrendingUp, tone: 'bg-teal-500/10 text-teal-700 dark:text-teal-300' },
+    { title: 'Agenda Financeira 360', detail: 'Faturas, pendências, cobranças e planejamento separados', href: '/agenda', open: () => router.push('/agenda'), Icon: FileText, tone: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300' },
+    { title: 'Central de Revisão Inteligente', detail: 'Duplicações, recorrências, importações e gastos fora do padrão', href: '/review', open: () => router.push('/review'), Icon: Bot, tone: 'bg-teal-500/10 text-teal-700 dark:text-teal-300' },
+    { title: 'Radar de Fôlego', detail: 'Caixa, vencimentos, cenários e prioridades', href: '/cash-pressure', open: () => router.push('/cash-pressure'), Icon: Activity, tone: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
+    { title: 'Meu plano financeiro', detail: 'Fixos, flexíveis, reservas e orçamento não mensal', href: '/planning', open: () => router.push('/planning'), Icon: Target, tone: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
+    { title: 'Ritmo Financeiro', detail: 'Comparar meses, configurar limite e identificar gastos', href: '/spending-pulse', open: () => router.push('/spending-pulse'), Icon: TrendingUp, tone: 'bg-teal-500/10 text-teal-700 dark:text-teal-300' },
   ]
   const assistants = [
     { title: 'Chat IA', detail: aiEnabled ? 'Converse com a IA' : 'Desativado · preferências', href: aiEnabled ? '/assistant/chat' : '/assistant/settings', Icon: MessageSquare, tone: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
@@ -448,7 +448,7 @@ function AssistantContent() {
             <section aria-label="Ferramentas financeiras" className={panel}>
               <div className="mb-2 flex items-center gap-2"><Target size={18} className="text-teal-600 dark:text-teal-300"/><h2 className="text-[15px] font-bold text-slate-900 dark:text-white">Ferramentas financeiras</h2></div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {modules.map(({title,detail,href,Icon,tone}) => <button type="button" key={href} onClick={()=>router.push(href)} className="flex min-h-[60px] w-full items-center gap-3 py-2.5 text-left active:scale-[0.99]"><span className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl '+tone}><Icon size={19}/></span><span className="min-w-0 flex-1"><span className="block text-[13px] font-bold leading-snug text-slate-900 dark:text-white">{title}</span><span className="mt-1 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">{detail}</span></span><ChevronRight size={16} className="shrink-0 text-slate-400"/></button>)}
+                {modules.map(({title,detail,href,open,Icon,tone}) => <button type="button" key={href} onClick={open} className="flex min-h-[60px] w-full items-center gap-3 py-2.5 text-left active:scale-[0.99]"><span className={'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl '+tone}><Icon size={19}/></span><span className="min-w-0 flex-1"><span className="block text-[13px] font-bold leading-snug text-slate-900 dark:text-white">{title}</span><span className="mt-1 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">{detail}</span></span><ChevronRight size={16} className="shrink-0 text-slate-400"/></button>)}
               </div>
             </section>
           </>

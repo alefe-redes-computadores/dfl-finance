@@ -396,6 +396,16 @@ async function auditIntegratedExperience(page, port, suffix) {
     record('candidate:assistant-main:channel-distinction:'+suffix,await guide.getByText(/Diferente do chat Gemini integrado ao aplicativo/).isVisible()&&await guide.getByText(/Um cadastro existente não comprova que o assistente esteja ativo/).isVisible())
     await guide.locator('summary').click()
     await fits('assistant-main');await shoot(page,'candidate-assistant-main-'+suffix)
+    // Verify every actual module action at the standard mobile viewport; keep the existing geometry and disclosure gates.
+    if(suffix==='390'){
+      for(const [title,route] of [['Agenda Financeira 360','/agenda'],['Central de Revisão Inteligente','/review'],['Radar de Fôlego','/cash-pressure'],['Meu plano financeiro','/planning'],['Ritmo Financeiro','/spending-pulse']]){
+        await tools.getByRole('button',{name:new RegExp('^'+title)}).click()
+        await page.waitForURL(url=>url.pathname.replace(/\/$/,'')===route,{timeout:45000})
+        record('candidate:assistant-main:route:'+route,true)
+        await go(page,port,'/assistant')
+        await summary.waitFor({timeout:45000})
+      }
+    }
     await assistants.getByRole('button',{name:/^WhatsApp/}).click()
     await page.waitForURL('**/assistant/settings', {timeout:45000})
     const card=page.getByRole('region',{name:'Acesso ao assistente WhatsApp'})
