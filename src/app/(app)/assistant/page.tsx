@@ -429,7 +429,7 @@ function AssistantContent() {
               <details className="group mt-3 rounded-2xl border border-slate-200/80 px-3 dark:border-slate-800">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 [&::-webkit-details-marker]:hidden"><MessageCircle size={16} className="shrink-0 text-teal-600 dark:text-teal-300"/><span className="flex-1">Como usar o Bot Finance no WhatsApp</span><ChevronRight size={16} className="shrink-0 transition-transform group-open:rotate-90"/></summary>
                 <div className="space-y-2 pb-3 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                  <p>Canal separado do Chat IA. O vínculo, a disponibilidade e as permissões são verificados separadamente. Um cadastro existente não comprova que o assistente esteja ativo.</p>
+                  <p>Diferente do chat Gemini integrado ao aplicativo, o Bot Finance funciona pelo WhatsApp. O vínculo, a disponibilidade e as permissões são verificados separadamente. Um cadastro existente não comprova que o assistente esteja ativo.</p>
                   <p className="font-semibold text-slate-700 dark:text-slate-200">Exemplos de mensagens (quando autorizado)</p>
                   <ul className="list-disc space-y-1 pl-4">
                     <li>gastei 45 no posto pela Nubank</li><li>pendências novembro empresa</li><li>João me deve 150 vence 29/02/2028</li><li>assinatura streaming 45 dia 31</li><li>comparar setembro e outubro empresa</li><li>evolução últimos 6 meses pessoal</li><li>ajuda ou cancelar</li>

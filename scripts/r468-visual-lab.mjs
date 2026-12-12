@@ -393,6 +393,7 @@ async function auditIntegratedExperience(page, port, suffix) {
     record('candidate:assistant-main:guide-collapsed:'+suffix,await guide.getAttribute('open')===null)
     await guide.locator('summary').click()
     record('candidate:assistant-main:guide-accessible:'+suffix,await guide.getByText('Exemplos de mensagens (quando autorizado)',{exact:true}).isVisible())
+    record('candidate:assistant-main:channel-distinction:'+suffix,await guide.getByText(/Diferente do chat Gemini integrado ao aplicativo/).isVisible()&&await guide.getByText(/Um cadastro existente não comprova que o assistente esteja ativo/).isVisible())
     await guide.locator('summary').click()
     await fits('assistant-main');await shoot(page,'candidate-assistant-main-'+suffix)
     await assistants.getByRole('button',{name:/^WhatsApp/}).click()
