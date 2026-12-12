@@ -1,0 +1,9 @@
+# FIN-WA-R05 — Controlled transport recovery (2026-12-12)
+
+Owner-operated VPS evidence: Evolution v1.7 / Baileys 6.6.0 failed to deliver readable self-chat messages and rejected a new pairing. A distinct temporary Finance candidate using the existing local image (Baileys 7.0.0-rc14), a dedicated logical database and role, separate instance volume and loopback port 18080 was provisioned. The client service was not modified. The old session was revoked; archived credentials are not a guarantee of restoring it.
+
+Owner confirmed the new device pairing and readable receipt of the technical outbound message. Local probe observed a real messages.upsert event from the same phone, PN remote JID, fromMe=true and an alternate identity field. A separate probe confirmed a custom apikey header is actually transmitted (synthetic nonce); productive webhook URL was prepared with the Finance-specific key, then disabled and read back as disabled. No financial transaction was used or written by these probes.
+
+Ordinary webhook replies now reuse the same explicit DFL_WA_SEND_TEXT_FORMAT selector as owner proof sends; default v1 remains backward compatible, v2 uses the flat text field, invalid selections fail closed, no automatic fallback or retry. V84 adds synthetic authenticated-header ingress, both reply formats and invalid-format regression without a financial write. Existing authorization and provider proof checks remain unchanged.
+
+HOLD: run the exact revision gates, deploy only certified edge bundle, switch the Finance-specific format to v2 and verify the dedicated HTTPS proxy routes to the candidate, then enable its authenticated webhook. Real owner proof and roundtrip, permissions, physical visual approval and final protected release are still required. No DB migration or public release implied by this receipt.

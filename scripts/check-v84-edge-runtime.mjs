@@ -112,6 +112,33 @@ await check('missing or wrong webhook credential fails closed before DB access',
  body.apikey='wrong';assert.equal((await fn(jsonRequest(body))).status,401)
  assert.equal(calls.db,0);assert.equal(calls.upload,0)
 })
+await check('authenticated V2 webhook and ordinary reply use explicit shared provider format without fallback',async()=>{
+ const oldFormat=env.DFL_WA_SEND_TEXT_FORMAT,oldFetch=globalThis.fetch
+ try{
+  for(const format of [undefined,'v1','v2']){
+   env.DFL_WA_SEND_TEXT_FORMAT=format
+   const {client,calls}=mediaClient({accessState:'verified',mask:1})
+   const fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+   const body={...event,instance:'test',data:{...event.data,message:{conversation:'gastei 45 no posto'}}}
+   delete body.apikey
+   const sends=[]
+   globalThis.fetch=async(url,init)=>{assert.equal(String(url),env.EVOLUTION_API_URL+'/message/sendText/test');assert.equal(init.headers.apikey,env.EVOLUTION_API_KEY);sends.push(JSON.parse(init.body));return Response.json({key:{id:'synthetic-reply'}})}
+   assert.equal((await fn(jsonRequest(body,{'apikey':env.EVOLUTION_API_KEY}))).status,200)
+   assert.equal(sends.length,1)
+   assert.equal(sends[0].number,'5511999999999')
+   assert.equal(typeof (format==='v2'?sends[0].text:sends[0].textMessage?.text),'string')
+   assert.ok(!((format==='v2'?'textMessage':'text') in sends[0]))
+   assert.equal(calls.rpc.length,0)
+   assert.ok(!calls.tables.includes('accounts')&&!calls.tables.includes('transactions'))
+  }
+  env.DFL_WA_SEND_TEXT_FORMAT='invalid'
+  const {client,calls}=mediaClient({accessState:'verified',mask:1}),fn=handler('supabase/functions/whatsapp-webhook/index.ts',client)
+  let sends=0;globalThis.fetch=async()=>{sends++;throw Error('unexpected send')}
+  const body={...event,data:{...event.data,message:{conversation:'gastei 45 no posto'}}}
+  await fn(jsonRequest(body))
+  assert.equal(sends,0);assert.equal(calls.rpc.length,0)
+ }finally{env.DFL_WA_SEND_TEXT_FORMAT=oldFormat;globalThis.fetch=oldFetch}
+})
 await check('revoked and unknown access states stop before audit, media or financial dispatch even with pilot disabled',async()=>{
  for(const accessState of ['revoked',null,'unexpected']){
   const {client,calls}=mediaClient({accessState,session:{step:'TX_SETTLE',temp_data:{transaction_id:'financial-test'}}})
