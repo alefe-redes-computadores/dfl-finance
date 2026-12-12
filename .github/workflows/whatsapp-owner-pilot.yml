@@ -1,0 +1,60 @@
+name: DFL Finance - WhatsApp owner pilot isolated laboratory
+on:
+  pull_request:
+    paths:
+      - 'supabase/functions/whatsapp-access/**'
+      - 'supabase/functions/whatsapp-webhook/**'
+      - 'supabase/functions/_shared/whatsappAccessPolicy.ts'
+      - 'docs/sql-candidates/whatsapp-owner-pilot-v1.sql'
+      - 'supabase/migrations/20261211155806_finance_whatsapp_verified_access_gold_w01_w04.sql'
+      - 'scripts/check-whatsapp-owner-pilot.mjs'
+      - 'src/components/WhatsAppAccessCard.tsx'
+      - 'src/lib/whatsappAccessClient.ts'
+      - 'src/__tests__/whatsappAccessClientGold.test.ts'
+      - 'scripts/fixtures/wa-owner-pilot-*.sql'
+      - '.github/workflows/whatsapp-owner-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  source-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: git diff --check origin/main...HEAD
+      - run: npm ci
+      - run: node scripts/check-whatsapp-owner-pilot.mjs
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --runInBand src/__tests__/whatsappAccessClientGold.test.ts
+
+  synthetic-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: lab-only
+          POSTGRES_DB: finance_wa_lab
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify candidate SQL in disposable database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -Eeuo pipefail
+          for file in scripts/fixtures/wa-owner-pilot-base.sql supabase/migrations/20261211155806_finance_whatsapp_verified_access_gold_w01_w04.sql scripts/fixtures/wa-owner-pilot-assertions.sql; do
+            docker exec -i "$PG_CONTAINER" psql -U postgres -d finance_wa_lab -v ON_ERROR_STOP=1 < "$file"
+          done

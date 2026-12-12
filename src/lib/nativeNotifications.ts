@@ -4,7 +4,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 import { db } from '@/lib/db'
 import { supabase } from '@/lib/supabase'
 import { resolveNativeNotificationAction, type NotificationContext } from '@/lib/nativeNotificationScope'
-import { financialNotificationContent, normalizeNotificationLockscreen, normalizeNotificationPrivacy, type NotificationPrivacy, type NotificationLockscreen } from '@/lib/notificationPrivacy'
+import { financialNotificationContent, transactionReminderTitle, exampleNotificationContent, normalizeNotificationLockscreen, normalizeNotificationPrivacy, type NotificationPrivacy, type NotificationLockscreen } from '@/lib/notificationPrivacy'
 import { reminderOccurrences, resolveNotificationRule, sameScheduledReminder, type NotificationRuleOverrides } from '@/lib/nativeNotificationRules'
 import { normalizeCommercialTaxProfiles, reminderDasCompetences, estimatedDasDue, eligibleCommercialMeiProfiles } from '@/lib/meiObligations'
 
@@ -433,15 +433,8 @@ async function collectReminderCandidates(
       reminders.push({
         context: transaction.context,
         key: `transaction:${transaction.id}`,
-        title:
-          transaction.type === 'income'
-            ? 'Receita prevista'
-            : 'Conta prevista',
-        body: `${formatMoney(transaction.amount)}${
-          transaction.description
-            ? ` • ${transaction.description}`
-            : ''
-        }`,
+        title: transactionReminderTitle(transaction.type, transaction.description),
+        body: formatMoney(transaction.amount),
         amount: numberValue(transaction.amount),
         dueDate: transaction.date,
         route: `/transactions/details?id=${transaction.id}`,
@@ -521,7 +514,7 @@ async function hasNotificationPermission() {
   return (await getNativeNotificationPermission()) === 'granted'
 }
 
-export async function sendNativeNotificationTest() {
+export async function sendNativeNotificationTest(preferences?: Pick<NativeNotificationPreferences, 'notification_privacy' | 'notification_lockscreen'>) {
   if (!isNative()) {
     return { supported: false, permission: 'unsupported' as const }
   }
@@ -532,16 +525,18 @@ export async function sendNativeNotificationTest() {
   }
 
   await ensureChannel()
+  const content = preferences ? exampleNotificationContent(preferences.notification_privacy) :
+    { title: 'DFL Finance', body: 'Notificações funcionando corretamente.' }
   await LocalNotifications.schedule({
     notifications: [{
       id: stableNotificationId(`test:${Date.now()}`),
-      title: 'DFL Finance',
-      body: 'Notificações funcionando corretamente.',
+      ...content,
       schedule: {
         at: new Date(Date.now() + 3000),
         allowWhileIdle: true,
       },
-      channelId: DFL_NOTIFICATION_CHANNEL_ID,
+      channelId: preferences && normalizeNotificationLockscreen(preferences.notification_lockscreen) !== 'public'
+        ? DFL_NOTIFICATION_PRIVATE_CHANNEL_ID : DFL_NOTIFICATION_CHANNEL_ID,
       smallIcon: DFL_NOTIFICATION_SMALL_ICON,
       iconColor: '#0f766e',
       extra: { managedBy: 'dfl-finance-test', route: '/notification-center' },
@@ -657,6 +652,7 @@ async function reconcileNativeFinancialReminders(
   }
 
   const permitted = await hasNotificationPermission()
+  if (!isCurrent()) return { supported: true, scheduled: 0, superseded: true }
   if (!permitted) {
     const cancelled = await cancelManagedNotifications()
     return { supported: true, scheduled: 0, cancelled, permissionDenied: true }
@@ -815,6 +811,7 @@ async function reconcileNativeFinancialReminders(
   // Reconciliação incremental: não cancela/reagenda lembretes idênticos ao retomar o APK.
   if (!isCurrent()) return { supported: true, scheduled: 0, superseded: true }
   const current = await LocalNotifications.getPending()
+  if (!isCurrent()) return { supported: true, scheduled: 0, superseded: true }
   const managed = current.notifications.filter(item => item.extra?.managedBy === 'dfl-finance')
   const existingById = new Map(managed.map(item => [item.id, item]))
   const desiredById = new Map(notifications.map(item => [item.id, item]))

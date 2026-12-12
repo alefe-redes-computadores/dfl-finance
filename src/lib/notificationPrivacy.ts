@@ -40,3 +40,21 @@ export function financialNotificationContent(
     ? { title: label + timing, body: [due, scope].filter(Boolean).join(' · ') }
     : { title: candidate.title + timing, body: [candidate.body, due, scope].filter(Boolean).join(' · ') }
 }
+
+/** A real record label belongs in detailed content only. No synthetic identity. */
+export function transactionReminderTitle(type: 'income' | 'expense', description: unknown): string {
+  const category = type === 'income' ? 'Receita prevista' : 'Conta prevista'
+  const label = typeof description === 'string' ? description.replace(/\s+/g, ' ').trim().slice(0, 100) : ''
+  return label ? `${category} · ${label}` : category
+}
+
+/** Same synthetic example for the on-screen preview and the explicit Android test. */
+export function exampleNotificationContent(privacy: unknown, date = new Date()) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return financialNotificationContent(privacy, {
+    category: 'invoices', title: 'Fatura de exemplo',
+    body: 'R$ 482,90 em aberto · exemplo', dueDate: `${year}-${month}-${day}`,
+  }, { leadDays: 0, overdue: false })
+}

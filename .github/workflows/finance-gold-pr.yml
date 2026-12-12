@@ -47,12 +47,24 @@ jobs:
           git diff --name-only origin/main...HEAD > /tmp/finance-gold-changed.txt
           echo "Changed files:"
           cat /tmp/finance-gold-changed.txt
-          # FIN-SY01 authorizes only the existing engine's session/evidence fencing.
-          # Preserve the freeze on every other backend, DB, native and API authority.
-          if grep -E '^(supabase/|native/|src/lib/(db|syncEngine|supabase)|src/app/api/)' /tmp/finance-gold-changed.txt | grep -v -x 'src/lib/syncEngine.ts'; then
-            echo "Finance GOLD: backend / shared resource touched unexpectedly"
-            exit 1
-          fi
+          # Exact-path exceptions for the authorized FIN-W02/W03 owner pilot only.
+          # The separate source-policy and synthetic SQL workflow must also pass.
+          while IFS= read -r changed; do
+            case "$changed" in
+              src/lib/syncEngine.ts) ;;
+              src/app/api/ocr-receipt/route.ts) ;;
+              supabase/functions/_shared/whatsappAccessPolicy.ts|supabase/functions/whatsapp-access/index.ts|supabase/functions/whatsapp-webhook/index.ts|supabase/migrations/20261210191525_finance_whatsapp_client_readonly_integrity_r474.sql|supabase/migrations/20261211155806_finance_whatsapp_verified_access_gold_w01_w04.sql)
+                if [[ "${GITHUB_HEAD_REF:-}" != "engineering/whatsapp-verified-access-gold-20261210" ]]; then
+                  echo "Finance GOLD: WhatsApp exception restricted to authorized pilot branch"
+                  exit 1
+                fi
+                ;;
+              supabase/*|native/*|src/lib/db*|src/lib/syncEngine*|src/lib/supabase*|src/app/api/*)
+                echo "Finance GOLD: backend / shared resource touched unexpectedly: $changed"
+                exit 1
+                ;;
+            esac
+          done < /tmp/finance-gold-changed.txt
       - name: TypeScript
         run: npm run typecheck
       - name: ESLint

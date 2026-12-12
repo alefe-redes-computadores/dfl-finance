@@ -2497,19 +2497,15 @@ function HomeContent() {
         />
       )}
 
-      <div className="mb-3.5 flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-3">
-          <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
+      <header data-home-header className="mb-3.5 space-y-2.5">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div data-home-header-greeting className="flex min-w-0 flex-1 items-center gap-2 text-gray-500 dark:text-gray-400">
             {greeting.icon}
-            <p className="text-sm font-semibold truncate">
+            <p className="min-w-0 truncate text-sm font-semibold">
               {greeting.text}, <span className="text-gray-900 dark:text-gray-100">{firstName}</span>
             </p>
           </div>
-          <ContextToggle />
-        </div>
-
-        <div className="flex shrink-0 flex-col items-end gap-2.5">
-          <div className="flex items-center gap-2">
+          <div data-home-header-actions className="flex shrink-0 items-center gap-2">
             {isClient ? (
               <div className="relative shrink-0">
                 <SyncButton
@@ -2537,20 +2533,24 @@ function HomeContent() {
               <NotificationBell count={unreadNotifications} hasCritical={criticalCount > 0} onClick={() => setShowNotifications(true)} />
             )}
           </div>
-
-          {!isCurrentMonth && (
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {appMode !== 'personal_only' && <div data-home-header-context className="max-w-full shrink-0"><ContextToggle /></div>}
+          <div role="group" aria-label="Selecionar mês da Home" className="flex min-w-[min(100%,9.5rem)] flex-1 items-center gap-0.5 rounded-full border border-gray-200/70 bg-white/90 px-0.5 py-0.5 shadow-sm backdrop-blur-sm dark:border-slate-700 dark:bg-slate-800/90">
+            <button type="button" aria-label="Mês anterior" onClick={() => { setCurrentDate(previous => subMonths(previous, 1)); vibrate(10) }} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500 active:scale-95 dark:text-gray-400 dark:hover:bg-slate-700 dark:hover:text-gray-200 motion-reduce:transition-none"><ChevronLeft size={16} aria-hidden="true" /></button>
+            <span aria-live="polite" className="min-w-0 flex-1 break-words text-center text-[11px] font-bold uppercase leading-tight tracking-[0.04em] text-gray-700 dark:text-gray-200">{monthLabel}</span>
+            <button type="button" aria-label="Próximo mês" onClick={() => { setCurrentDate(previous => addMonths(previous, 1)); vibrate(10) }} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500 active:scale-95 dark:text-gray-400 dark:hover:bg-slate-700 dark:hover:text-gray-200 motion-reduce:transition-none"><ChevronRight size={16} aria-hidden="true" /></button>
+          </div>
+        </div>
+        {!isCurrentMonth && (
+          <div className="flex justify-end">
             <button type="button" onClick={() => { setCurrentDate(new Date()); vibrate(10) }}
               className="min-h-9 rounded-full border border-teal-200 bg-teal-50 px-3 text-[11px] font-bold text-teal-700 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-300">
               Voltar ao mês atual
             </button>
-          )}
-          <div role="group" aria-label="Selecionar mês da Home" className="flex min-w-0 max-w-full items-center gap-1 rounded-full border border-gray-200/70 bg-white/90 px-1.5 py-1 shadow-sm backdrop-blur-sm dark:border-slate-700 dark:bg-slate-800/90">
-            <button type="button" aria-label="Mês anterior" onClick={() => { setCurrentDate(previous => subMonths(previous, 1)); vibrate(10) }} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500 active:scale-95 dark:text-gray-400 dark:hover:bg-slate-700 dark:hover:text-gray-200 motion-reduce:transition-none"><ChevronLeft size={16} aria-hidden="true" /></button>
-            <span aria-live="polite" className="min-w-[105px] max-w-[150px] truncate text-center text-[11px] font-bold uppercase tracking-[0.10em] text-gray-700 dark:text-gray-200">{monthLabel}</span>
-            <button type="button" aria-label="Próximo mês" onClick={() => { setCurrentDate(previous => addMonths(previous, 1)); vibrate(10) }} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500 active:scale-95 dark:text-gray-400 dark:hover:bg-slate-700 dark:hover:text-gray-200 motion-reduce:transition-none"><ChevronRight size={16} aria-hidden="true" /></button>
           </div>
-        </div>
-      </div>
+        )}
+      </header>
 
       <section aria-label="DFL Comando financeiro" className="mb-3.5">
         <ContextualCommandBar scope="home" />

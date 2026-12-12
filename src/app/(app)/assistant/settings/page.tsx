@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Bell,
+  BrainCircuit,
+  MessageCircle,
   Bot,
   ChevronLeft,
   Loader2,
@@ -18,7 +20,6 @@ import {
   Zap,
 } from 'lucide-react'
 
-import ContextToggle from '@/components/ContextToggle'
 import WhatsAppAccessCard from '@/components/WhatsAppAccessCard'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -128,6 +129,7 @@ function AssistantSettingsContent() {
     updateSettings,
   } = useUserSettings()
 
+  const [activeSection, setActiveSection] = useState<'whatsapp'|'chat'|'intelligence'>('whatsapp')
   const [edits, setEdits] = useState<AssistantPreferenceDraft>({})
   const savingFlight=useRef(false)
   const draft:UserPreferences={...(storedSettings?.preferences||DEFAULT_USER_PREFERENCES),...edits}
@@ -273,7 +275,7 @@ function AssistantSettingsContent() {
                 Inteligência financeira
               </h2>
               <p className="mt-0.5 text-[12px] text-gray-400 dark:text-gray-500">
-                Preferências sincronizadas entre seus dispositivos
+                Assistentes e preferências da conta
               </p>
             </div>
 
@@ -292,7 +294,15 @@ function AssistantSettingsContent() {
             </button>
           </div>
 
-          <ContextToggle />
+          <nav aria-label="Seções do assistente" className="grid grid-cols-3 gap-1 rounded-[18px] bg-gray-100 p-1 dark:bg-slate-900">
+            {([{id:'whatsapp',label:'WhatsApp',Icon:MessageCircle},{id:'chat',label:'Chat IA',Icon:Sparkles},{id:'intelligence',label:'Inteligência',Icon:BrainCircuit}] as const).map(({id,label,Icon})=>(
+              <button key={id} type="button" aria-pressed={activeSection===id} aria-controls={'assistant-section-'+id}
+                onClick={()=>setActiveSection(id)}
+                className={'flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-[14px] px-1 py-2 text-[11px] font-semibold transition active:scale-[0.98] '+(activeSection===id?'bg-white text-teal-700 shadow-sm dark:bg-teal-500/15 dark:text-teal-300':'text-gray-500 dark:text-slate-400')}>
+                <Icon size={19} aria-hidden="true"/><span>{label}</span>
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
 
@@ -311,8 +321,11 @@ function AssistantSettingsContent() {
       </div>
 
       <div className="space-y-3 animate-in fade-in duration-300">
+        <div id="assistant-section-whatsapp" hidden={activeSection!=='whatsapp'} className="space-y-3">
+          <WhatsAppAccessCard />
+        </div>
+        <div id="assistant-section-chat" hidden={activeSection!=='chat'} className="space-y-3">
         <button type="button" onClick={() => router.push('/assistant/chat')} className="flex min-h-16 w-full items-center gap-3 rounded-[24px] border border-gray-200 bg-white p-4 text-left dark:border-slate-700 dark:bg-slate-800"><MessageSquare size={22} className="text-teal-600"/><span><span className="block text-sm font-bold text-slate-900 dark:text-white">Chat financeiro</span><span className="block text-xs text-slate-500">Converse diretamente pelo aplicativo</span></span></button>
-        <WhatsAppAccessCard />
         <section className="rounded-[24px] border border-gray-200/70 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <div className="mb-4 flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-[16px] bg-teal-50 dark:bg-teal-900/20">
@@ -336,6 +349,16 @@ function AssistantSettingsContent() {
               disabled={saving||!storedSettings}
               onChange={() => toggleSetting('ai_enabled')}
             />
+          </div>
+        </section>
+        </div>
+        <div id="assistant-section-intelligence" hidden={activeSection!=='intelligence'} className="space-y-3">
+        <section className="rounded-[24px] border border-gray-200/70 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[16px] bg-teal-50 dark:bg-teal-900/20"><BrainCircuit size={18} className="text-teal-700 dark:text-teal-400"/></div>
+            <div><h3 className="text-[15px] font-semibold text-gray-800 dark:text-gray-100">Assistente financeiro pessoal</h3><p className="text-[12px] text-gray-500 dark:text-slate-400">Preferências de inteligência da conta</p></div>
+          </div>
+          <div className="space-y-2.5">
             <SettingToggle
               label="Auto categorização"
               description="Guarda sua preferência para categorização automática. O lançamento só será alterado quando um fluxo compatível usar essa opção."
@@ -486,6 +509,8 @@ function AssistantSettingsContent() {
             </div>
           </div>
         </section>
+
+        </div>
 
         {dirty && (
           <div className="rounded-[22px] border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/40 dark:bg-amber-950/20">

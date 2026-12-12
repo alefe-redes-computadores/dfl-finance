@@ -5,6 +5,10 @@ import {DEFAULT_USER_PREFERENCES, type UserSettingsSnapshot, type UserSettingsPa
 const mockSave=jest.fn()
 const mockPermission=jest.fn()
 const mockToast=jest.fn()
+let mockContext:'dfl'|'personal'='dfl'
+let mockEligible=false
+jest.mock('@/components/ContextToggle',()=>({useContext_:()=>({appMode:'full',effectiveContext:mockContext})}))
+jest.mock('@/hooks/useEligibleMeiShortcut',()=>({useEligibleMeiShortcut:(_owner:string,authorized:boolean)=>authorized&&mockEligible}))
 jest.mock('@/lib/hooks/useAuth',()=>({useAuth:()=>({user:{id:'synthetic'}})}))
 jest.mock('@/contexts/ToastContext',()=>({useToast:()=>({showToast:mockToast})}))
 jest.mock('@/hooks/useHapticFeedback',()=>({useHapticFeedback:()=>({light:()=>{},success:()=>{},error:()=>{}})}))
@@ -19,8 +23,9 @@ const mockSettingsHook = function useMockSettings(){
    return {settings:next,synced:true}
  }}
 }
-beforeEach(()=>{mockSave.mockClear();mockToast.mockClear();mockPermission.mockReset()})
-test('canonical panel exposes all categories, preserves unrelated rules and never assumes fiscal consent',async()=>{
+beforeEach(()=>{mockSave.mockClear();mockToast.mockClear();mockPermission.mockReset();mockContext='dfl';mockEligible=false})
+test('canonical panel exposes all eligible categories, preserves unrelated rules and never assumes fiscal consent',async()=>{
+ mockEligible=true
  render(<NotificationPreferencesCard/>)
  const finance=['Cartões e faturas','Despesas e receitas previstas','Quem me deve','Financiamentos','Empréstimos','Assinaturas','Metas financeiras']
  for(const title of finance) expect(screen.getByRole('switch',{name:'Ativar '+title})).toBeInTheDocument()
@@ -53,4 +58,18 @@ test('global defaults and grouping remain editable without changing category ove
  await waitFor(()=>expect(grouping).not.toBeDisabled())
  fireEvent.click(grouping)
  await waitFor(()=>expect(mockSave).toHaveBeenCalledWith({preferences:{notification_grouping:false}}))
+})
+
+test('ineligible business never discovers fiscal category and personal context hides even eligible fiscal settings',()=>{
+ const {rerender}=render(<NotificationPreferencesCard/>)
+ expect(screen.queryByRole('button',{name:'Fiscais · MEI'})).not.toBeInTheDocument()
+ mockEligible=true
+ rerender(<NotificationPreferencesCard/>)
+ fireEvent.click(screen.getByRole('button',{name:'Fiscais · MEI'}))
+ expect(screen.getByRole('switch',{name:'Ativar MEI · DAS mensal'})).toBeInTheDocument()
+ mockContext='personal'
+ rerender(<NotificationPreferencesCard/>)
+ expect(screen.queryByRole('button',{name:'Fiscais · MEI'})).not.toBeInTheDocument()
+ expect(screen.queryByRole('switch',{name:'Ativar MEI · DAS mensal'})).not.toBeInTheDocument()
+ expect(mockSave).not.toHaveBeenCalled()
 })
