@@ -6,6 +6,8 @@ import { normalizeNotificationRules, type NotificationRuleOverrides } from '@/li
 import { normalizeCommercialTaxProfiles, type CommercialTaxProfiles } from '@/lib/meiObligations'
 import { normalizePlanningGroups, normalizePlanningReserves, normalizePlanningFlexLimits, type PlanningGroupMap, type PlanningReserve } from '@/lib/financePlanning'
 
+import { normalizeMoreShortcuts, type MoreShortcutId } from '@/lib/moreShortcuts'
+
 export type ThemePreference = 'light' | 'dark'
 export type AppMode = 'full' | 'personal_only'
 
@@ -37,6 +39,7 @@ export interface UserPreferences {
   notification_lockscreen: NotificationLockscreen
   notification_onboarding_done: boolean
   commercial_tax_profiles: CommercialTaxProfiles
+  more_shortcuts?: MoreShortcutId[]
   proactive_frequency: ProactiveFrequency
   proactive_android_enabled: boolean
   proactive_history: ProactiveHistoryEntry[]
@@ -101,6 +104,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   notification_lockscreen: 'private',
   notification_onboarding_done: false,
   commercial_tax_profiles: {},
+  more_shortcuts: normalizeMoreShortcuts(undefined),
   proactive_frequency: 'daily',
   proactive_android_enabled: false,
   proactive_history: [],
@@ -232,6 +236,7 @@ function normalizePreferences(value: unknown): UserPreferences {
     notification_lockscreen: normalizeNotificationLockscreen(raw.notification_lockscreen),
     notification_onboarding_done: raw.notification_onboarding_done === true,
     commercial_tax_profiles: normalizeCommercialTaxProfiles(raw.commercial_tax_profiles),
+    more_shortcuts: normalizeMoreShortcuts(raw.more_shortcuts),
     proactive_frequency: raw.proactive_frequency === 'weekly' || raw.proactive_frequency === 'off' ? raw.proactive_frequency : 'daily',
     proactive_android_enabled: raw.proactive_android_enabled === true,
     proactive_history: normalizeProactiveHistory(raw.proactive_history),

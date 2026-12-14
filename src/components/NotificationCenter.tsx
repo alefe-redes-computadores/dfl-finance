@@ -232,8 +232,8 @@ export default function NotificationCenter({
 
   const unreadCount = activeNotifs.length
   const displayedGroups = grouped.slice(0, 5)
-  const criticalCount = grouped.filter((g) => g.severity === 'critical').length
-  const warningCount = grouped.filter((g) => g.severity === 'warning').length
+  const criticalCount = activeNotifs.filter((n) => n.severity === 'critical').length
+  const warningCount = activeNotifs.filter((n) => n.severity === 'warning').length
 
   const handleClick = async (group: NotificationGroup) => {
     vibrate([5])
@@ -303,7 +303,7 @@ export default function NotificationCenter({
             <div>
               <h3 className="font-bold text-[18px] text-gray-800 dark:text-gray-100 tracking-tight">Central de alertas</h3>
               <p className="text-[12px] font-medium text-gray-400 dark:text-gray-500">
-                {unreadCount} não lida{unreadCount !== 1 ? 's' : ''}
+                {unreadCount} aviso{unreadCount !== 1 ? 's' : ''} não lido{unreadCount !== 1 ? 's' : ''}
               </p>
             </div>
           </div>
@@ -335,11 +335,11 @@ export default function NotificationCenter({
         <div className="flex-shrink-0 grid grid-cols-2 gap-2 px-5 py-3 border-b border-gray-100 dark:border-slate-700/50 bg-gray-50/50 dark:bg-slate-800/50">
           <div className="text-center">
             <span className="text-[13px] font-black text-red-500">{criticalCount}</span>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500 mt-0.5">Críticos</p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mt-0.5">Avisos críticos</p>
           </div>
           <div className="text-center">
             <span className="text-[13px] font-black text-orange-500">{warningCount}</span>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500 mt-0.5">Atenção</p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mt-0.5">Avisos de atenção</p>
           </div>
         </div>
 
@@ -347,9 +347,9 @@ export default function NotificationCenter({
           <NotificationCommitmentsPanel compact onNavigate={onClose} />
           <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-700"><h4 className="text-sm font-bold text-slate-800 dark:text-slate-100">Avisos recentes</h4><span className="text-xs text-slate-500">{unreadCount} não lidos</span></div>
           {grouped.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <div className="w-16 h-16 rounded-[24px] bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center mb-4">
-                <CheckCircle size={32} className="text-emerald-500" />
+            <div className="flex flex-col items-center justify-center py-4 text-center">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 flex items-center justify-center mb-2">
+                <CheckCircle size={22} className="text-emerald-500" />
               </div>
               <p className="font-bold text-[16px] text-gray-800 dark:text-gray-200">Nenhum aviso não lido</p>
               <p className="text-[13px] font-medium text-gray-400 dark:text-gray-500 mt-1">Os compromissos financeiros permanecem disponíveis acima.</p>

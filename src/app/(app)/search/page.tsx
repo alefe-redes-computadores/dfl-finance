@@ -415,6 +415,10 @@ export default function Page() {
       inputRef.current?.blur()
     } else if (commandSource?.voice) {
       inputRef.current?.blur()
+    } else if (commandSource?.focus) {
+      // Explicit text-search gesture: keep one-shot intent separate from voice and shortcuts.
+      receivedVoiceRef.current = true
+      inputRef.current?.focus({ preventScroll: true })
     } else if (commandSource) {
       // R423: ao vir da barra contextual, mostrar os atalhos antes
       // do teclado Android cobrir as sugestoes.

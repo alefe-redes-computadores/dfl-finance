@@ -51,3 +51,13 @@ test('overview masking persists locally while offline, retries the same preferen
  expect(getCachedUserSettings(owner).preferences.hide_overview_values).toBe(true)
  expect(getCachedUserSettings(other).preferences.hide_overview_values).toBe(false)
 })
+
+test('custom shortcuts preserve other preferences, explicit empty selection and account isolation', async () => {
+  mockUpsert.mockResolvedValue({error:null})
+  await saveUserSettings(owner,{preferences:{more_shortcuts:['agenda','mei'], notification_privacy:'full'}})
+  expect(getCachedUserSettings(owner).preferences.more_shortcuts).toEqual(['agenda','mei'])
+  await saveUserSettings(owner,{preferences:{more_shortcuts:[]}})
+  expect(getCachedUserSettings(owner).preferences.more_shortcuts).toEqual([])
+  expect(getCachedUserSettings(owner).preferences.notification_privacy).toBe('full')
+  expect(getCachedUserSettings('other-shortcuts').preferences.more_shortcuts).toEqual(['accounts','assistant','conciliation','settings'])
+})

@@ -32,7 +32,20 @@ describe('R463 — acabamento visual sem mudança financeira', () => {
   test('Mais continua com grupos e destinos acessíveis', () => {
     const code=read('src/app/(app)/more/page.tsx')
     expect(code).toContain('data-r463-menu="compact"')
-    for (const anchor of ['Contas e empresas','Planejamento e compromissos','Inteligência e relatórios','Sistema, avisos e segurança','href="/commercial"','href="/commercial/mei"','href="/updates"','href="/conciliation"']) expect(code).toContain(anchor)
+    for (const anchor of ['Contas e empresas','Planejamento e compromissos','Inteligência e relatórios','Sistema, avisos e segurança','href="/commercial"','href="/updates"','href="/conciliation"']) expect(code).toContain(anchor)
+  })
+
+  test('Acesso fiscal não é obrigatório nem desaparece para organização elegível', () => {
+    const more=read('src/app/(app)/more/page.tsx')
+    const shortcuts=read('src/lib/moreShortcuts.ts')
+    const commercial=read('src/app/(app)/commercial/page.tsx')
+    expect(more).not.toContain('href="/commercial/mei"')
+    expect(more).toContain('availableMoreShortcuts(businessShortcuts, meiShortcut)')
+    expect(more).toContain('useEligibleMeiShortcut')
+    expect(shortcuts).toContain("href: '/commercial/mei'")
+    expect(shortcuts).toContain("scope: 'mei'")
+    expect(commercial).toContain("label: 'Perfil tributário'")
+    expect(commercial).toContain("href: '/commercial/mei'")
   })
 
   test('Análises não inventam barras, mantêm cálculos e não cortam eixo', () => {

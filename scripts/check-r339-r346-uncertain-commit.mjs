@@ -10,7 +10,10 @@ assert.ok(src.includes('R330_V2_DUAL_GATE'),'roteador novo presente')
 assert.ok(src.includes('R299_LEDGER_POSTCOMMIT_VERIFY'),'ledger obrigatorio')
 assert.ok(!src.includes('await clear(phone)\n')||src.includes('else await clear(phone)'),'fluxo completo preservado')
 const js=ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText
-const u={user_id:'user-1'}, acc={id:'acc-1',name:'Inter'},cat={id:'cat-1',name:'Compras'}
+const policySource=fs.readFileSync('supabase/functions/_shared/whatsappAccessPolicy.ts','utf8')
+const policyJs=ts.transpileModule(policySource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText
+const {waAllows}=await import('data:text/javascript;base64,'+Buffer.from(policyJs).toString('base64'))
+const u={user_id:'user-1',wa_access_state:'legacy'}, acc={id:'acc-1',name:'Inter'},cat={id:'cat-1',name:'Compras'}
 const sd={provider_message_id:'message-original',type:'expense',amount:75.2,description:'Fornecedor',context:'dfl',date:'2026-10-27'}
 const key='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 async function run({flags={},sessionOkay=true,ledgerOkay=true,recurrence=false,dbError=null,atomicTx='tx-1',protectedCanary=true,consumedRetry=false,unexpectedHandoff=false,transportTimeout=false,recoveryFails=false}={}){
@@ -22,6 +25,7 @@ async function run({flags={},sessionOkay=true,ledgerOkay=true,recurrence=false,d
   throw Error('unknown query '+table)
  }})
  const ctx={
+  waAllows,
   Deno:{env:{get:name=>flags[name]}},
   r361CanarySqlVisibility:true,
   r358CanaryPendingCopy:(message,v2Mode)=>{

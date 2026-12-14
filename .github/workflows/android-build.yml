@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+      # Terminal candidate: explicitly marked evidence build, never a release.
+      - engineering/whatsapp-verified-access-gold-20261210
 
 permissions:
   contents: read
@@ -16,6 +18,11 @@ concurrency:
 jobs:
   android:
     name: Build Android APK
+    if: >-
+      ${{ github.ref == 'refs/heads/main'
+      || github.event_name == 'workflow_dispatch'
+      || (github.ref == 'refs/heads/engineering/whatsapp-verified-access-gold-20261210'
+      && startsWith(github.event.head_commit.message, 'ci(finance): terminal Android evidence')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -332,6 +339,17 @@ jobs:
           if application is None:
               raise SystemExit("AndroidManifest sem <application>")
 
+          # WebView getUserMedia (QR and receipt camera): Android requests
+          # permission only when the user opens the camera. No startup grant.
+          camera_name = "android.permission.CAMERA"
+          if not any(p.get(android_ns + "name") == camera_name for p in root.findall("uses-permission")):
+              permission = ET.Element("uses-permission", {android_ns + "name": camera_name})
+              root.insert(list(root).index(application), permission)
+          for feature_name in ("android.hardware.camera", "android.hardware.camera.autofocus"):
+              if not any(f.get(android_ns + "name") == feature_name for f in root.findall("uses-feature")):
+                  feature = ET.Element("uses-feature", {android_ns + "name": feature_name, android_ns + "required": "false"})
+                  root.insert(list(root).index(application), feature)
+
           activity = None
 
           for candidate in application.findall("activity"):
@@ -472,6 +490,7 @@ jobs:
 
           test -f android/app/src/main/AndroidManifest.xml
           test -d android/app/src/main/assets/public
+          grep -q 'android:name="android.permission.CAMERA"' android/app/src/main/AndroidManifest.xml
 
       - name: Apply native edge-to-edge
         run: |
@@ -663,6 +682,154 @@ jobs:
           echo "APK gerado:"
           ls -lh "$APK"
 
+          # Keep each certificate, identity and version check fail-closed and
+          # report the exact failed check; use modern aapt2 for package metadata.
+          python3 - "$APK" <<'PYAPK'
+          import hashlib, json, os, pathlib, re, subprocess, sys
+
+          def require(ok, message):
+              if not ok:
+                  raise SystemExit("APK EVIDENCE FAILED: " + message)
+
+          def invoke(label, command):
+              result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              if result.returncode:
+                  print(result.stderr.decode("utf-8", errors="replace"))
+                  raise SystemExit(f"APK EVIDENCE FAILED: {label} (exit {result.returncode})")
+              return result.stdout
+
+          apk = pathlib.Path(sys.argv[1])
+          sdk = pathlib.Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or "")
+          tool_root = sdk / "build-tools"
+          require(tool_root.is_dir(), "Android SDK build-tools missing")
+          versions = [
+              p for p in tool_root.iterdir()
+              if p.is_dir() and re.fullmatch(r"\d+(?:\.\d+)*", p.name)
+              and (p / "apksigner").is_file() and (p / "aapt2").is_file()
+              and os.access(p / "apksigner", os.X_OK) and os.access(p / "aapt2", os.X_OK)
+          ]
+          require(bool(versions), "No stable Android build-tools with apksigner and aapt2")
+          tools = max(versions, key=lambda p: tuple(map(int, p.name.split("."))))
+          print(f"APK evidence build-tools: {tools.name}", flush=True)
+
+          signature = invoke("apksigner cryptographic verification", [
+              str(tools / "apksigner"), "verify", "--verbose", "--print-certs", str(apk)
+          ]).decode("utf-8", errors="strict")
+          # The signing certificate is public. Print only the verification status
+          # and SHA-256 certificate fingerprints, not the keystore or private key.
+          print("APK cryptographic verification: PASS", flush=True)
+          # Read the certificates from the official apksig verifier API inside
+          # the same installed SDK's apksigner.jar. No CLI text-format guesses.
+          jar = tools / "lib" / "apksigner.jar"
+          require(jar.is_file(), "SDK apksigner.jar not found")
+          import tempfile
+          with tempfile.TemporaryDirectory(prefix="dfl-apksig-") as tmp:
+              source = pathlib.Path(tmp) / "DflApkIdentity.java"
+              source.write_text("""
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.security.MessageDigest;
+          import java.security.cert.X509Certificate;
+          import java.util.HexFormat;
+
+          class DflApkIdentity {
+              static void require(boolean condition, String detail) {
+                  if (!condition) throw new IllegalStateException(detail);
+              }
+              static String fingerprint(X509Certificate cert) throws Exception {
+                  return HexFormat.of().formatHex(
+                      MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()));
+              }
+              static void equal(X509Certificate cert, String expected) throws Exception {
+                  require(fingerprint(cert).equals(expected),
+                          "Certificate differs across verified signature schemes");
+              }
+              public static void main(String[] args) throws Exception {
+                  ApkVerifier.Result result =
+                      new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  require(result.isVerified(), "ApkVerifier rejected APK");
+                  require(result.getSignerCertificates().size() == 1,
+                          "Expected exactly one verified APK signer");
+                  String expected = fingerprint(result.getSignerCertificates().get(0));
+                  // Check all verified schemes, including SDK-specific v3/v3.1
+                  // signer ranges; no silent certificate rotation permitted.
+                  if (result.isVerifiedUsingV1Scheme()) {
+                      require(result.getV1SchemeSigners().size() == 1, "Multiple or absent v1 signers");
+                      for (var signer : result.getV1SchemeSigners())
+                          equal(signer.getCertificate(), expected);
+                  }
+                  if (result.isVerifiedUsingV2Scheme()) {
+                      require(result.getV2SchemeSigners().size() == 1, "Multiple or absent v2 signers");
+                      for (var signer : result.getV2SchemeSigners())
+                          equal(signer.getCertificate(), expected);
+                  }
+                  if (result.isVerifiedUsingV3Scheme()) {
+                      require(!result.getV3SchemeSigners().isEmpty(), "Absent v3 signers");
+                      for (var signer : result.getV3SchemeSigners())
+                          equal(signer.getCertificate(), expected);
+                  }
+                  if (result.isVerifiedUsingV31Scheme()) {
+                      require(!result.getV31SchemeSigners().isEmpty(), "Absent v3.1 signers");
+                      for (var signer : result.getV31SchemeSigners())
+                          equal(signer.getCertificate(), expected);
+                  }
+                  require(result.isVerifiedUsingV1Scheme() || result.isVerifiedUsingV2Scheme()
+                      || result.isVerifiedUsingV3Scheme() || result.isVerifiedUsingV31Scheme(),
+                      "No supported verified APK signing scheme");
+                  System.out.println(expected);
+              }
+          }
+          """, encoding="utf-8")
+              actual = invoke("official apksig verified certificate extraction", [
+                  "java", "--class-path", str(jar), str(source), str(apk.resolve())
+              ]).decode("utf-8", errors="strict").strip()
+          require(re.fullmatch(r"[0-9a-f]{64}", actual), "Invalid verified certificate SHA-256")
+          print("APK signer identity via apksig API: PASS", flush=True)
+          cert = invoke("stable signing certificate export", [
+              "keytool", "-exportcert", "-keystore", "android/app/dfl-finance-debug.keystore",
+              "-storepass", "android", "-alias", "dflfinancekey"
+          ])
+          require(bool(cert), "Empty certificate export")
+          expected = hashlib.sha256(cert).hexdigest()
+          print(f"Expected signer SHA-256: {expected}", flush=True)
+          print(f"APK signer SHA-256: {actual}", flush=True)
+          require(actual == expected, "APK signer differs from existing stable certificate")
+          print("APK stable signing identity: PASS", flush=True)
+
+          badging = invoke("aapt2 manifest metadata", [
+              str(tools / "aapt2"), "dump", "badging", str(apk)
+          ]).decode("utf-8", errors="strict")
+          rows = [line for line in badging.splitlines() if line.startswith("package:")]
+          require(len(rows) == 1, f"Expected one APK package record, found {len(rows)}")
+          attributes = dict(re.findall(r"([A-Za-z][A-Za-z0-9_]*)='([^']*)'", rows[0]))
+          package = attributes.get("name")
+          code = attributes.get("versionCode")
+          print(f"APK package={package}, versionCode={code}; expected versionCode={os.environ['GITHUB_RUN_NUMBER']}", flush=True)
+          require(package == "com.dflfinance.app", "Unexpected application identity")
+          require(code is not None and code.isdecimal() and code == os.environ["GITHUB_RUN_NUMBER"],
+                  "VersionCode differs from CI run number")
+          proof = {
+              "schema": 1,
+              "commit": os.environ["GITHUB_SHA"],
+              "runId": os.environ["GITHUB_RUN_ID"],
+              "package": package,
+              "versionCode": int(code),
+              "signerSha256": actual,
+              "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+          }
+          pathlib.Path("apk-evidence").mkdir(exist_ok=True)
+          pathlib.Path("apk-evidence/manifest.json").write_text(json.dumps(proof, indent=2) + "\n")
+          print(json.dumps(proof), flush=True)
+          PYAPK
+
+      - name: Upload signed APK evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: DFL-Finance-APK-Evidence
+          path: apk-evidence/manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -694,6 +861,12 @@ jobs:
           name: DFL-Finance-App
           path: approved-apk
 
+      - name: Obtain signature and version evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: DFL-Finance-APK-Evidence
+          path: approved-evidence
+
       - name: Check APK and publish direct release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -702,6 +875,18 @@ jobs:
           set -Eeuo pipefail
           SOURCE='approved-apk/app-debug.apk'
           test -s "$SOURCE"
+          python3 - "$SOURCE" <<'PYRELEASE'
+          import hashlib, json, os, pathlib, re, sys
+          proof = json.loads(pathlib.Path("approved-evidence/manifest.json").read_text())
+          if (proof.get("schema") != 1
+              or proof.get("commit") != os.environ["GITHUB_SHA"]
+              or proof.get("runId") != os.environ["GITHUB_RUN_ID"]
+              or proof.get("package") != "com.dflfinance.app"
+              or proof.get("versionCode") != int(os.environ["GITHUB_RUN_NUMBER"])
+              or not re.fullmatch(r"[0-9a-f]{64}", proof.get("signerSha256", ""))
+              or proof.get("apkSha256") != hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()):
+              raise SystemExit("APK release evidence mismatch")
+          PYRELEASE
           BUILD="${GITHUB_RUN_NUMBER}"
           TAG="finance-android-${BUILD}"
           mkdir -p signed-release

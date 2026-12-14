@@ -326,12 +326,49 @@ async function auditIntegratedExperience(page, port, suffix) {
     record('candidate:ad03:notification-tab:'+tab+':'+suffix,await notificationTabs.getByRole('button',{name:tab,exact:true}).getAttribute('aria-pressed')==='true')
     if(tab==='Preferências'){
       await page.getByRole('heading',{name:'Meus alertas',exact:true}).waitFor({timeout:30000})
-      await page.getByRole('button',{name:'Fiscais · MEI',exact:true}).click()
-      const fiscal=page.getByRole('switch',{name:'Ativar MEI · DAS mensal'})
-      await fiscal.waitFor({timeout:15000})
-      record('candidate:ad03:fiscal-opt-in:'+suffix,await fiscal.getAttribute('aria-checked')==='false')
+      record('candidate:context:fiscal-hidden-without-profile:'+suffix,await page.getByRole('button',{name:'Fiscais · MEI',exact:true}).count()===0)
       await fits('notification-preferences');await shoot(page,'candidate-ad03-preferences-'+suffix)
     }
+  }
+  // Context eligibility must be tested positively and negatively. The old
+  // fixture had no MEI profile yet demanded the fiscal button unconditionally.
+  const owner='00000000-0000-4000-8000-000000000001'
+  const organization='00000000-0000-4000-8000-000000000009'
+  const preferenceKey='dfl_user_preferences_'+owner
+  const originalPreferences=await page.evaluate(key=>localStorage.getItem(key),preferenceKey)
+  const orgPattern='https://supabase.invalid/rest/v1/dfl_commercial_organizations?*'
+  const orgMock=async route=>{
+    if(route.request().method()!=='GET')return route.abort('blockedbyclient')
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify([{id:organization,owner_id:owner,tax_id:'11222333000181',name:'Empresa sintética'}])})
+  }
+  await page.route(orgPattern,orgMock)
+  try {
+    await page.evaluate(({key,organization})=>{
+      const prefs=JSON.parse(localStorage.getItem(key)||'{}')
+      prefs.commercial_tax_profiles={[organization]:{regime:'mei',startCompetence:'2026-01'}}
+      prefs.notification_categories={...prefs.notification_categories,taxes:false}
+      prefs.more_shortcuts=['accounts','commercial','mei']
+      localStorage.setItem(key,JSON.stringify(prefs))
+    },{key:preferenceKey,organization})
+    await go(page,port,'/notifications')
+    await page.getByRole('group',{name:'Seções de notificações'}).getByRole('button',{name:'Preferências',exact:true}).click()
+    await page.getByRole('button',{name:'Fiscais · MEI',exact:true}).click()
+    const fiscal=page.getByRole('switch',{name:'Ativar MEI · DAS mensal'})
+    await fiscal.waitFor({timeout:15000})
+    record('candidate:ad03:fiscal-opt-in:'+suffix,await fiscal.getAttribute('aria-checked')==='false')
+    await fits('notification-fiscal-eligible');await shoot(page,'candidate-ad03-fiscal-eligible-'+suffix)
+    await go(page,port,'/home')
+    await page.getByRole('button',{name:'Pessoal',exact:true}).first().click()
+    await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('button',{name:'Mais',exact:true}).click()
+    await page.getByRole('navigation',{name:'Atalhos frequentes'}).waitFor({timeout:30000})
+    record('candidate:context:personal-no-commercial-menu:'+suffix,await page.getByText('Gestão comercial',{exact:true}).count()===0)
+    record('candidate:context:personal-no-mei-pin:'+suffix,await page.getByText('Obrigações MEI',{exact:true}).count()===0)
+    await go(page,port,'/more')
+    await page.getByRole('navigation',{name:'Atalhos frequentes'}).getByText('Obrigações MEI',{exact:true}).waitFor({timeout:30000})
+    record('candidate:context:eligible-mei-pin-restored:'+suffix,await page.getByRole('navigation',{name:'Atalhos frequentes'}).getByText('Gestão comercial',{exact:true}).isVisible())
+  } finally {
+    await page.unroute(orgPattern,orgMock)
+    await page.evaluate(({key,value})=>{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)},{key:preferenceKey,value:originalPreferences})
   }
   // Only the isolated .invalid REST fixture is allowed through this interception.
   // The number is deliberately non-dialable; no WhatsApp message, link or request is made.
@@ -344,20 +381,58 @@ async function auditIntegratedExperience(page, port, suffix) {
   }
   await page.route(pattern,mock)
   try{
-    await go(page,port,'/assistant/settings')
+    await go(page,port,'/assistant')
+    const summary=page.getByRole('region',{name:'Resumo financeiro'})
+    const assistants=page.getByRole('region',{name:'Assistentes e relatório'})
+    const tools=page.getByRole('region',{name:'Ferramentas financeiras'})
+    await summary.waitFor({timeout:45000})
+    record('candidate:assistant-main:summary:'+suffix,await summary.getByText('Saldo atual',{exact:true}).isVisible()&&await summary.getByText('Resultado do mês',{exact:true}).isVisible())
+    record('candidate:assistant-main:channels:'+suffix,await assistants.getByRole('button',{name:/Chat IA/}).isVisible()&&await assistants.getByRole('button',{name:/Relatório/}).isVisible()&&await assistants.getByRole('button',{name:/^WhatsApp/}).isVisible())
+    record('candidate:assistant-main:modules:'+suffix,await tools.getByRole('button').count()===5)
+    const guide=assistants.locator('details')
+    record('candidate:assistant-main:guide-collapsed:'+suffix,await guide.getAttribute('open')===null)
+    await guide.locator('summary').click()
+    record('candidate:assistant-main:guide-accessible:'+suffix,await guide.getByText('Exemplos de mensagens (quando autorizado)',{exact:true}).isVisible())
+    record('candidate:assistant-main:channel-distinction:'+suffix,await guide.getByText(/Diferente do chat Gemini integrado ao aplicativo/).isVisible()&&await guide.getByText(/Um cadastro existente não comprova que o assistente esteja ativo/).isVisible())
+    await guide.locator('summary').click()
+    await fits('assistant-main');await shoot(page,'candidate-assistant-main-'+suffix)
+    // Verify every actual module action at the standard mobile viewport; keep the existing geometry and disclosure gates.
+    if(suffix==='390'){
+      for(const [title,route] of [['Agenda Financeira 360','/agenda'],['Central de Revisão Inteligente','/review'],['Radar de Fôlego','/cash-pressure'],['Meu plano financeiro','/planning'],['Ritmo Financeiro','/spending-pulse']]){
+        await tools.getByRole('button',{name:new RegExp('^'+title)}).click()
+        await page.waitForURL(url=>url.pathname.replace(/\/$/,'')===route,{timeout:45000})
+        record('candidate:assistant-main:route:'+route,true)
+        await go(page,port,'/assistant')
+        await summary.waitFor({timeout:45000})
+      }
+    }
+    await assistants.getByRole('button',{name:/^WhatsApp/}).click()
+    await page.waitForURL('**/assistant/settings', {timeout:45000})
     const card=page.getByRole('region',{name:'Acesso ao assistente WhatsApp'})
     await card.getByText('Ainda não ativado',{exact:true}).waitFor({timeout:45000})
-    record('candidate:ad03:unlinked-no-activation:'+suffix,await card.getByText(/Nenhuma vinculação será criada sem verificação/).isVisible())
+    const tabs=page.getByRole('navigation',{name:'Seções do assistente'})
+    record('candidate:assistant-tabs:whatsapp-default:'+suffix,await tabs.getByRole('button',{name:'WhatsApp',exact:true}).getAttribute('aria-pressed')==='true')
+    await tabs.getByRole('button',{name:'Chat IA',exact:true}).click()
+    record('candidate:assistant-tabs:chat-isolated:'+suffix,await page.getByText('Habilitar Chat inteligente',{exact:true}).isVisible()&&!await card.isVisible())
+    await tabs.getByRole('button',{name:'Inteligência',exact:true}).click()
+    record('candidate:assistant-tabs:intelligence-isolated:'+suffix,await page.getByText('Auto categorização',{exact:true}).isVisible()&&!await page.getByText('Habilitar Chat inteligente',{exact:true}).isVisible())
+    await tabs.getByRole('button',{name:'WhatsApp',exact:true}).click()
+    record('candidate:assistant-tabs:state-preserved:'+suffix,await card.getByText('Ainda não ativado',{exact:true}).isVisible())
+    const permissions=card.locator('details').filter({hasText:'Autorizações do canal'})
+    record('candidate:assistant-tabs:permissions-collapsed:'+suffix,await permissions.getAttribute('open')===null)
+    await permissions.locator('summary').click()
+    record('candidate:assistant-tabs:permissions-accessible:'+suffix,await card.getByText('Não aferida',{exact:true}).first().isVisible())
+    record('candidate:ad03:unlinked-no-activation:'+suffix,await card.getByRole('button',{name:'Ativar assistente',exact:true}).count()===0 && await card.getByRole('button',{name:/Solicitar vinculação|Abrir conversa/}).count()===0 && await card.getByText('Não aferida',{exact:true}).count()===5)
     await fits('whatsapp-unlinked');await shoot(page,'candidate-ad03-wa-unlinked-'+suffix)
     mode='registered'
-    await card.getByRole('button',{name:'Consultar cadastro novamente'}).click()
-    await card.getByText('Cadastro existente',{exact:true}).waitFor({timeout:15000})
+    await card.getByRole('button',{name:'Atualizar vínculo'}).click()
+    await card.getByText('Cadastro existente · verificação indisponível',{exact:true}).waitFor({timeout:15000})
     const body=await card.innerText()
-    record('candidate:ad03:legacy-registration-masked:'+suffix,body.includes('•••••-0000')&&!body.includes('5500000000000'))
+    record('candidate:ad03:legacy-registration-masked:'+suffix,body.includes('••••-0000')&&!body.includes('5500000000000')&&await card.getByRole('button',{name:'Ativar assistente',exact:true}).count()===0&&await card.getByRole('button',{name:/Abrir conversa/}).count()===0)
     record('candidate:ad03:no-false-permissions:'+suffix,await card.getByText('Não aferida',{exact:true}).count()===5 && await card.locator('a[href*="wa.me"], a[href*="whatsapp.com"]').count()===0)
     await fits('whatsapp-registered');await shoot(page,'candidate-ad03-wa-registered-'+suffix)
     mode='error'
-    await card.getByRole('button',{name:'Consultar cadastro novamente'}).click()
+    await card.getByRole('button',{name:'Atualizar vínculo'}).click()
     await card.getByText('Vínculo não aferido',{exact:true}).waitFor({timeout:15000})
     record('candidate:ad03:failed-read-not-unlinked:'+suffix,await card.getByText('Ainda não ativado',{exact:true}).count()===0)
     await shoot(page,'candidate-ad03-wa-unavailable-'+suffix)
@@ -549,6 +624,27 @@ async function runVisual(browser, { version, port, assertCandidate }) {
         try {
           await go(page, port, route)
           await auditR470Viewport(page, route, suffix)
+          if (route === '/home') {
+            const header=page.locator('[data-home-header]')
+            await header.waitFor({timeout:45000})
+            const g=await header.evaluate(el=>{
+              const rect=node=>{if(!node)return null;const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,center:(r.top+r.bottom)/2,width:r.width}}
+              const host=rect(el),greeting=rect(el.querySelector('[data-home-header-greeting]')),actions=rect(el.querySelector('[data-home-header-actions]')),context=rect(el.querySelector('[data-home-header-context]')),month=rect(el.querySelector('[aria-label="Selecionar mês da Home"]'))
+              const inHeader=r=>r&&r.left>=host.left-2&&r.right<=host.right+2
+              return {aligned:Math.abs(greeting.center-actions.center)<=2,contained:[greeting,actions,month].every(inHeader)&&(!context||inHeader(context)),separated:month.top>=actions.bottom-2&&(!context||context.right<=month.left+2||context.bottom<=month.top+2),host,greeting,actions,context,month}
+            })
+            record('candidate:home-header:alignment:'+suffix,g.aligned&&g.contained&&g.separated,JSON.stringify(g))
+            if(suffix==='390'){
+              const current=header.getByRole('group',{name:'Selecionar mês da Home'}).locator('[aria-live="polite"]')
+              const before=await current.innerText()
+              await header.getByRole('button',{name:'Mês anterior',exact:true}).click()
+              const previous=await current.innerText()
+              record('candidate:home-header:month-navigation',previous!==before)
+              await header.getByRole('button',{name:'Voltar ao mês atual',exact:true}).click()
+              record('candidate:home-header:month-reset',(await current.innerText())===before)
+            }
+            await shoot(page,'candidate-home-header-'+suffix)
+          }
           if (['/home', '/transactions', '/analysis', '/more'].includes(route)) {
             await auditR472LastRow(page, route, suffix)
           }

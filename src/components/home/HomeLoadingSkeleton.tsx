@@ -9,9 +9,15 @@ export default function HomeLoadingSkeleton() {
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-2xl bg-gray-50 px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] dark:bg-slate-900" role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">Preparando sua visão financeira</span>
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div className="flex-1 space-y-3"><Block className="h-4 w-36 rounded-full" /><Block className="h-9 w-48 max-w-full rounded-2xl" /></div>
-        <Block className="h-10 w-10 rounded-2xl" />
+      <div className="mb-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <Block className="h-4 w-36 max-w-full rounded-full" />
+          <div className="flex shrink-0 items-center gap-2"><Block className="h-10 w-10 rounded-2xl" /><Block className="h-9 w-9 rounded-2xl" /></div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Block className="h-10 w-[148px] max-w-full rounded-2xl" />
+          <Block className="h-10 min-w-[min(100%,9.5rem)] flex-1 rounded-full" />
+        </div>
       </div>
       <div className="mb-4 rounded-[28px] border border-slate-200/70 bg-white p-5 shadow-sm dark:border-slate-700/70 dark:bg-slate-800/70">
         <Block className="mb-5 h-3 w-28 rounded-full" /><Block className="mb-4 h-9 w-52 max-w-full rounded-xl" />

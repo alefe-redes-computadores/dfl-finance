@@ -19,7 +19,7 @@ export default function NotificationCommitmentsPanel({ compact = false, onNaviga
   const { user } = useAuth()
   const { settings,loading } = useUserSettings()
   const hideValues=loading||!settings||settings.preferences.hide_overview_values
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useState(!compact)
   const [term, setTerm] = useState('')
   const tx = useLocalData({ table: 'transactions', filters: { context: effectiveContext } })
   const debts = useLocalData({ table: 'debts', filters: { context: effectiveContext } })
@@ -47,7 +47,7 @@ export default function NotificationCommitmentsPanel({ compact = false, onNaviga
     <button type="button" className="flex min-h-11 w-full items-center gap-2 text-left" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}>
       <ListChecks size={19} className="text-amber-500" />
       <span className="flex-1 text-sm font-bold">Compromissos financeiros</span>
-      <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">{agenda ? known.length : '—'}</span>
+      <span className="shrink-0 text-right text-xs font-semibold text-amber-600 dark:text-amber-400" aria-label={agenda ? `${known.length} compromissos, ${overdue.length} vencidos` : 'Contagem não aferida'}>{agenda ? overdue.length > 0 ? <><span className="text-rose-600 dark:text-rose-400">{overdue.length} vencido{overdue.length === 1 ? '' : 's'}</span>{upcoming > 0 && <span className="block text-[10px] text-slate-500">{upcoming} próximo{upcoming === 1 ? '' : 's'}</span>}</> : `${known.length} próximo${known.length === 1 ? '' : 's'}` : '—'}</span>
       <ChevronDown size={17} className={expanded ? 'rotate-180' : ''} />
     </button>
     {expanded && <>
