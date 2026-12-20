@@ -74,7 +74,7 @@ export default function ReviewPage(){
       <ShieldCheck size={19} className="text-teal-600" />
     </header>
     <ContextToggle />
-    {!pending&&undoState?.scope===storageKey&&<UndoToast key={undoState.id} message="Sugestão ignorada" onUndo={undoIgnore} onDismiss={dismissUndo} duration={5000}/>
+    {!pending&&undoState?.scope===storageKey&&<UndoToast key={undoState.id} message="Sugestão ignorada" onUndo={undoIgnore} onDismiss={dismissUndo} duration={5000}/>}
     <section aria-label="Resumo de caixa realizado" aria-busy={pending} className="rounded-[24px] border border-teal-100 bg-white p-4 shadow-sm dark:border-teal-900/40 dark:bg-slate-900">
       {report===null?<div role="status" className="flex min-h-28 items-center gap-3 text-[13px] text-gray-500 dark:text-gray-300"><RefreshCw size={17} className="shrink-0 motion-safe:animate-spin"/><span>{user?.id?'Consultando caixa local…':'Aguardando sessão'}</span></div>:<>
       <div className="mb-3 flex items-center gap-2"><CalendarDays size={16} className="text-teal-600"/><p className="text-[12px] font-semibold text-gray-600 dark:text-gray-300">Realizado neste mês · até {report.end.split('-').reverse().join('/')}</p></div>
