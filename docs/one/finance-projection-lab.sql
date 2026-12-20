@@ -4,7 +4,7 @@ create schema one_projection_lab;
 revoke all on schema one_projection_lab from public;
 
 create function one_projection_lab.valid_fact(f jsonb) returns boolean
-language plpgsql immutable security invoker set search_path=pg_catalog set datestyle='ISO, YMD' as $
+language plpgsql immutable security invoker set search_path=pg_catalog set datestyle='ISO, YMD' as $$
 declare
  k text;
  v text;
