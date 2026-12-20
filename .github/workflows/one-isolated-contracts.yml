@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/lib/one/**'
       - 'scripts/one-*.test.mjs'
+      - 'scripts/one-finance-postgres-concurrency.sh'
       - 'docs/one/finance-projection-lab.sql'
       - 'src/lib/financeReview.ts'
       - 'src/app/(app)/review/page.tsx'
@@ -36,3 +37,24 @@ jobs:
         run: npm test -- --runInBand tests/one-review-display.test.tsx
       - name: Preserve existing review and bot contracts
         run: node scripts/check-v169-financial-review.mjs
+
+  postgres-concurrency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: one_lab
+          POSTGRES_PASSWORD: one_disposable_ci_only
+        options: >-
+          --health-cmd 'pg_isready -U postgres -d one_lab'
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify real PostgreSQL concurrent receipts
+        env:
+          ONE_TEST_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/one-finance-postgres-concurrency.sh
