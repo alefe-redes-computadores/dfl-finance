@@ -23,4 +23,10 @@ jobs:
       - name: Install locked development dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Strict typecheck of isolated modules
-        run: node ./node_modules/typescript/bin/tsc --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --skipLibCheck src/lib/one/financeProjection.ts src/lib/one/financeTransport.ts
+        run: node ./node_modules/typescript/bin/tsc --noEmit --strict --target es5 --lib esnext,dom --module esnext --moduleResolution bundler --skipLibCheck src/lib/one/financeProjection.ts src/lib/one/financeTransport.ts
+      - name: Repository typecheck
+        run: npm run typecheck
+      - name: Review page behavioral tests
+        run: npm test -- --runInBand tests/one-review-display.test.tsx
+      - name: Preserve existing review and bot contracts
+        run: node scripts/check-v169-financial-review.mjs

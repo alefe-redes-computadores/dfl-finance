@@ -82,8 +82,8 @@ export function projectFinanceFacts(input: readonly unknown[] | undefined, optio
     groups.set(key,versions)
   }
   const byAggregate=new Map<string,FinanceFact[]>()
-  for (const versions of groups.values()) {
-    const events=[...versions.values()]
+  for (const versions of Array.from(groups.values())) {
+    const events=Array.from(versions.values())
     if (events.length>1) {
       issues.push({code:'event_conflict',ref:events[0].event_id})
       for(const fact of events) blocked.add(aggregateKey(fact))
@@ -94,7 +94,7 @@ export function projectFinanceFacts(input: readonly unknown[] | undefined, optio
     current.push(fact); byAggregate.set(key,current)
   }
   let facts: FinanceFact[]=[]
-  for (const [key,events] of byAggregate) {
+  for (const [key,events] of Array.from(byAggregate.entries())) {
     if (blocked.has(key)) continue
     events.sort((a,b)=>a.revision-b.revision||a.event_id.localeCompare(b.event_id))
     if (events.some((e,i)=>i>0&&events[i-1].revision===e.revision)) {
@@ -111,7 +111,7 @@ export function projectFinanceFacts(input: readonly unknown[] | undefined, optio
     owners.add(aggregateKey(fact));sales.set(fact.sale_ref,owners)
   }
   const duplicate=new Set<string>()
-  for(const [ref,owners] of sales) if(owners.size>1) {
+  for(const [ref,owners] of Array.from(sales.entries())) if(owners.size>1) {
     issues.push({code:'duplicate_sale',ref});duplicate.add(ref)
   }
   for(const fact of facts) if(fact.sale_ref&&duplicate.has(fact.sale_ref)) blocked.add(aggregateKey(fact))
