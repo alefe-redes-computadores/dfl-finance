@@ -44,3 +44,14 @@ test('only real ready empty snapshot may show zero and empty state',()=>{
  expect(within(summary).getAllByText(/R\$\s*0,00/)).toHaveLength(3)
  expect(screen.getByText('Nenhuma sugestão neste filtro')).toBeVisible()
 })
+
+test('duplicate signal offers the two real records, without automatic correction',()=>{
+ mockLoading=false;mockRows=[row('first'),row('second')]
+ render(<ReviewPage/>)
+ expect(screen.getByText('Possível lançamento repetido')).toBeVisible()
+ expect(screen.getByText('Os dois registros podem ser legítimos. Confira antes de corrigir.')).toBeVisible()
+ fireEvent.click(screen.getByRole('button',{name:'Conferir'}))
+ fireEvent.click(screen.getByRole('button',{name:'Ver outro lançamento'}))
+ expect(new Set(mockPush.mock.calls.map(call=>call[0]))).toEqual(new Set(['/transactions/details?id=first','/transactions/details?id=second']))
+ expect(mockRows).toHaveLength(2)
+})

@@ -11,6 +11,8 @@ export interface ReviewItem {
   date: string
   amount: number
   href: string
+  relatedHref?: string
+  relatedDate?: string
 }
 export interface ReviewSummary {
   income: number
@@ -75,7 +77,7 @@ export function buildFinancialReview(
       if(a.recurring_group_id && a.recurring_group_id===b.recurring_group_id)continue
       const ids=[String(a.id),String(b.id)].sort()
       push({id:'duplicate:'+ids.join(':'),kind:'duplicate',title:'Possível lançamento repetido',detail:String(b.description||'Transação'),
-        evidence:`${money(positiveAmount(b.amount))} · ${a.date} e ${b.date} · ${accountById.get(String(b.account_id||''))||'mesma conta/cartão'}`,date:b.date,amount:positiveAmount(b.amount),href:rowHref(b)})
+        evidence:`${money(positiveAmount(b.amount))} · ${a.date} e ${b.date} · ${accountById.get(String(b.account_id||''))||'mesma conta/cartão'}`,date:b.date,amount:positiveAmount(b.amount),href:rowHref(b),relatedHref:rowHref(a),relatedDate:String(a.date)})
     }
   }
 
