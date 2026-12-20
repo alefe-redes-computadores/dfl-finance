@@ -23,13 +23,13 @@ jobs:
         with:
           node-version: '24'
       - name: Directed runtime tests
-        run: node --experimental-strip-types --test scripts/one-finance-projection.test.mjs scripts/one-finance-transport.test.mjs
+        run: node --experimental-strip-types --test scripts/one-finance-projection.test.mjs scripts/one-finance-transport.test.mjs scripts/one-finance-reconciliation.test.mjs
       - name: Install locked development dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: PostgreSQL isolated durable receipt lab
         run: node --test scripts/one-finance-storage.test.mjs
       - name: Strict typecheck of isolated modules
-        run: node ./node_modules/typescript/bin/tsc --noEmit --strict --target es5 --lib esnext,dom --module esnext --moduleResolution bundler --skipLibCheck src/lib/one/financeProjection.ts src/lib/one/financeTransport.ts
+        run: node ./node_modules/typescript/bin/tsc --noEmit --strict --target es5 --lib esnext,dom --module esnext --moduleResolution bundler --skipLibCheck src/lib/one/financeProjection.ts src/lib/one/financeTransport.ts src/lib/one/financeReconciliation.ts
       - name: Repository typecheck
         run: npm run typecheck
       - name: Review page behavioral tests
