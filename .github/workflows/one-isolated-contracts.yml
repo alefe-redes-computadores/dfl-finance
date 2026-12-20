@@ -48,7 +48,7 @@ jobs:
           POSTGRES_DB: one_lab
           POSTGRES_PASSWORD: one_disposable_ci_only
         options: >-
-          --health-cmd 'pg_isready -U postgres -d one_lab'
+          --health-cmd "pg_isready -U postgres -d one_lab"
           --health-interval 2s
           --health-timeout 3s
           --health-retries 15
