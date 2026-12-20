@@ -4,6 +4,9 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import {createHmac} from 'node:crypto'
+import {verifySignedProjection,PROJECTION_AUDIENCE} from '../src/lib/one/financeTransport.ts'
+import {isFinanceFact,projectFinanceFacts} from '../src/lib/one/financeProjection.ts'
 const sql=readFileSync(new URL('../docs/one/finance-projection-lab.sql',import.meta.url),'utf8')
 const event=(o={})=>({tenant:'demo',source:'dfl_site',event_id:'e1',aggregate_id:'order1',sale_ref:'s1',schema_version:1,context:'dfl',kind:'sale',currency:'BRL',amount_cents:5099,revision:1,occurred_at:'2026-12-20T12:00:00Z',business_date:'2026-12-20',...o})
 const accept=async(db,f)=>(await db.query('select one_projection_lab.accept_fact($1::jsonb) as receipt',[JSON.stringify(f)])).rows[0].receipt
@@ -35,5 +38,41 @@ test('durable receipt, conflict quarantine, scope and rollback in private PG lab
   await db.close();db=new PGlite(dir)
   const persisted=await accept(db,event());assert.equal(persisted.status,'replay');assert.equal(persisted.received_at,a.received_at)
   assert.equal(await count(db,'receipts'),2);assert.equal(await count(db,'conflicts'),1)
+ }finally{await db.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+test('signed producer -> durable ACK -> consistent tenant snapshot -> quarantine projection',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'one-projection-e2e-'));const db=new PGlite(dir)
+ const key=Buffer.alloc(32,41),now=1797770000
+ const headers={tenant:'demo',source:'dfl_site',keyId:'primary',audience:PROJECTION_AUDIENCE,issuedAt:String(now)}
+ const options={nowEpochSeconds:now,validate:isFinanceFact,resolveKey:(tenant,source,keyId)=>tenant==='demo'&&source==='dfl_site'&&keyId==='primary'?{secret:key,active:true}:undefined}
+ const sign=(fact)=>{
+  const body=Buffer.from(JSON.stringify(fact))
+  const signature='sha256='+createHmac('sha256',key).update(['ONE-FINANCE-V1','POST',headers.audience,headers.tenant,headers.source,headers.keyId,headers.issuedAt,''].join('\n')).update(body).digest('hex')
+  return {body,headers:{...headers,signature}}
+ }
+ const ingest=async request=>{
+  const result=verifySignedProjection(request.body,request.headers,options)
+  if(!result.ok)return {status:'rejected'}
+  return accept(db,result.fact)
+ }
+ const snapshot=async()=>{
+  // Read receipt and conflict variants in one statement; do not hide conflict bodies.
+  const r=await db.query('select fact from one_projection_lab.receipts where tenant=$1 union all select fact from one_projection_lab.conflicts where tenant=$1',['demo'])
+  return projectFinanceFacts(r.rows.map(row=>row.fact),{enabled:true,tenant:'demo'})
+ }
+ try{
+  await db.exec(sql)
+  const valid=sign(event())
+  assert.equal((await ingest({...valid,body:Buffer.from(JSON.stringify(event({amount_cents:0})))})).status,'rejected')
+  assert.equal((await ingest(sign(event({tenant:'another'})))).status,'rejected')
+  assert.equal(await count(db,'receipts'),0)
+  const first=await ingest(valid),replay=await ingest(valid)
+  assert.equal(first.status,'accepted');assert.equal(replay.status,'replay');assert.equal(first.received_at,replay.received_at)
+  assert.equal((await snapshot()).facts.length,1)
+  assert.equal((await ingest(sign(event({amount_cents:99})))).status,'conflict')
+  const reviewed=await snapshot()
+  assert.equal(reviewed.status,'review');assert.deepEqual(reviewed.facts,[]);assert.equal(reviewed.issues[0].code,'event_conflict')
+  assert.equal(await count(db,'receipts'),1);assert.equal(await count(db,'conflicts'),1)
  }finally{await db.close();rmSync(dir,{recursive:true,force:true})}
 })
