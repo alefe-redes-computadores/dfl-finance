@@ -70,3 +70,17 @@ test('more than 130 suggestions remain accessible, including lower-priority filt
  fireEvent.click(screen.getByRole('button',{name:'Importações'}))
  expect(screen.getByText('Importação para conferir')).toBeVisible()
 })
+
+test('ignore can be undone individually; previous dismissals remain and scope does not leak',()=>{
+ mockLoading=false;mockRows=[row('first',{description:'Venda primeira',category_id:undefined}),row('second',{description:'Venda segunda',category_id:undefined})]
+ const {rerender}=render(<ReviewPage/>)
+ fireEvent.click(screen.getAllByRole('button',{name:'Ignorar'})[0])
+ fireEvent.click(screen.getByRole('button',{name:'Ignorar'}))
+ expect(screen.queryByText('Falta categoria')).not.toBeInTheDocument()
+ fireEvent.click(screen.getByRole('button',{name:'Desfazer'}))
+ expect(screen.getAllByText('Falta categoria')).toHaveLength(1)
+ fireEvent.click(screen.getByRole('button',{name:'Ignorar'}))
+ mockContext='personal';mockRows=[row('first',{category_id:undefined})];rerender(<ReviewPage/>)
+ expect(screen.queryByRole('button',{name:'Desfazer'})).not.toBeInTheDocument()
+ expect(screen.getByText('Falta categoria')).toBeVisible()
+})

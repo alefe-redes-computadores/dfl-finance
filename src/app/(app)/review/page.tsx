@@ -1,11 +1,12 @@
 // V169 — Central de Revisao Financeira, leitura local, sem RPCs ou mutacoes.
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, CheckCheck, CircleHelp, ClipboardCheck, EyeOff, RefreshCw, Repeat2, Search, ShieldCheck, TrendingUp } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useLocalData } from '@/hooks/useLocalData'
+import { UndoToast } from '@/components/ui/UndoToast'
 import { buildFinancialReview, type ReviewItem, type ReviewKind } from '@/lib/financeReview'
 const brl=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 type Tab='all' | ReviewKind
@@ -33,10 +34,12 @@ export default function ReviewPage(){
   const [tab,setTab]=useState<Tab>('all')
   const [pageState,setPageState]=useState<{scope:string;limit:number}>({scope:'',limit:30})
   const [hiddenState,setHiddenState]=useState<{scope:string;ids:string[]}>({scope:'',ids:[]})
+  const [undoState,setUndoState]=useState<{scope:string;id:string;previous:string[]}|null>(null)
   const storageKey=`dfl:review:v169:${user?.id||'guest'}:${effectiveContext}`
   // Never reuse dismissal state from another account or profile, even for one render.
   const hiddenIds=useMemo(()=>hiddenState.scope===storageKey?hiddenState.ids:[],[hiddenState,storageKey])
   useEffect(()=>{
+    setUndoState(null)
     try{const raw=JSON.parse(localStorage.getItem(storageKey)||'[]');setHiddenState({scope:storageKey,ids:Array.isArray(raw)?Array.from(new Set<string>(raw.filter((x:unknown)=>typeof x==='string'))).slice(-300):[]})}
     catch{setHiddenState({scope:storageKey,ids:[]})}
   },[storageKey])
@@ -49,11 +52,20 @@ export default function ReviewPage(){
   const actionableCount=useMemo(()=>report===null?null:report.items.filter(item=>!hiddenSet.has(item.id)).length,[report,hiddenSet])
   const ignore=(id:string)=>{
     if(!user?.id||pending)return
+    setUndoState({scope:storageKey,id,previous:hiddenIds})
     const next=Array.from(new Set([...hiddenIds,id])).slice(-300)
     setHiddenState({scope:storageKey,ids:next})
     try{localStorage.setItem(storageKey,JSON.stringify(next))}catch{}
   }
-  const restore=()=>{if(!user?.id||pending)return;setHiddenState({scope:storageKey,ids:[]});try{localStorage.removeItem(storageKey)}catch{}}
+  const dismissUndo=useCallback(()=>setUndoState(null),[])
+  const undoIgnore=()=>{
+    if(!user?.id||pending||undoState?.scope!==storageKey)return
+    const previous=undoState.previous
+    setHiddenState({scope:storageKey,ids:previous})
+    try{localStorage.setItem(storageKey,JSON.stringify(previous))}catch{}
+    setUndoState(null)
+  }
+  const restore=()=>{if(!user?.id||pending)return;setUndoState(null);setHiddenState({scope:storageKey,ids:[]});try{localStorage.removeItem(storageKey)}catch{}}
   const open=(item:ReviewItem)=>router.push(item.href)
   return <main className="mx-auto min-h-[100dvh] max-w-2xl space-y-4 bg-gray-50 px-4 pb-32 pt-4 dark:bg-slate-950">
     <header className="sticky top-0 z-30 -mx-4 flex items-center gap-3 border-b border-black/5 bg-gray-50/95 px-4 py-3 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/95">
@@ -62,6 +74,7 @@ export default function ReviewPage(){
       <ShieldCheck size={19} className="text-teal-600" />
     </header>
     <ContextToggle />
+    {!pending&&undoState?.scope===storageKey&&<UndoToast key={undoState.id} message="Sugestão ignorada" onUndo={undoIgnore} onDismiss={dismissUndo} duration={5000}/>
     <section aria-label="Resumo de caixa realizado" aria-busy={pending} className="rounded-[24px] border border-teal-100 bg-white p-4 shadow-sm dark:border-teal-900/40 dark:bg-slate-900">
       {report===null?<div role="status" className="flex min-h-28 items-center gap-3 text-[13px] text-gray-500 dark:text-gray-300"><RefreshCw size={17} className="shrink-0 motion-safe:animate-spin"/><span>{user?.id?'Consultando caixa local…':'Aguardando sessão'}</span></div>:<>
       <div className="mb-3 flex items-center gap-2"><CalendarDays size={16} className="text-teal-600"/><p className="text-[12px] font-semibold text-gray-600 dark:text-gray-300">Realizado neste mês · até {report.end.split('-').reverse().join('/')}</p></div>
