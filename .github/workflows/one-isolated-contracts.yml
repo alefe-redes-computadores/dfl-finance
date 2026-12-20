@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/lib/one/**'
       - 'scripts/one-*.test.mjs'
+      - 'docs/one/finance-projection-lab.sql'
       - '.github/workflows/one-isolated-contracts.yml'
 permissions:
   contents: read
@@ -22,6 +23,8 @@ jobs:
         run: node --experimental-strip-types --test scripts/one-finance-projection.test.mjs scripts/one-finance-transport.test.mjs
       - name: Install locked development dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: PostgreSQL isolated durable receipt lab
+        run: node --test scripts/one-finance-storage.test.mjs
       - name: Strict typecheck of isolated modules
         run: node ./node_modules/typescript/bin/tsc --noEmit --strict --target es5 --lib esnext,dom --module esnext --moduleResolution bundler --skipLibCheck src/lib/one/financeProjection.ts src/lib/one/financeTransport.ts
       - name: Repository typecheck
