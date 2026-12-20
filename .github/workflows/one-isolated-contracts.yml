@@ -7,6 +7,9 @@ on:
       - 'src/lib/one/**'
       - 'scripts/one-*.test.mjs'
       - 'docs/one/finance-projection-lab.sql'
+      - 'src/lib/financeReview.ts'
+      - 'src/app/(app)/review/page.tsx'
+      - 'tests/one-review-display.test.tsx'
       - '.github/workflows/one-isolated-contracts.yml'
 permissions:
   contents: read
