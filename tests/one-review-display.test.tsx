@@ -55,3 +55,18 @@ test('duplicate signal offers the two real records, without automatic correction
  expect(new Set(mockPush.mock.calls.map(call=>call[0]))).toEqual(new Set(['/transactions/details?id=first','/transactions/details?id=second']))
  expect(mockRows).toHaveLength(2)
 })
+
+test('more than 130 suggestions remain accessible, including lower-priority filters',()=>{
+ mockLoading=false
+ mockRows=Array.from({length:140},(_,i)=>row('sale-'+i,{description:'Venda fictícia '+i,category_id:undefined}))
+ mockRows.push(row('inbox',{description:'Importação fictícia',status:'pending',source:'csv'}))
+ render(<ReviewPage/>)
+ expect(screen.getByText('141')).toBeVisible()
+ expect(screen.getByText('Exibindo 30 de 141 sugestões')).toBeVisible()
+ fireEvent.click(screen.getByRole('button',{name:'Mostrar mais sugestões'}))
+ expect(screen.getByText('Exibindo 60 de 141 sugestões')).toBeVisible()
+ fireEvent.click(screen.getByRole('button',{name:'Dados'}))
+ expect(screen.getByText('Exibindo 30 de 140 sugestões')).toBeVisible()
+ fireEvent.click(screen.getByRole('button',{name:'Importações'}))
+ expect(screen.getByText('Importação para conferir')).toBeVisible()
+})

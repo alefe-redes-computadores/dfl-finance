@@ -54,7 +54,9 @@ export function buildFinancialReview(
   const income=inMonth.filter(r=>r.type==='income').reduce((a,r)=>a+positiveAmount(r.amount),0)
   const expense=inMonth.filter(r=>r.type==='expense'||r.type==='sangria').reduce((a,r)=>a+positiveAmount(r.amount),0)
   const itemList: ReviewItem[]=[]
-  const push=(item:ReviewItem)=>{if(itemList.length<130)itemList.push(item)}
+  // Preserve the entire actionable set; rendering is paginated independently.
+  const itemIds=new Set<string>()
+  const push=(item:ReviewItem)=>{if(!itemIds.has(item.id)){itemIds.add(item.id);itemList.push(item)}}
   const categoryById=new Map((categories||[]).filter(c=>c.context===context).map(c=>[String(c.id),String(c.name||'Sem categoria')]))
   const accountById=new Map((accounts||[]).filter(a=>a.context===context).map(a=>[String(a.id),String(a.name||'Conta')]))
 
