@@ -1,11 +1,11 @@
 'use client'
 
+import { BrandOpening } from '@/components/brand/BrandOpening'
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
 import BottomNav from '@/components/BottomNav'
 import { ContextProvider } from '@/components/ContextToggle'
-import { Loader2 } from 'lucide-react'
 import { useBottomNavVisible } from '@/hooks/useBottomNavVisible'
 import NativeNotificationManager from '@/components/NativeNotificationManager'
 import AppUpdateBanner from '@/components/AppUpdateBanner'
@@ -48,8 +48,8 @@ function AppContent({ children }: { children: React.ReactNode }) {
     return (
       <div className="app-page flex items-center justify-center px-6">
         <div className="flex max-w-sm flex-col items-center gap-6 text-center" role="status" aria-live="polite">
-          <div aria-label="DFL Finance" className="flex flex-col items-center"><span className="text-[48px] font-black leading-none tracking-[-0.07em] text-slate-900 dark:text-white">DFL<span className="text-teal-600 dark:text-teal-400">.</span></span><span className="mt-1 text-xs font-semibold tracking-[0.38em] text-slate-500 dark:text-slate-400">FINANCE</span><p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Seu controle financeiro, em um só lugar.</p></div>
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400"><Loader2 size={17} aria-hidden="true" className="animate-spin motion-reduce:animate-none text-teal-600 dark:text-teal-400" />Carregando seus dados…</div>
+          <BrandOpening size={168} className="text-slate-900 dark:text-white" />
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Carregando seus dados…</p>
         </div>
       </div>
     )

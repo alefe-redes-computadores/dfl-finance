@@ -750,3 +750,18 @@ html.dark .app-page[data-r470-surface="premium"] > .page-transition > :where(mai
 /* FIN-P01: scoped density, touch targets preserved; reduced motion also covers portals. */
 html[data-finance-density="compact"] [data-finance-list-row] { padding-block: .5rem; min-height: 44px; }
 html[data-finance-motion="reduced"] *, html[data-finance-motion="reduced"] *::before, html[data-finance-motion="reduced"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+
+/* Abertura ONE R06: entrada curta da marca; a barra da assinatura indica carregamento real. */
+.r06-opening { overflow: visible; }
+.r06-mark, .r06-name { animation: r06-rise .5s cubic-bezier(.2,.8,.2,1) both; }
+.r06-name { animation-delay: .12s; }
+.r06-draw { animation: r06-draw .7s ease-out both; }
+.r06-track { opacity: 0; }
+.r06-bar { transform-box: fill-box; transform-origin: center; animation: r06-grow .45s .18s ease-out both; }
+.r06-opening[data-loading="true"] .r06-track { opacity: .22; }
+.r06-opening[data-loading="true"] .r06-bar { animation: r06-grow .45s .18s ease-out both, r06-breathe 1.3s .63s ease-in-out infinite; }
+@keyframes r06-rise { from { opacity: 0; transform: translateY(5px); } }
+@keyframes r06-draw { from { stroke-dasharray: 1 1; stroke-dashoffset: 1; } 99% { stroke-dasharray: 1 1; stroke-dashoffset: 0; } to { stroke-dasharray: none; } }
+@keyframes r06-grow { from { transform: scaleX(0); } }
+@keyframes r06-breathe { 50% { transform: scaleX(.34); } }
+@media (prefers-reduced-motion: reduce) { .r06-mark, .r06-name, .r06-draw, .r06-bar, .r06-opening[data-loading="true"] .r06-bar { animation: none; } }
