@@ -103,7 +103,7 @@ export default function LoginPage() {
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
             <img
-              src="/icon-192x192.png"
+              src="/icon-192x192.png?v=r06"
               alt=""
               aria-hidden="true"
               width={72}

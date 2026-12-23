@@ -14,7 +14,7 @@
     "mobile:check": "node scripts/check-mobile-readiness.mjs",
     "mobile:verify": "node scripts/verify-mobile-export.mjs",
     "mobile:prepare": "npm run mobile:check && npm run build:mobile && npm run mobile:verify",
-    "icons:generate": "python scripts/generate-app-icons.py",
+    "icons:generate": "node scripts/test-brand-r06.cjs",
     "native:notifications:assets": "node scripts/prepare-android-notification-icon.mjs",
     "finance:check": "node scripts/check-v84-financial.mjs"
   },

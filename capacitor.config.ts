@@ -23,7 +23,7 @@ const config: CapacitorConfig = {
     },
     LocalNotifications: {
       smallIcon: 'ic_stat_dfl_finance',
-      iconColor: '#0f766e',
+      iconColor: '#20C77A',
     },
     PushNotifications: {
       presentationOptions: ['badge', 'sound', 'alert'],

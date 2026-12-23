@@ -19,19 +19,19 @@
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/icon-192x192.png",
+      "src": "/icon-192x192.png?v=r06",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512x512.png",
+      "src": "/icon-512x512.png?v=r06",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-maskable-1024x1024.png",
+      "src": "/icon-maskable-1024x1024.png?v=r06",
       "sizes": "1024x1024",
       "type": "image/png",
       "purpose": "maskable"
@@ -45,7 +45,7 @@
       "url": "/transactions/new?type=expense",
       "icons": [
         {
-          "src": "/icon-192x192.png",
+          "src": "/icon-192x192.png?v=r06",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -58,7 +58,7 @@
       "url": "/transactions/new?type=income",
       "icons": [
         {
-          "src": "/icon-192x192.png",
+          "src": "/icon-192x192.png?v=r06",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -71,7 +71,7 @@
       "url": "/import-invoice",
       "icons": [
         {
-          "src": "/icon-192x192.png",
+          "src": "/icon-192x192.png?v=r06",
           "sizes": "192x192",
           "type": "image/png"
         }

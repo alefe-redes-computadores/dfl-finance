@@ -423,58 +423,13 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          # V14.4:
-          # os assets adaptativos são versionados no projeto,
-          # como contrato estrutural já usado no Vault.
-          # O workflow não redimensiona mais o artwork.
+          # Identidade ONE R06: saídas versionadas, apenas conferidas e copiadas.
+          node scripts/test-brand-r06.cjs
+          node scripts/apply-android-brand-r06.cjs
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+          test -s android/app/src/main/res/drawable/ic_launcher_monochrome.xml
 
-          test -f assets/icon.png
-          test -f assets/icon-foreground.png
-          test -f assets/icon-background.png
-
-          python - <<'PYICON'
-          from pathlib import Path
-          import struct
-
-          expected = {
-              "assets/icon.png": (1024, 1024),
-              "assets/icon-foreground.png": (1024, 1024),
-              "assets/icon-background.png": (1024, 1024),
-          }
-
-          for name, expected_size in expected.items():
-              data = Path(name).read_bytes()
-
-              if data[:8] != b"\x89PNG\r\n\x1a\n":
-                  raise SystemExit(
-                      f"PNG inválido: {name}"
-                  )
-
-              size = struct.unpack(
-                  ">II",
-                  data[16:24],
-              )
-
-              if size != expected_size:
-                  raise SystemExit(
-                      f"Dimensão inválida: {name}: {size}"
-                  )
-
-              print(
-                  f"OK: {name} "
-                  f"{size[0]}x{size[1]}"
-              )
-          PYICON
-
-          npx @capacitor/assets generate --android
-
-          test -d android/app/src/main/res/mipmap-mdpi
-          test -d android/app/src/main/res/mipmap-hdpi
-          test -d android/app/src/main/res/mipmap-xhdpi
-          test -d android/app/src/main/res/mipmap-xxhdpi
-          test -d android/app/src/main/res/mipmap-xxxhdpi
-
-          echo "ANDROID IDENTITY V14.4: OK"
+          echo "ANDROID IDENTITY R06: OK"
 
       - name: Native scripts preflight
         run: |

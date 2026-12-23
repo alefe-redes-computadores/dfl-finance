@@ -19,38 +19,38 @@ export const metadata: Metadata = {
   title: 'DFL Finance',
   applicationName: 'DFL Finance',
   description: 'Controle financeiro pessoal e empresarial',
-  manifest: '/manifest.json',
+  manifest: '/manifest.json?v=r06',
   robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
   icons: {
     icon: [
       {
-        url: '/favicon.ico',
+        url: '/favicon.ico?v=r06',
       },
       {
-        url: '/favicon-16x16.png',
+        url: '/favicon-16x16.png?v=r06',
         sizes: '16x16',
         type: 'image/png',
       },
       {
-        url: '/favicon-32x32.png',
+        url: '/favicon-32x32.png?v=r06',
         sizes: '32x32',
         type: 'image/png',
       },
       {
-        url: '/icon-192x192.png',
+        url: '/icon-192x192.png?v=r06',
         sizes: '192x192',
         type: 'image/png',
       },
       {
-        url: '/icon-512x512.png',
+        url: '/icon-512x512.png?v=r06',
         sizes: '512x512',
         type: 'image/png',
       },
     ],
-    shortcut: '/favicon.ico',
+    shortcut: '/favicon.ico?v=r06',
     apple: [
       {
-        url: '/apple-touch-icon.png',
+        url: '/apple-touch-icon.png?v=r06',
         sizes: '180x180',
         type: 'image/png',
       },

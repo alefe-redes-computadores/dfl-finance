@@ -93,7 +93,7 @@ async function reconcileDigest(
   await LocalNotifications.schedule({ notifications: [{
     id: planned.id, title: planned.title, body: planned.body,
     schedule: { at: planned.at, allowWhileIdle: true },
-    channelId: channel, smallIcon: 'ic_stat_dfl_finance', iconColor: '#0f766e',
+    channelId: channel, smallIcon: 'ic_stat_dfl_finance', iconColor: '#20C77A',
     extra: { managedBy: OWNER, ownerId: userId, signature: planned.signature, route: planned.route, context },
   }] })
   if (!isCurrent()) {
