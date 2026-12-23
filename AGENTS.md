@@ -10,6 +10,19 @@ Este arquivo é a fonte única. `CLAUDE.md` apenas o referencia. Responder ao do
 - Evidência honesta (ZERO FALSE GREEN): nunca declarar pronto/publicado sem verificar; dizer o que não foi feito.
 - Respeitar HOLDs: só retomar uma frente com autorização expressa do dono.
 
+## Especificações aprovadas são vinculantes (determinação permanente do dono — "Approved Specification Governance", 23/12/2026)
+Vale para todos os projetos, executores (Claude, GPT, Gemini e outros), auditores e sucessores.
+1. Sprints, desenhos, protótipos, cadernos, especificações, contratos e critérios de aceite aprovados pelo dono são **requisitos vinculantes** e o **patamar mínimo** da entrega; não são inspiração.
+2. Pode-se superar; nunca reduzir por conta própria. Não é autorizado simplificar eliminando capacidade, empobrecendo a experiência ou descaracterizando decisão aprovada.
+3. Fidelidade sem cópia mecânica: preservar hierarquia, proporção, identidade, comportamento, interação, navegação, inteligência contextual, clareza, acessibilidade e qualidade. Adaptação responsiva ou técnica é permitida; divergência material exige justificativa, evidência e autorização.
+4. Falta de desenho não autoriza qualidade inferior: os princípios valem em toda superfície equivalente.
+5. Cada executor confronta cada requisito com o código e classifica: implementado e certificado · implementado aguardando certificação · parcial · não implementado · bloqueado por dependência comprovada · substituído por decisão posterior autorizada. Nada desaparece em silêncio em refatoração, sucessão, integração ou mudança de contexto.
+6. Muse homologa contra essas especificações (fidelidade, cobertura, visual, comportamento, propagação, desempenho, integridade, regressões e achados próprios). Falta de defeito evidente não prova conformidade; requisito não exercitado continua não certificado.
+7. Guardian preserva a continuidade da concepção à entrega, não certifica com requisito obrigatório ausente ou mal comprovado, reconcilia conflitos pela autoridade do dono e não transforma limite temporário de ferramenta, cota ou contexto em redução de escopo.
+8. Especificação aprovada vale até ser expressamente substituída por decisão autorizada; pareceres e mandatos novos complementam, não anulam.
+9. Na sucessão, o executor herda estes compromissos e o estado de cada requisito.
+10. O aprovado é o mínimo; excelência adicional é incentivada; regressão não autorizada é inadmissível.
+
 ## Proteções permanentes
 - Este é o sistema FINANCEIRO: nunca misturar credenciais, sessões ou filas com o bot comercial do Site/Entregas. Não reformular o bot financeiro sem ordem.
 - Dados financeiros e de clientes são privados: não copiar, não expor, não enviar mensagens reais de teste.
