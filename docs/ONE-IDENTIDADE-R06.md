@@ -27,5 +27,6 @@ APK não compilado; launcher, notificação real, splash do Android 12, PWA inst
 - Splash Android segue o tema do sistema (claro `#F8F9FA`, escuro `#0F172A`) e a WebView fica transparente até a primeira pintura; abertura e carregamento no mesmo tamanho.
 - Testado: tipos, lint, jest financeiro 14/14, `test-brand-r06`; build móvel aberto em navegador local com credenciais fictícias, claro e escuro.
 - `scripts/check-v41-1-stable-release.mjs` já falhava antes ("fatura sem destino contextual").
-- **Pendente:** comparação antes/depois de todos os `scripts/test-*`/`check-*` (em execução ao salvar); APK e S24 Ultra não executados.
+- Comparação de todos os `scripts/test-*`/`check-*` com `main`: 51 falhas antes e as mesmas 51 depois (preexistentes); nenhuma nova.
+- **Pendente:** APK e S24 Ultra não executados.
 - **Integração:** branch parte de `main` (7254405); o dono da engenharia do Finance absorve estes commits sem reconstruir; sem PR, merge ou deploy.
