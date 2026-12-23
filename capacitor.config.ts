@@ -11,6 +11,8 @@ const config: CapacitorConfig = {
   appId: 'com.dflfinance.app',
   appName: 'DFL Finance',
   webDir: 'out',
+  // WebView transparente até a primeira pintura: aparece o fundo da janela (claro ou escuro do sistema).
+  android: { backgroundColor: '#00000000' },
   bundledWebRuntime: false,
   server: {
     androidScheme: 'https',
