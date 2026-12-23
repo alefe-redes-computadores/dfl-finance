@@ -17,3 +17,7 @@ Determinação do proprietário (23/12/2026). Os masters são autoridade visual 
 ## Pendente
 
 APK não compilado; launcher, notificação real, splash do Android 12, PWA instalada e atualização in-place exigem homologação física. Publicação exige os gates e a confirmação do proprietário.
+
+## Abertura animada
+
+`BrandOpening` usa a geometria do master: entrada curta e, enquanto o app carrega de verdade, a barra da assinatura indica o carregamento. Sem espera artificial; respeita movimento reduzido. Usada na abertura, no carregamento e no login onde houver.
