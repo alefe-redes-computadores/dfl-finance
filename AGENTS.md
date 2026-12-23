@@ -49,6 +49,9 @@ Este arquivo é a fonte única. `CLAUDE.md` apenas o referencia. Responder ao do
   - `GF02` (categorias dinâmicas): `financialReadOnlyQuestions.ts` resolve categorias existentes por nome normalizado/tolerante com preposições flexíveis (`com`, `em`, `na categoria`, `de`, `da`, `do`) e `GF03` nomeia a meta e contagem/soma vinculada no modal de exclusão da própria meta.
 
 - **R15 sucessão terminal:** comprovantes de baixa reconstruídos exclusivamente de registro financeiro salvo, escopado ao dono e contexto; sem simular prova bancária nem emitir a partir de edição não salva. Certim distingue competência de caixa, não soma novamente o fluxo mensal ao saldo atual, resolve cláusulas separáveis e continua consultas com período explícito. Atalhos e voz em área própria no fluxo da tela, sem cobrir lançamentos.
-- **Identidade ONE R06 Finance:** `assets/branding/finance-r06.svg` é o master vetorial de uso atual, com letras DFL da referência Entregas R06 e assinatura Finance esmeralda/marfim; o master histórico permanece preservado. Gerar Web/PWA, launcher completo/adaptativo, splash e notificações com `npm run icons:generate` e aplicar small/large/monochrome no Android com `npm run native:notifications:assets`. Verificação em APK assinado e física continua obrigatória.
+- **Identidade ONE R06 Finance:** o master vigente é o pacote oficial do proprietário em `brand/r06/finance/` (assinatura `#20C77A`); substitui o derivado `assets/branding/finance-r06.svg`.
 
 - **Android HML (27/12/2026, autorização expressa):** variante paralela `com.dflfinance.app.hml`, nunca substitui a B1084 produtiva. O pacote oficial `com.dflfinance.app` e sua assinatura, sessão e dados permanecem intocados; HML usa apenas o Supabase/Vercel de homologação, callback exclusivo e nenhuma atualização produtiva. Não gerar APK antes da certificação e publicação HML consolidada.
+
+## Identidade visual ONE R06 (23/12/2026)
+Masters são autoridade visual obrigatória; regras em `docs/ONE-IDENTIDADE-R06.md`. Nunca alterar `appId`, assinatura, sessão ou dados por causa de identidade.

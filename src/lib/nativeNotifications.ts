@@ -540,7 +540,7 @@ export async function sendNativeNotificationTest(preferences?: Pick<NativeNotifi
         ? DFL_NOTIFICATION_PRIVATE_CHANNEL_ID : DFL_NOTIFICATION_CHANNEL_ID,
       smallIcon: DFL_NOTIFICATION_SMALL_ICON,
       largeIcon: "ic_dfl_finance_large",
-      iconColor: '#0f766e',
+      iconColor: '#20C77A',
       extra: { managedBy: 'dfl-finance-test', route: '/notification-center' },
     }],
   })
@@ -714,7 +714,7 @@ async function reconcileNativeFinancialReminders(
       channelId,
       smallIcon: DFL_NOTIFICATION_SMALL_ICON,
       largeIcon: "ic_dfl_finance_large",
-      iconColor: '#0f766e',
+      iconColor: '#20C77A',
       actionTypeId: canShowOpenAction ? 'dfl-finance-open' : undefined,
       extra: {
         managedBy: 'dfl-finance',
@@ -782,7 +782,7 @@ async function reconcileNativeFinancialReminders(
         channelId,
         smallIcon: DFL_NOTIFICATION_SMALL_ICON,
       largeIcon: "ic_dfl_finance_large",
-        iconColor: '#0f766e',
+        iconColor: '#20C77A',
         actionTypeId: canShowOpenAction ? 'dfl-finance-open' : undefined,
         extra: { managedBy: 'dfl-finance', ownerId: userId, context: groupItems[0].extra?.context, memberKeys: groupItems.map(item => item.extra?.memberKey), key: `summary:${key}`, route: '/notifications' },
       })

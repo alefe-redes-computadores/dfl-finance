@@ -1,59 +1,131 @@
-// Derive Finance variants from the versioned ONE vector; no network or external fonts.
-'use strict'
-const fs = require('node:fs')
-const path = require('node:path')
-const sharp = require('sharp')
-const root = path.resolve(__dirname, '..')
-const art = fs.readFileSync(path.join(root, 'assets/branding/finance-r06.svg'), 'utf8').replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
-const hml = process.env.NEXT_PUBLIC_APP_ENV === 'hml'
-// The HML launcher retains Finance's mark while visibly distinguishing the sandbox.
-const hmlRibbon = '<rect x="35" y="94" width="50" height="17" rx="5" fill="#FBBF24"/><path d="M42 98h3v3h4v-3h3v10h-3v-4h-4v4h-3zM55 98h3l3 4 3-4h3v10h-3v-6l-3 4-3-4v6h-3zM70 98h3v7h5v3h-8z" fill="#0E151B"/>'
-const variantArt = hml ? art + hmlRibbon : art
-const dark = variantArt.replace(/#0E151B/g, '#F7F6F2').replace(/#0F766E/g, '#50C9A0')
-const ivory = '#F7F6F2'
-const dfl = [...art.matchAll(/<path d="([^"]+)"\/>/g)].slice(0, 2).map(m => m[1])
-const plate = radius => `<rect width="120" height="120" rx="${radius}" fill="${ivory}"/>`
-const scale = (n, body) => `<g transform="translate(60 60) scale(${n}) translate(-60 -60)">${body}</g>`
-const glyph = color => `<g fill="${color}" fill-rule="evenodd">${dfl.map(d => `<path d="${d}"/>`).join('')}</g>`
-const compact = plate(27) + `<g transform="translate(0 7)">${glyph('#0E151B')}</g><rect x="36" y="87" width="48" height="7" rx="3.5" fill="#0F766E"/>`
-const badge = `<g transform="translate(0 10)">${glyph('#FFFFFF')}</g><rect x="39" y="88" width="42" height="6" rx="3" fill="#FFFFFF"/>`
-const svg = (size, body) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 120 120">${body}</svg>`)
-const write = (file, data) => { const dest = path.join(root, file); fs.mkdirSync(path.dirname(dest), { recursive:true }); fs.writeFileSync(dest, data) }
-const png = (size, body) => sharp(svg(size, body)).png().toBuffer()
-const paths = dfl.map(d => `    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="${d}" />`).join('\n')
-const vector = (size, ratio) => `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${size}dp" android:height="${size}dp" android:viewportWidth="120" android:viewportHeight="120">
-  <group android:scaleX="${ratio}" android:scaleY="${ratio}" android:pivotX="60" android:pivotY="60">
-    <group android:translateY="10">
-${paths}
-    </group>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M39,88 H81 V94 H39 Z"/>
-  </group>
-</vector>\n`
-async function main() {
-  const variants = [
-    ['public/icon-192x192.png',192,plate(27)+art],
-    ['public/icon-512x512.png',512,plate(27)+art],
-    ['public/apple-touch-icon.png',180,plate(0)+art],
-    ['public/icon-maskable-192x192.png',192,plate(0)+scale(.86,art)],
-    ['public/icon-maskable-512x512.png',512,plate(0)+scale(.86,art)],
-    ['public/icon-maskable-1024x1024.png',1024,plate(0)+scale(.86,art)],
-    ['public/favicon-16x16.png',16,compact], ['public/favicon-32x32.png',32,compact],
-    ['public/notification-icon.png',192,plate(27)+art],
-    ['public/notification-badge.png',96,badge],
-    ['assets/icon.png',1024,plate(0)+variantArt],
-    ['assets/icon-foreground.png',1024,scale(.66,variantArt)],
-    ['assets/icon-background.png',1024,plate(0)],
-    ['assets/splash.png',2732,`<rect width="120" height="120" fill="#0E151B"/>`+scale(.34,dark)],
-    ['assets/android/ic_dfl_finance_large.png',192,plate(27)+variantArt],
-  ]
-  for (const [file, size, body] of variants) write(file, await png(size, body))
-  write('public/icon.svg', svg(512,plate(27)+art))
-  const icon = await png(32,compact)
-  const header = Buffer.alloc(22); header.writeUInt16LE(1,2); header.writeUInt16LE(1,4)
-  header[6]=32; header[7]=32; header.writeUInt16LE(1,10); header.writeUInt16LE(32,12); header.writeUInt32LE(icon.length,14); header.writeUInt32LE(22,18)
-  write('public/favicon.ico', Buffer.concat([header,icon]))
-  // Native small icon must remain a 24dp white alpha-only resource.
-  write('assets/android/ic_stat_dfl_finance.xml', vector(24,1).replace('android:viewportWidth="120" android:viewportHeight="120"', 'android:viewportWidth="24" android:viewportHeight="24"').replace('<group android:scaleX="1" android:scaleY="1" android:pivotX="60" android:pivotY="60">','<group android:scaleX="0.2" android:scaleY="0.2">'))
-  write('assets/android/ic_launcher_monochrome.xml', vector(108,.7))
+#!/usr/bin/env node
+// Deriva todas as variantes da identidade ONE R06 a partir dos masters SVG (brand/r06/finance).
+// Uso local, com Playwright: `node scripts/generate-brand-r06.cjs`. As saídas são versionadas;
+// o CI não gera imagens, só confere (scripts/test-brand-r06.cjs) e copia para o projeto Android.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const read = name => fs.readFileSync(path.join(root, 'brand/r06/finance', name), 'utf8');
+const inner = svg => svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<rect width="120" height="120"[^>]*\/>/, '');
+
+const IVORY = '#F5F3ED', GREEN = '#20C77A', INK = '#12151A', APP_DARK = '#09090b';
+const art = inner(read('icone-marfim.svg'));           // composição oficial, sem o fundo
+const artDark = inner(read('master-dark-transparente.svg'));
+const letters = inner(read('notificacao.svg'));         // silhueta branca DFL
+
+const svg = (size, body, box = '0 0 120 120') => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${box}">${body}</svg>`;
+const scaled = (factor, body) => `<g transform="translate(60 60) scale(${factor}) translate(-60 -60)">${body}</g>`;
+const plate = radius => `<rect width="120" height="120" rx="${radius}" fill="${IVORY}"/>`;
+
+// Favicon: sem o subtítulo (ilegível abaixo de 48 px), letras maiores e a barra azul que distingue o Finance.
+const dfl = art.match(/<path[^>]*\/><path[^>]*\/>/)[0];
+const favicon = `${plate(27)}<g fill="${INK}" transform="translate(61.5 52) scale(1.12) translate(-61.5 -48.5)">${dfl}</g><rect x="34" y="88" width="52" height="10" rx="5" fill="${GREEN}"/>`;
+
+
+// Canto arredondado oficial: 27/120. Máscara adaptativa/maskable: fundo integral e arte na área segura.
+const variants = {
+  'public/icon-192x192.png': [192, plate(27) + art],
+  'public/icon-512x512.png': [512, plate(27) + art],
+  'public/notification-icon.png': [192, plate(27) + art],
+  'public/notification-badge.png': [96, scaled(1.05, letters)],
+  'public/icon-maskable-192x192.png': [192, plate(0) + scaled(0.86, art)],
+  'public/icon-maskable-512x512.png': [512, plate(0) + scaled(0.86, art)],
+  'public/icon-maskable-1024x1024.png': [1024, plate(0) + scaled(0.86, art)],
+  'public/apple-touch-icon.png': [180, plate(0) + art],
+  'public/favicon-16x16.png': [16, favicon],
+  'public/favicon-32x32.png': [32, favicon],
+  'assets/icon.png': [1024, plate(27) + art],
+  'assets/icon-foreground.png': [1024, scaled(0.68, art)],
+  'assets/icon-background.png': [1024, plate(0)],
+};
+
+function ico(pngs) {
+  const header = Buffer.alloc(6 + 16 * pngs.length);
+  header.writeUInt16LE(1, 2); header.writeUInt16LE(pngs.length, 4);
+  let offset = header.length;
+  pngs.forEach(({ size, data }, i) => {
+    const at = 6 + 16 * i;
+    header.writeUInt8(size, at); header.writeUInt8(size, at + 1);
+    header.writeUInt16LE(1, at + 4); header.writeUInt16LE(32, at + 6);
+    header.writeUInt32LE(data.length, at + 8); header.writeUInt32LE(offset, at + 12);
+    offset += data.length;
+  });
+  return Buffer.concat([header, ...pngs.map(p => p.data)]);
 }
-main().catch(err=>{console.error(err);process.exit(1)})
+
+// Sobreposição completa de recursos Android (copiada por scripts/apply-android-brand-r06.cjs).
+const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+const SPLASHES = { 'drawable': [480, 320],
+  'drawable-port-mdpi': [320, 480], 'drawable-port-hdpi': [480, 800], 'drawable-port-xhdpi': [720, 1280], 'drawable-port-xxhdpi': [960, 1600], 'drawable-port-xxxhdpi': [1280, 1920],
+  'drawable-land-mdpi': [480, 320], 'drawable-land-hdpi': [800, 480], 'drawable-land-xhdpi': [1280, 720], 'drawable-land-xxhdpi': [1600, 960], 'drawable-land-xxxhdpi': [1920, 1280] };
+const circle = `<circle cx="60" cy="60" r="60" fill="${IVORY}"/>`;
+const ANDROID = {
+  'assets/android/r06/res': { legacy: plate(27) + art, round: circle + scaled(0.9, art), foreground: scaled(0.68, art), splash: artDark },
+};
+const ADAPTIVE = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>
+`;
+
+/** Vetor Android (108 dp adaptativo ou 24 dp de notificação) com a silhueta DFL centrada. */
+function vector(size, scale) {
+  const paths = [...letters.matchAll(/ d="([^"]+)"/g)].map(m => m[1]);
+  const move = (size / 2 - 61.5 * scale).toFixed(3), lift = (size / 2 - 60.5 * scale).toFixed(3);
+  return `<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="${size}dp"
+    android:height="${size}dp"
+    android:viewportWidth="${size}"
+    android:viewportHeight="${size}">
+    <group android:scaleX="${scale}" android:scaleY="${scale}" android:translateX="${move}" android:translateY="${lift}">
+        <group android:translateY="12">
+${paths.map(d => `            <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="${d}" />`).join('\n')}
+        </group>
+    </group>
+</vector>
+`;
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const render = async (size, body, box) => {
+    await page.setViewportSize({ width: size, height: size });
+    await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block}</style>${svg(size, body, box)}`);
+    return page.screenshot({ omitBackground: true });
+  };
+  const write = (file, data) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), data); };
+  for (const [file, [size, body, box]] of Object.entries(variants)) write(file, await render(size, body, box));
+  const small = [];
+  for (const size of [16, 32, 48]) small.push({ size, data: await render(size, favicon) });
+  write('public/favicon.ico', ico(small));
+  for (const [dir, parts] of Object.entries(ANDROID)) {
+    for (const [density, factor] of Object.entries(DENSITIES)) {
+      write(`${dir}/mipmap-${density}/ic_launcher.png`, await render(48 * factor, parts.legacy));
+      write(`${dir}/mipmap-${density}/ic_launcher_round.png`, await render(48 * factor, parts.round));
+      write(`${dir}/mipmap-${density}/ic_launcher_foreground.png`, await render(108 * factor, parts.foreground));
+    }
+    for (const [folder, [width, height]] of Object.entries(SPLASHES)) {
+      const logo = Math.round(Math.min(width, height) * 0.5);
+      await page.setViewportSize({ width, height });
+      await page.setContent(`<style>html,body{margin:0;height:100%;background:${APP_DARK}}body{display:grid;place-items:center}</style>${svg(logo, parts.splash)}`);
+      write(`${dir}/${folder}/splash.png`, await page.screenshot());
+    }
+  }
+  write('assets/android/r06/res/mipmap-anydpi-v26/ic_launcher.xml', ADAPTIVE);
+  write('assets/android/r06/res/mipmap-anydpi-v26/ic_launcher_round.xml', ADAPTIVE);
+  write('assets/android/r06/res/values/ic_launcher_background.xml', `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">${IVORY}</color>
+</resources>
+`);
+  write('assets/android/r06/res/drawable/ic_launcher_monochrome.xml', vector(108, 0.66));
+  write('assets/android/ic_stat_dfl_finance.xml', vector(24, 0.247));
+  await browser.close();
+  console.log('R06: identidade gerada.');
+})().catch(error => { console.error(error); process.exit(1); });
