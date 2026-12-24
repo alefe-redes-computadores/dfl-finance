@@ -2,6 +2,7 @@
 'use client'
 
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import ContextualCommandBar from '@/components/ContextualCommandBar'
 import { useAuth } from '@/lib/hooks/useAuth'
@@ -13,9 +14,6 @@ import {
   ChevronRight,
   Receipt,
   Settings2,
-  GripVertical,
-  Check,
-  X,
 } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import PageHeader from '@/components/PageHeader'
@@ -24,10 +22,13 @@ import { useCardsList } from '@/hooks/useCardsList'
 import { useLocalData } from '@/hooks/useLocalData'
 import { format, addMonths, subMonths } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { createPortal } from 'react-dom'
-import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
 import { useToast } from '@/contexts/ToastContext'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
+
+const PersonalizeOrderModal = dynamic(
+  () => import('@/components/cards/PersonalizeOrderModal'),
+  { ssr: false }
+)
 import {
   getCardCycleFinancialSnapshot,
   getCardOutstandingExposure,
@@ -118,21 +119,25 @@ export default function CardsPage() {
   }, [effectiveContext])
 
   // ========== HANDLER DO DRAG & DROP ==========
-  const handleDragEnd = (result: DropResult) => {
-    if (!result.destination) return
-
-    const sourceIndex = result.source.index
-    const destIndex = result.destination.index
-
+  const handleReorderCards = (sourceIndex: number, destIndex: number) => {
     if (sourceIndex === destIndex) return
 
     const visibleCards = getVisibleCards()
-    const newItems = Array.from(visibleCards)
-    const [removed] = newItems.splice(sourceIndex, 1)
-    newItems.splice(destIndex, 0, removed)
+    const currentOrdered = cardOrder.length > 0
+      ? [...visibleCards].sort((a, b) => {
+          const idxA = cardOrder.indexOf(a.id)
+          const idxB = cardOrder.indexOf(b.id)
+          if (idxA === -1 && idxB === -1) return 0
+          if (idxA === -1) return 1
+          if (idxB === -1) return -1
+          return idxA - idxB
+        })
+      : [...visibleCards]
 
-    const newOrder = newItems.map(item => item.id)
-    saveOrder(newOrder)
+    const [removed] = currentOrdered.splice(sourceIndex, 1)
+    currentOrdered.splice(destIndex, 0, removed)
+
+    saveOrder(currentOrdered.map(item => item.id))
   }
 
   const openPersonalize = () => {
@@ -321,127 +326,6 @@ export default function CardsPage() {
       return idxA - idxB
     })
   }, [getVisibleCards, cardOrder])
-
-  // ========== MODAL DE PERSONALIZAÇÃO (REORDENAR CARTÕES) ==========
-  const PersonalizeOrderModal = () => {
-    if (!showPersonalizeModal) return null
-
-    const visibleCards = getVisibleCards()
-    const orderedItems = cardOrder.length > 0
-      ? [...visibleCards].sort((a, b) => {
-          const idxA = cardOrder.indexOf(a.id)
-          const idxB = cardOrder.indexOf(b.id)
-          if (idxA === -1 && idxB === -1) return 0
-          if (idxA === -1) return 1
-          if (idxB === -1) return -1
-          return idxA - idxB
-        })
-      : visibleCards
-
-    return createPortal(
-      <div className="fixed inset-0 z-[99999] flex items-end justify-center" onClick={() => setShowPersonalizeModal(false)}>
-        <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-        <div
-          className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-[32px] shadow-2xl flex flex-col max-h-[85vh] animate-in slide-in-from-bottom-8 duration-300"
-          onClick={e => e.stopPropagation()}
-        >
-          <div className="flex-shrink-0 flex justify-center pt-4 pb-2">
-            <div className="w-12 h-1.5 rounded-full bg-gray-300 dark:bg-slate-700" />
-          </div>
-
-          <div className="flex-shrink-0 bg-white dark:bg-slate-800 px-6 pt-2 pb-4 border-b border-gray-100 dark:border-slate-700/50">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold text-[20px] text-gray-800 dark:text-gray-100 tracking-tight">
-                  Reordenar Cartões
-                </h2>
-                <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500 mt-0.5">
-                  Arraste para reorganizar a ordem dos cartões
-                </p>
-              </div>
-              <button
-                onClick={() => setShowPersonalizeModal(false)}
-                className="p-2.5 bg-gray-50 dark:bg-slate-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-full transition-colors active:scale-95 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-               type="button" aria-label="Fechar personalização" title="Fechar personalização">
-                <X size={20} />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-4 py-4">
-            <DragDropContext onDragEnd={handleDragEnd}>
-              <Droppable droppableId="cards">
-                {(provided, snapshot) => (
-                  <div
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    className={`space-y-2 transition-colors duration-200 ${
-                      snapshot.isDraggingOver ? 'bg-teal-50/30 dark:bg-teal-900/10 rounded-[24px] p-1' : ''
-                    }`}
-                  >
-                    {orderedItems.map((card: any, index: number) => (
-                      <Draggable key={card.id} draggableId={card.id} index={index}>
-                        {(provided, snapshot) => (
-                          <div
-                            ref={provided.innerRef}
-                            {...provided.draggableProps}
-                            className={`flex items-center gap-3 p-3 rounded-[20px] transition-all ${
-                              snapshot.isDragging
-                                ? 'bg-white dark:bg-slate-800 shadow-lg ring-2 ring-teal-500/30 scale-[1.02]'
-                                : 'bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50'
-                            } border border-gray-100 dark:border-slate-700/50`}
-                          >
-                            <div
-                              {...provided.dragHandleProps}
-                              className="shrink-0 p-1.5 rounded-full cursor-grab text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700"
-                            >
-                              <GripVertical size={18} />
-                            </div>
-
-                            <div
-                              className="w-10 h-10 rounded-[12px] flex items-center justify-center text-white shadow-sm shrink-0"
-                              style={{ backgroundColor: card.color || '#f97316' }}
-                            >
-                              <CreditCard size={18} />
-                            </div>
-
-                            <div className="flex-1 min-w-0">
-                              <p className="text-[14px] font-semibold text-gray-900 dark:text-gray-100 truncate">
-                                {card.name}
-                              </p>
-                              <p className="text-[11px] text-gray-400 dark:text-gray-500">
-                                Vence dia {card.due_day}
-                              </p>
-                            </div>
-
-                            <span className="text-[12px] font-medium text-gray-400 dark:text-gray-500">
-                              #{index + 1}
-                            </span>
-                          </div>
-                        )}
-                      </Draggable>
-                    ))}
-                    {provided.placeholder}
-                  </div>
-                )}
-              </Droppable>
-            </DragDropContext>
-          </div>
-
-          <div className="flex-shrink-0 bg-white dark:bg-slate-800 px-6 pt-4 pb-6 border-t border-gray-100 dark:border-slate-700/50">
-            <button
-              onClick={handleSavePersonalize}
-              className="w-full py-3.5 rounded-[20px] bg-teal-600 hover:bg-teal-700 text-white font-bold text-[14px] shadow-lg shadow-teal-600/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-             type="button" aria-label="Salvar personalização" title="Salvar personalização">
-              <Check size={18} />
-              Guardar Ordem
-            </button>
-          </div>
-        </div>
-      </div>,
-      document.body
-    )
-  }
 
   return (
     <div
@@ -677,7 +561,14 @@ export default function CardsPage() {
       </div>
 
       {/* ✅ MODAL DE REORDENAÇÃO (ITENS DA LISTA) */}
-      <PersonalizeOrderModal />
+      {showPersonalizeModal && (
+        <PersonalizeOrderModal
+          cards={sortedCards}
+          onClose={() => setShowPersonalizeModal(false)}
+          onSave={handleSavePersonalize}
+          onReorder={handleReorderCards}
+        />
+      )}
     </div>
   )
 }
