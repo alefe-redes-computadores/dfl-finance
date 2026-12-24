@@ -246,7 +246,7 @@ export default function FinancingsPage() {
   }
 
   return (
-    <div className="flex h-[100dvh] flex-col bg-[#f8f9fa] transition-colors duration-300 dark:bg-slate-900">
+    <div className="flex h-[100dvh] flex-col bg-[#F7F6F2] transition-colors duration-300 dark:bg-slate-900">
       {(loading || pendingCount > 0) && (
         <div className="fixed top-20 right-4 z-50">
           <div className="h-3 w-3 animate-pulse rounded-full bg-teal-500 shadow-[0_0_8px_rgba(20,184,166,0.8)]" />

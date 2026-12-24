@@ -342,7 +342,7 @@ export default function CategoriesPage() {
   const FormIconComp = getDynamicIcon(icon)
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-950 pb-28 font-sans px-4 pt-4 transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 pb-28 font-sans px-4 pt-4 transition-colors duration-300">
       
       {/* HEADER */}
       <div className="rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm px-4 py-4 mb-4">

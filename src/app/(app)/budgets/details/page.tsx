@@ -387,7 +387,7 @@ const [showDeleteModal, setShowDeleteModal] = useState(false)
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-950 px-4 pt-4 pb-28 font-sans transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 px-4 pt-4 pb-28 font-sans transition-colors duration-300">
       <div className="sticky top-0 z-20 -mx-4 bg-[#F7F6F2]/95 px-4 pb-3 pt-2 backdrop-blur-xl dark:bg-[#0E151B]/95">
         <div className="mb-3 flex items-center justify-between">
           <button

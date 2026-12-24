@@ -126,7 +126,7 @@ function AccountFormContent() {
 
   if (editId && notFound && !accountLoading) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f8f9fa] p-6 dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F6F2] p-6 dark:bg-slate-950">
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-[20px] border border-red-100 bg-red-50 text-red-500 shadow-sm dark:border-red-900/30 dark:bg-red-500/10">
             <X size={32} />
@@ -146,7 +146,7 @@ function AccountFormContent() {
 
   if (editId && accountLoading) {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-[#f8f9fa] dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] dark:bg-slate-950">
         <div className="sticky top-0 z-30 border-b border-black/5 bg-[#f6f7f8]/92 px-4 pb-3 pt-3 backdrop-blur-xl dark:border-white/10 dark:bg-[#0E151B]/95">
           <div className="mx-auto w-full max-w-2xl">
             <div className="h-10 w-10 animate-pulse rounded-[16px] bg-gray-200 dark:bg-slate-700" />
@@ -161,7 +161,7 @@ function AccountFormContent() {
 
   if (!initialized) {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-[#f8f9fa] dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] dark:bg-slate-950">
         <div className="flex-1 px-4 pt-4">
           <Skeleton count={5} className="h-24 rounded-[24px]" />
         </div>

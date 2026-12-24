@@ -792,7 +792,7 @@ export default function AssistantReportPage() {
     creditInvoicesLoading
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] px-4 pb-28 pt-4 font-sans dark:bg-slate-900">
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-28 pt-4 font-sans dark:bg-slate-900">
       <div className="sticky top-0 z-30 pb-3">
         <div className="rounded-[24px] border border-gray-200/70 bg-white/95 px-4 py-4 shadow-sm backdrop-blur-xl dark:border-slate-700 dark:bg-slate-800/95">
           <div className="mb-3 flex items-center justify-between gap-3">

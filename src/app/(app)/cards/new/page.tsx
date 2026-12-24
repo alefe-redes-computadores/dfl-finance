@@ -111,7 +111,7 @@ function NewCardContent() {
 
   if (editId && notFound && !cardLoading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f7f8fa] dark:bg-slate-950 items-center justify-center px-4">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 items-center justify-center px-4">
         <div className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
           <CreditCard size={32} className="text-red-500" />
         </div>
@@ -131,7 +131,7 @@ function NewCardContent() {
 
   if (editId && cardLoading) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#f7f8fa] dark:bg-slate-950 transition-colors duration-300">
+      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -141,7 +141,7 @@ function NewCardContent() {
 
   if (!initialized) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#f7f8fa] dark:bg-slate-950 transition-colors duration-300">
+      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -246,7 +246,7 @@ function NewCardContent() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f7f8fa] dark:bg-slate-950 text-gray-900 dark:text-white pb-32 transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 text-gray-900 dark:text-white pb-32 transition-colors duration-300">
       <div
         className="relative px-4 pt-4 pb-6 overflow-hidden"
         style={{ background: `linear-gradient(180deg, ${color}, ${color}dd)` }}
@@ -407,7 +407,7 @@ function NewCardContent() {
                 vibrate([5])
                 setShowAccountModal(true)
               }}
-              className="w-full rounded-[22px] bg-[#f7f8fa] dark:bg-slate-800/80 px-4 py-4 flex items-center gap-3"
+              className="w-full rounded-[22px] bg-[#F7F6F2] dark:bg-slate-800/80 px-4 py-4 flex items-center gap-3"
             >
               <div className="w-10 h-10 rounded-[14px] bg-white dark:bg-slate-700 flex items-center justify-center text-gray-500">
                 <PiggyBank size={18} />

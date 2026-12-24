@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useEffect, useMemo, useState, Suspense, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -85,28 +86,13 @@ function Header({
   onBack: () => void
 }) {
   return (
-    <div className="sticky top-0 z-20 -mx-4 mb-6 border-b border-black/5 dark:border-white/10 bg-[#F7F6F2]/95 dark:bg-[#0E151B]/95 px-4 pb-4 pt-4 backdrop-blur-xl">
-      <div className="flex items-center justify-between">
-        <button
-          onClick={onBack}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-gray-800 shadow-sm ring-1 ring-black/5 transition-transform active:scale-95 dark:bg-slate-800 dark:text-gray-100 dark:ring-white/10"
-          aria-label="Voltar"
-        >
-          <ChevronLeft size={22} />
-        </button>
-
-        <div className="text-center">
-          <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-gray-400 dark:text-gray-500">
-            Goals
-          </p>
-          <h1 className="text-[18px] font-bold text-gray-900 dark:text-gray-100">
-            {title}
-          </h1>
-        </div>
-
-        <div className="h-11 w-11" />
-      </div>
-    </div>
+    <PageHeader
+      variant="form"
+      title={title}
+      subtitle="Objetivo financeiro"
+      onBack={onBack}
+      className="-mx-4 mb-4"
+    />
   )
 }
 

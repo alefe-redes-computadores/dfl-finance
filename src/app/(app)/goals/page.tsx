@@ -90,7 +90,7 @@ const formatCurrency = (val: number) => `R$ ${(val || 0).toLocaleString('pt-BR',
   return (
     <div
       ref={containerRef}
-      className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300"
+      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300"
     >
       <PageHeader
         variant="internal"
@@ -228,7 +228,7 @@ const formatCurrency = (val: number) => `R$ ${(val || 0).toLocaleString('pt-BR',
 export default function GoalsPage() {
   const [isClient, setIsClient] = useState(false)
   useEffect(() => setIsClient(true), [])
-  if (!isClient) return <div className="min-h-screen bg-[#f8f9fa] dark:bg-slate-900" />
+  if (!isClient) return <div className="min-h-screen bg-[#F7F6F2] dark:bg-slate-900" />
 
   return (
     <ContextProvider>

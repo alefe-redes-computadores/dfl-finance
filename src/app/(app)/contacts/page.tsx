@@ -199,7 +199,7 @@ export default function ContactsPage() {
   ]
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#f8f9fa] pb-24 transition-colors dark:bg-slate-950">
+    <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] pb-24 transition-colors dark:bg-slate-950">
       {(loading || pendingCount > 0) && (
         <div className="fixed right-4 top-20 z-50">
           <div className="h-3 w-3 animate-pulse rounded-full bg-teal-500 shadow-[0_0_8px_rgba(20,184,166,0.8)]" />

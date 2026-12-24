@@ -216,7 +216,7 @@ function AssistantSettingsContent() {
 
   if (loading && !storedSettings) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900">
         <div className="sticky top-0 z-30 bg-[#F7F6F2]/95 pb-3 backdrop-blur-xl dark:bg-[#0E151B]/95">
           <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
             <div className="flex items-center justify-between">
@@ -245,7 +245,7 @@ function AssistantSettingsContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900"
+      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900"
     >
       {refreshing && (
         <div className="pointer-events-none fixed left-0 right-0 top-0 z-50 flex justify-center pt-6">

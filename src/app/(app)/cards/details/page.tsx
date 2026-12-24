@@ -449,7 +449,7 @@ function CardDetailContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] pb-24 font-sans transition-colors duration-300 dark:bg-slate-950"
+      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans transition-colors duration-300 dark:bg-slate-950"
     >
       {refreshing && (
         <div className="pointer-events-none fixed left-0 right-0 top-0 z-50 flex justify-center pt-6">

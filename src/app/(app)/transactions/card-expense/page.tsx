@@ -1,5 +1,6 @@
 // src/app/(app)/transactions/card-expense/page.tsx
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import SelectField from '@/components/SelectField'
 
@@ -7,7 +8,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
-  ChevronLeft, Calendar, Edit3, Tag, CreditCard, Check, Loader2, ChevronRight, Hash,
+  Calendar, Edit3, Tag, CreditCard, Check, Loader2, ChevronRight, Hash,
   X, Plus
 } from 'lucide-react'
 import { addMonths, format } from 'date-fns'
@@ -219,7 +220,7 @@ export default function CardExpensePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#f7f8fa] dark:bg-slate-950">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-slate-950">
         <Loader2 className="animate-spin text-teal-600" size={40} />
       </div>
     )
@@ -230,27 +231,14 @@ export default function CardExpensePage() {
   const selectedTag = (tags || []).find((t: any) => t.id === tagId)
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f7f8fa] dark:bg-slate-950 text-gray-900 dark:text-gray-100 pb-28 relative">
-      {/* 🔥 HEADER */}
-      <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#f7f8fa]/90 dark:bg-slate-950/85 border-b border-black/5 dark:border-white/5">
-        <div className="flex items-center justify-between px-4 pt-5 pb-4">
-          <button
-            onClick={() => router.back()}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-gray-700 dark:text-gray-200 active:scale-95 bg-white/80 dark:bg-slate-800/80 border border-black/5 dark:border-white/10"
-          >
-            <ChevronLeft size={22} />
-          </button>
-
-          <h1 className="text-[17px] font-semibold tracking-[-0.02em]">
-            Despesa no cartão
-          </h1>
-
-          <div className="w-10 h-10" />
-        </div>
-
-        <div className="px-4 pb-4">
-          <ContextToggle />
-        </div>
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 text-gray-900 dark:text-gray-100 pb-28 relative">
+      <PageHeader
+        variant="form"
+        title="Despesa no cartão"
+        onBack={() => router.back()}
+      />
+      <div className="px-4 pt-3">
+        <ContextToggle />
       </div>
 
       {/* 🔥 VALOR */}

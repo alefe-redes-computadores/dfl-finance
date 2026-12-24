@@ -175,7 +175,7 @@ export default function SubscriptionsPage() {
   )
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#f8f9fa] dark:bg-slate-900 font-sans transition-colors duration-300">
+    <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-900 font-sans transition-colors duration-300">
       {pendingCount > 0 && (
         <div className="fixed top-6 right-6 z-50">
           <div className="w-2.5 h-2.5 bg-teal-500 rounded-full animate-pulse shadow-[0_0_10px_rgba(20,184,166,0.8)]" />

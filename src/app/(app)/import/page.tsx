@@ -274,7 +274,7 @@ function ImportContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900"
+      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900"
     >
       <div className="mb-4 rounded-[24px] border border-gray-200/70 bg-white px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
         <div className="mb-3 flex items-start justify-between gap-3">
@@ -564,7 +564,7 @@ export default function ImportPage() {
   useEffect(() => setIsClient(true), [])
 
   if (!isClient) {
-    return <div className="min-h-screen bg-[#f8f9fa] dark:bg-slate-900" />
+    return <div className="min-h-screen bg-[#F7F6F2] dark:bg-slate-900" />
   }
 
   return (

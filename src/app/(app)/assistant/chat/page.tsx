@@ -762,14 +762,14 @@ function AssistantChatContent() {
 
   if (loading) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] p-5 dark:bg-slate-950">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] p-5 dark:bg-slate-950">
         <div className="h-32 animate-pulse rounded-[28px] bg-white dark:bg-slate-900" />
       </div>
     )
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] px-4 pb-36 pt-4 font-sans dark:bg-slate-950">
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-36 pt-4 font-sans dark:bg-slate-950">
       <div className="sticky top-0 z-30 pb-3">
         <div className="rounded-[24px] border border-gray-200/70 bg-white/95 px-4 py-4 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/95">
           <div className="mb-3 flex items-center justify-between gap-3">
@@ -1227,7 +1227,7 @@ export default function AssistantChatPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] p-5 dark:bg-slate-950">
+        <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] p-5 dark:bg-slate-950">
           <div className="h-32 animate-pulse rounded-[28px] bg-white dark:bg-slate-900" />
         </div>
       }

@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -295,25 +296,13 @@ function NewDebtContent() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900 transition-colors duration-300">
-      <div className="mx-auto flex min-h-screen max-w-md flex-col px-4 pb-32 pt-4">
-        <header className="sticky top-0 z-20 -mx-4 mb-5 border-b border-gray-100/80 bg-gray-50/90 px-4 py-3 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-900/90">
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => {
-                vibrate([5])
-                router.replace('/debts')
-              }}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-gray-700 transition-transform active:scale-95 dark:text-gray-200"
-              aria-label="Voltar"
-            >
-              <ChevronLeft size={24} />
-            </button>
-            <h2 className="text-[17px] font-bold tracking-tight text-gray-800 dark:text-gray-100">
-              {editId ? 'Editar valor a receber' : 'Novo valor a receber'}
-            </h2>
-            <div className="h-10 w-10" />
-          </div>
-        </header>
+      <div className="mx-auto flex min-h-screen max-w-md flex-col px-4 pb-32">
+        <PageHeader
+          variant="form"
+          title={editId ? 'Editar valor a receber' : 'Novo valor a receber'}
+          onBack={() => { vibrate([5]); router.replace('/debts') }}
+          className="-mx-4 mb-4"
+        />
 
         <main className="space-y-3">
           <section className="app-form-section">

@@ -17,7 +17,7 @@ export default function AdminSyncPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-[#f8f9fa] px-4 dark:bg-slate-900">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#F7F6F2] px-4 dark:bg-slate-900">
         <p className="text-sm font-medium text-gray-400 dark:text-gray-500">
           Verificando acesso…
         </p>
@@ -27,7 +27,7 @@ export default function AdminSyncPage() {
 
   if (!isAdmin) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-[#f8f9fa] px-4 dark:bg-slate-900">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#F7F6F2] px-4 dark:bg-slate-900">
         <div className="w-full max-w-sm rounded-[24px] border border-gray-200/70 bg-white p-6 text-center shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
             Área administrativa
@@ -48,7 +48,7 @@ export default function AdminSyncPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f8f9fa] dark:bg-slate-900 px-4 pt-6 pb-24">
+    <main className="min-h-screen bg-[#F7F6F2] dark:bg-slate-900 px-4 pt-6 pb-24">
       <div className="max-w-2xl mx-auto space-y-4">
         <div className="rounded-[24px] border border-gray-200/70 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm p-5 flex items-center gap-4">
           <button 

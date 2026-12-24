@@ -1299,7 +1299,7 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans relative transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-900 pb-28 font-sans relative transition-colors duration-300">
       <TransferModal isOpen={commandTransferOpen} onClose={closeCommandTransfer} context={effectiveContext} />
 
       {(pageLoading || pendingCount > 0) && (
@@ -1310,7 +1310,7 @@ export default function TransactionsPage() {
 
       <ExportFeedbackOverlay status={exportStatus} onClose={() => setExportStatus('idle')} />
 
-      <div data-r463-scroll="normal" className="relative z-30 border-b border-gray-200/70 bg-[#f8f9fa] px-4 pb-3 pt-3 dark:border-slate-800 dark:bg-slate-900">
+      <div data-r463-scroll="normal" className="relative z-30 border-b border-gray-200/70 bg-[#F7F6F2] px-4 pb-3 pt-3 dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto max-w-md">
           <div className="mb-3 flex items-center justify-between">
             <div className="min-w-0">

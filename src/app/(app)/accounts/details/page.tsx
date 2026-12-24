@@ -123,7 +123,7 @@ function AccountDetailContent() {
   //  TRATAMENTO DE ID AUSENTE - MAIS ROBUSTO
   if (!accountId) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f8f9fa] p-6 dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F6F2] p-6 dark:bg-slate-950">
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-[20px] border border-red-100 bg-red-50 text-red-500 shadow-sm dark:border-red-900/30 dark:bg-red-500/10">
             <X size={32} />
@@ -157,7 +157,7 @@ function AccountDetailContent() {
 
   if (notFound || !accountData) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f8f9fa] p-6 dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F6F2] p-6 dark:bg-slate-950">
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-[20px] border border-red-100 bg-red-50 text-red-500 shadow-sm dark:border-red-900/30 dark:bg-red-500/10">
             <X size={32} />
@@ -307,7 +307,7 @@ function AccountDetailContent() {
   const targetAccounts = sortAccountsByBalance((allAccounts || []).filter((a: any) => a.id !== accountId && !isAccountArchived(a)))
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#f8f9fa] dark:bg-slate-950">
+    <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] dark:bg-slate-950">
       {(loading || pendingCount > 0) && (
         <div className="fixed right-4 top-20 z-50">
           <div className="h-3 w-3 animate-pulse rounded-full bg-teal-500 shadow-[0_0_12px_rgba(20,184,166,0.45)]" />

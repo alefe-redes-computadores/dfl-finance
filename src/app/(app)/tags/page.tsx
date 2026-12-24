@@ -177,7 +177,7 @@ export default function TagsPage() {
   }, [tags, search])
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#f8f9fa] dark:bg-slate-900 transition-colors duration-300">
+    <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-900 transition-colors duration-300">
       {loading && (
         <div className="fixed top-20 right-4 z-50">
           <div className="w-3 h-3 bg-teal-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(20,184,166,0.8)]" />
