@@ -363,12 +363,17 @@ async function auditIntegratedExperience(page, port, suffix) {
     await page.getByRole('navigation',{name:'Atalhos frequentes'}).waitFor({timeout:30000})
     record('candidate:context:personal-no-commercial-menu:'+suffix,await page.getByText('Gestão comercial',{exact:true}).count()===0)
     record('candidate:context:personal-no-mei-pin:'+suffix,await page.getByText('Obrigações MEI',{exact:true}).count()===0)
+    await go(page,port,'/home')
+    await page.getByRole('button',{name:'Empresa',exact:true}).first().click()
     await go(page,port,'/more')
     await page.getByRole('navigation',{name:'Atalhos frequentes'}).getByText('Obrigações MEI',{exact:true}).waitFor({timeout:30000})
     record('candidate:context:eligible-mei-pin-restored:'+suffix,await page.getByRole('navigation',{name:'Atalhos frequentes'}).getByText('Gestão comercial',{exact:true}).isVisible())
   } finally {
     await page.unroute(orgPattern,orgMock)
-    await page.evaluate(({key,value})=>{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)},{key:preferenceKey,value:originalPreferences})
+    await page.evaluate(({key,value})=>{
+      localStorage.removeItem('dfl_active_context')
+      if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)
+    },{key:preferenceKey,value:originalPreferences})
   }
   // Only the isolated .invalid REST fixture is allowed through this interception.
   // The number is deliberately non-dialable; no WhatsApp message, link or request is made.
