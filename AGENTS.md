@@ -41,6 +41,13 @@ Vale para todos os projetos ONE, executores, auditores, sucessores e fases futur
 - Registros distinguem: decisão expressa do dono · interpretação do executor · recomendação do Guardian · parecer do Muse · decisão técnica autônoma.
 - Ao usar uma aprovação ou recusa para preservar, excluir ou limitar algo, indicar a evidência original e o alcance exato. Recusar uma proposta conceitual não cancela a evolução autorizada. Sem evidência conclusiva, preservar o escopo e seguir com a melhor solução possível.
 
+## Autonomia proativa e autoverificação (determinação permanente do dono — "Absolute Proactive Autonomy & Self-Verification", 24/12/2026)
+- Recuperar e aplicar por conta própria requisitos, desenhos, decisões aprovadas e contratos da área em execução; não esperar o dono ou o Guardian apontarem.
+- Antes de implementar, identificar as referências da superfície; antes de concluir, confrontar o resultado real com elas e corrigir divergências. CI verde não substitui isso.
+- Um achado dispara a busca de problemas equivalentes nas outras superfícies; não corrigir só o exemplo.
+- Referências aprovadas são piso; decisões técnicas já delegadas não pedem nova autorização. Não refazer auditorias válidas nem implementações corretas.
+- Pedir intervenção só por bloqueio real, decisão reservada ao dono ou risco acima da autonomia concedida.
+
 ## Gate de evolução perceptível (determinação permanente do dono — "Absolute Perceptible Evolution Gate", 24/12/2026)
 Antes de qualquer homologação (Muse ou dono):
 1. Identidade inequívoca: comprovar que HEAD certificado, artefato construído, deploy de homologação e versão mostrada ao dono são o mesmo.
