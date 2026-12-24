@@ -261,7 +261,7 @@ export default function ConciliationPage() {
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] bg-[#f6f7f8] px-4 pt-6 dark:bg-slate-950">
+      <div className="min-h-[100dvh] bg-[#F7F6F2] px-4 pt-6 dark:bg-[#0E151B]">
         <Skeleton count={6} />
       </div>
     )

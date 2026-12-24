@@ -149,7 +149,7 @@ function GoalPreview({
 
 function LoadingState() {
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-gray-50 transition-colors duration-300 dark:bg-slate-900">
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
       <div className="sticky top-0 z-10 border-b border-gray-100 bg-gray-50/90 px-4 pb-4 pt-6 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
         <div className="flex items-center justify-between">
           <div className="h-10 w-10 animate-pulse rounded-full bg-gray-200 dark:bg-slate-700" />
@@ -167,7 +167,7 @@ function LoadingState() {
 
 function NotFoundState({ onBack }: { onBack: () => void }) {
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-gray-50 px-4 dark:bg-slate-900">
+    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-[#F7F6F2] px-4 dark:bg-[#0E151B]">
       <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/20">
         <Target size={32} className="text-red-500" />
       </div>
@@ -398,7 +398,7 @@ function NewGoalContent() {
 
   if (!initialized) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-gray-50 transition-colors duration-300 dark:bg-slate-900">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
         <div className="px-4 pt-6">
           <Skeleton count={5} />
         </div>
@@ -495,7 +495,7 @@ function NewGoalContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 transition-colors duration-300 dark:bg-slate-900">
+    <div className="min-h-screen bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
       <div className="mx-auto max-w-md px-4 pb-32 pt-2 font-sans">
         <Header
           title={editId ? 'Editar Meta' : 'Nova Meta'}
@@ -723,7 +723,7 @@ function NewGoalContent() {
 export default function NewGoalPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={32} />
       </div>
     }>

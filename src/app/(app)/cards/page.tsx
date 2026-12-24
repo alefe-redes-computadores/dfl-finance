@@ -446,7 +446,7 @@ export default function CardsPage() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-full max-w-2xl bg-gray-50 font-sans pb-8 transition-colors duration-300 dark:bg-slate-950"
+      className="mx-auto min-h-full max-w-2xl bg-[#F7F6F2] font-sans pb-8 transition-colors duration-300 dark:bg-[#0E151B]"
     >
       {refreshing && (
         <div className="fixed top-0 left-0 right-0 z-50 flex justify-center pt-6 pointer-events-none">

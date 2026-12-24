@@ -255,7 +255,7 @@ function NewDebtContent() {
 
   if (editId && debtLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={40} />
       </div>
     )
@@ -263,7 +263,7 @@ function NewDebtContent() {
 
   if (editId && debtNotFound && !debtLoading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-slate-900 p-6">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B] p-6">
         <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
           <AlertTriangle size={32} className="text-red-500" />
         </div>
@@ -283,7 +283,7 @@ function NewDebtContent() {
 
   if (editId && !initialized) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={40} />
       </div>
     )
@@ -295,7 +295,7 @@ function NewDebtContent() {
   const SelectedCategoryIcon = getDynamicIcon(selectedCat?.icon)
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 transition-colors duration-300">
+    <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-300">
       <div className="mx-auto flex min-h-screen max-w-md flex-col px-4 pb-32">
         <PageHeader
           variant="form"
@@ -708,7 +708,7 @@ export default function NewDebtPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-slate-900">
+        <div className="flex min-h-screen items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
           <Loader2 className="animate-spin text-teal-600" size={28} />
         </div>
       }

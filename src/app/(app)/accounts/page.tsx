@@ -306,7 +306,7 @@ function AccountsContent() {
   }, [refreshing, vibrate])
 
   return (
-    <div className="min-h-full bg-gray-50 font-sans transition-colors duration-300 dark:bg-slate-950">
+    <div className="min-h-full bg-[#F7F6F2] font-sans transition-colors duration-300 dark:bg-[#0E151B]">
       {(loading || pendingCount > 0) && (
         <div className="fixed right-6 top-6 z-50">
           <div className="h-2.5 w-2.5 animate-pulse rounded-full bg-teal-500 shadow-[0_0_10px_rgba(20,184,166,0.8)]" />

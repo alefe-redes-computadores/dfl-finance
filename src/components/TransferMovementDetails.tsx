@@ -58,7 +58,7 @@ export default function TransferMovementDetails({ transactionId }: { transaction
   const accounts = data && 'accounts' in data ? data.accounts || [] : []
   const name = (id: string) => accounts.find(account => account.id === id)?.name || 'Conta indisponível'
   const choices = accounts.filter(account => !account.is_archived || account.id === draft?.from || account.id === draft?.to)
-  return <main className="mx-auto min-h-[100dvh] max-w-md bg-[#f6f7f8] px-4 pb-32 pt-4 dark:bg-slate-950">
+  return <main className="mx-auto min-h-[100dvh] max-w-md bg-[#F7F6F2] px-4 pb-32 pt-4 dark:bg-slate-950">
     <header className="mb-5 flex items-center gap-3"><button type="button" aria-label="Voltar para transações" onClick={() => router.replace('/transactions')} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-slate-900 dark:text-white"><ArrowLeft size={20}/></button><h1 className="text-xl font-bold dark:text-white">Transferência</h1></header>
     <section className="rounded-3xl bg-white p-5 dark:bg-slate-900">
       <ArrowRightLeft className="mb-3 text-blue-500"/><p className="text-sm text-gray-500 dark:text-gray-400">Um movimento entre duas contas. A correção preserva as duas pernas e não cria receita ou despesa.</p>

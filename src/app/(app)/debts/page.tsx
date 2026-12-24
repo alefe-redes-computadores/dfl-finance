@@ -180,7 +180,7 @@ function DebtsContent() {
   return (
     <div
       ref={containerRef}
-      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300"
+      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans transition-colors duration-300"
     >
       {refreshing && (
         <div className="fixed top-0 left-0 right-0 z-50 flex justify-center pt-6 pointer-events-none">
@@ -437,7 +437,7 @@ export default function DebtsPage() {
   }, [])
 
   if (!isClient) {
-    return <div className="min-h-screen bg-[#F7F6F2] dark:bg-slate-900" />
+    return <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B]" />
   }
 
   return (

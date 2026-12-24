@@ -121,7 +121,7 @@ function BudgetsContent() {
   return (
     <div
       ref={containerRef}
-      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 pb-28 font-sans px-4 pt-2 transition-colors duration-300"
+      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans px-4 pt-2 transition-colors duration-300"
     >
       {isDataLoading && (
         <div className="fixed top-20 right-4 z-50">
@@ -302,7 +302,7 @@ function BudgetsContent() {
 export default function BudgetsPage() {
   const [isClient, setIsClient] = useState(false)
   useEffect(() => setIsClient(true), [])
-  if (!isClient) return <div className="min-h-screen bg-[#F7F6F2] dark:bg-slate-900" />
+  if (!isClient) return <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B]" />
 
   return (
     <ContextProvider>

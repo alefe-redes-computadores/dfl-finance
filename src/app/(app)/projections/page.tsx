@@ -261,7 +261,7 @@ export default function ProjectionsPage() {
     : 0
 
   return (
-    <div ref={containerRef} className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300">
+    <div ref={containerRef} className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans transition-colors duration-300">
       {loadingPulse && (
         <div className="fixed top-20 right-4 z-50">
           <div className="w-3 h-3 bg-teal-500 rounded-full animate-pulse shadow-lg shadow-teal-500/50" />

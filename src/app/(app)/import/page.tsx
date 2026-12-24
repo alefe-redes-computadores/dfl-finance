@@ -550,7 +550,7 @@ export default function ImportPage() {
   useEffect(() => setIsClient(true), [])
 
   if (!isClient) {
-    return <div className="min-h-screen bg-[#F7F6F2] dark:bg-slate-900" />
+    return <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B]" />
   }
 
   return (

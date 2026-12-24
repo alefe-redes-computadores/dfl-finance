@@ -220,7 +220,7 @@ export default function CardExpensePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-slate-950">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={40} />
       </div>
     )
@@ -231,7 +231,7 @@ export default function CardExpensePage() {
   const selectedTag = (tags || []).find((t: any) => t.id === tagId)
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 text-gray-900 dark:text-gray-100 pb-28 relative">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] text-gray-900 dark:text-gray-100 pb-28 relative">
       <PageHeader
         variant="form"
         title="Despesa no cartão"

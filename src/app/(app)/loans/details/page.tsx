@@ -168,7 +168,7 @@ function ConfirmModal({
 // ============================================================
 
 const LoanDetailSkeleton = () => (
-  <div className="min-h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950">
+  <div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B]">
     <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#f6f7f8]/90 dark:bg-slate-950/85 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
       <div className="flex items-center justify-between">
         <div className="h-11 w-11 bg-gray-200 dark:bg-slate-700 rounded-full animate-pulse" />
@@ -240,7 +240,7 @@ function LoanDetailContent() {
   // TRATAMENTO DE NÃO ENCONTRADO
   if (notFound) {
     return (
-      <div className="flex h-[100dvh] items-center justify-center bg-[#f6f7f8] dark:bg-slate-950">
+      <div className="flex h-[100dvh] items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="text-center">
           <div className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mx-auto mb-4">
             <HandCoins size={32} className="text-red-500" />

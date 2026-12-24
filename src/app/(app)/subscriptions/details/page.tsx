@@ -60,7 +60,7 @@ function SubscriptionDetailsContent() {
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 px-4 pt-6">
+      <div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 px-4 pt-6">
         <Skeleton count={6} />
       </div>
     )
@@ -68,7 +68,7 @@ function SubscriptionDetailsContent() {
 
   if (!id || notFound || !subscription) {
     return (
-      <div className="min-h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 flex items-center justify-center px-5">
+      <div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 flex items-center justify-center px-5">
         <div className="max-w-sm w-full rounded-[30px] bg-white dark:bg-slate-900 border border-black/5 dark:border-white/5 p-6 text-center">
           <div className="w-16 h-16 rounded-[22px] bg-gray-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
             <Repeat size={28} className="text-gray-400" />
@@ -257,7 +257,7 @@ function SubscriptionDetailsContent() {
 
 export default function SubscriptionDetailsPage() {
   return (
-    <Suspense fallback={<div className="min-h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950" />}>
+    <Suspense fallback={<div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950" />}>
       <SubscriptionDetailsContent />
     </Suspense>
   )

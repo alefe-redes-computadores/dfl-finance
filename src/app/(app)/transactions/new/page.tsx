@@ -1060,7 +1060,7 @@ function NewTransactionContent() {
   }, [uploading, receiptUrl, receiptType])
 
   return (
-    <div aria-busy={isSubmitting} className="mx-auto min-h-full w-full max-w-2xl bg-gray-50 pb-28 dark:bg-slate-950">
+    <div aria-busy={isSubmitting} className="mx-auto min-h-full w-full max-w-2xl bg-[#F7F6F2] pb-28 dark:bg-[#0E151B]">
 
       {/* HEADER */}
       <div className="app-topbar">
@@ -2079,7 +2079,7 @@ function NewTransactionRoute() {
 export default function NewTransactionPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
       </div>
     }>

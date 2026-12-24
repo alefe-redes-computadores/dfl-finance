@@ -206,7 +206,7 @@ function NewBudgetContent() {
 
   if (editId && budgetLoading) {
     return (
-      <div className="min-h-screen bg-[#f6f7f8] dark:bg-slate-950 px-4 pt-6">
+      <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] px-4 pt-6">
         <div className="mx-auto max-w-md space-y-4">
           <div className="flex items-center justify-between">
             <div className="h-11 w-11 rounded-2xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
@@ -223,7 +223,7 @@ function NewBudgetContent() {
 
   if (editId && notFound) {
     return (
-      <div className="min-h-screen bg-[#f6f7f8] dark:bg-slate-950 px-4">
+      <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] px-4">
         <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center text-center">
           <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50 text-red-500 dark:bg-red-900/20 dark:text-red-400">
             <Icons.Tag size={32} />
@@ -247,7 +247,7 @@ function NewBudgetContent() {
 
   if (!initialized) {
     return (
-      <div className="min-h-screen bg-[#f6f7f8] dark:bg-slate-950 px-4 pt-6">
+      <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] px-4 pt-6">
         <div className="mx-auto max-w-md">
           <Card className="p-4">
             <Skeleton count={6} />

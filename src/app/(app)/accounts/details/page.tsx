@@ -145,7 +145,7 @@ function AccountDetailContent() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-[#f6f7f8] dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] dark:bg-slate-950">
         <div className="sticky top-0 z-30 border-b border-gray-200/60 bg-white/90 px-4 pb-4 pt-5 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90">
           <div className="h-10 w-10 animate-pulse rounded-[16px] bg-gray-200 dark:bg-slate-800" />
         </div>

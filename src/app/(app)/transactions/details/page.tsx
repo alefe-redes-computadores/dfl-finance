@@ -9,14 +9,16 @@ import {
   ChevronRight, ArrowRightLeft, Building, HandCoins, Plus, X, Camera, QrCode, Paperclip,
   Image as ImageIcon, CreditCard, ChevronUp, ChevronDown, Users, FileText, Clock,
 } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import { format } from 'date-fns'
-import ReceiptModal from '@/components/ReceiptModal'
 import TransferMovementDetails from '@/components/TransferMovementDetails'
-import CameraCapture from '@/components/CameraCapture'
-import QRCodeScanner from '@/components/QRCodeScanner'
-import ModalFinancing from '@/components/ModalFinancing'
-import ModalEmprestimo from '@/components/ModalEmprestimo'
 import BankLogo from '@/components/BankLogo'
+
+const ReceiptModal = dynamic(() => import('@/components/ReceiptModal'), { ssr: false })
+const CameraCapture = dynamic(() => import('@/components/CameraCapture'), { ssr: false })
+const QRCodeScanner = dynamic(() => import('@/components/QRCodeScanner'), { ssr: false })
+const ModalFinancing = dynamic(() => import('@/components/ModalFinancing'), { ssr: false })
+const ModalEmprestimo = dynamic(() => import('@/components/ModalEmprestimo'), { ssr: false })
 import { useToast } from '@/contexts/ToastContext'
 import { useContext_ } from '@/components/ContextToggle'
 import { getDynamicIcon } from '@/lib/iconUtils'
@@ -862,7 +864,7 @@ function EditTransactionContent() {
   // TRATAMENTO DE LOADING
   if (id && id !== 'new' && loading) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#f6f7f8] dark:bg-slate-950 transition-colors">
+      <div className="min-h-screen flex flex-col bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors">
         <div className="app-topbar">
           <div className="flex items-center justify-between">
             <div className="h-10 w-10 bg-gray-200 dark:bg-slate-700 rounded-full animate-pulse" />
@@ -878,7 +880,7 @@ function EditTransactionContent() {
   // TRATAMENTO DE NÃO ENCONTRADO
   if (id && id !== 'new' && notFound) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#f6f7f8] dark:bg-slate-950 px-4">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B] px-4">
         <div className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
           <Trash2 size={32} className="text-red-500" />
         </div>
@@ -899,7 +901,7 @@ function EditTransactionContent() {
   // SKELETON ENQUANTO NÃO INICIALIZADO
   if (!initialized) {
     return (
-      <div className="mx-auto min-h-full w-full max-w-2xl bg-gray-50 pb-28 transition-colors duration-300 dark:bg-slate-950">
+      <div className="mx-auto min-h-full w-full max-w-2xl bg-[#F7F6F2] pb-28 transition-colors duration-300 dark:bg-[#0E151B]">
         <div className="flex-1 px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -1234,7 +1236,7 @@ function EditTransactionContent() {
   if (isTransfer && id && !isNew) return <TransferMovementDetails key={id} transactionId={id} />
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f6f7f8] dark:bg-slate-950 font-sans pb-36 relative transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] font-sans pb-36 relative transition-colors duration-300">
       {/* HEADER */}
       <div className="app-topbar">
         <div className="flex items-center justify-between">
@@ -2281,7 +2283,7 @@ function ScopedEditTransaction(){
 export default function EditTransactionPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#f6f7f8] dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
       </div>
     }>

@@ -2487,7 +2487,7 @@ function HomeContent() {
   }
 
   return (
-    <div ref={containerRef} className="relative mx-auto min-h-[100dvh] w-full max-w-2xl bg-gray-50 px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-3 font-sans transition-colors duration-300 sm:px-4 dark:bg-slate-900">
+    <div ref={containerRef} className="relative mx-auto min-h-[100dvh] w-full max-w-2xl bg-[#F7F6F2] px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-3 font-sans transition-colors duration-300 sm:px-4 dark:bg-[#0E151B]">
       {undoToast && (
         <UndoToast
           message={undoToast.message}
@@ -2690,7 +2690,7 @@ function HomeContent() {
 export default function HomePage() {
   const [isClient, setIsClient] = useState(false)
   useEffect(() => setIsClient(true), [])
-  if (!isClient) return <div className="min-h-screen bg-gray-50 dark:bg-slate-900" />
+  if (!isClient) return <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B]" />
   return (
     <HomeContent />
   )

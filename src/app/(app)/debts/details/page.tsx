@@ -427,7 +427,7 @@ function DebtDetailContent() {
 
   if (!debtId) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center mb-4">
           <AlertTriangle size={32} className="text-red-500" />
         </div>
@@ -447,7 +447,7 @@ function DebtDetailContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="flex flex-col items-center gap-3">
           <div className="animate-spin rounded-full h-8 w-8 border-4 border-teal-600 border-t-transparent"></div>
           <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
@@ -460,7 +460,7 @@ function DebtDetailContent() {
 
   if (notFound || !debt) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center mb-4">
           <AlertTriangle size={32} className="text-red-500" />
         </div>
@@ -865,7 +865,7 @@ function DebtDetailContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-screen max-w-md bg-gray-50 pb-24 font-sans transition-colors duration-300 dark:bg-slate-900"
+      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans transition-colors duration-300 dark:bg-[#0E151B]"
     >
       {loadingPulse && (
         <div className="fixed right-4 top-20 z-50">
@@ -1359,7 +1359,7 @@ export default function DebtDetailPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-slate-900">
+        <div className="flex min-h-screen items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
           <Loader2 className="animate-spin text-teal-600" size={28} />
         </div>
       }

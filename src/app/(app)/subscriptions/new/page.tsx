@@ -74,7 +74,7 @@ function NewSubscriptionContent() {
   // Só redireciona quando a consulta terminou e confirmou ausência.
   if (editId && notFound && !loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 items-center justify-center px-4">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 items-center justify-center px-4">
         <p className="text-gray-600 dark:text-gray-400 text-center">
           Assinatura não encontrada.
         </p>
@@ -90,7 +90,7 @@ function NewSubscriptionContent() {
 
   if (editId && loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="flex-1 px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -100,7 +100,7 @@ function NewSubscriptionContent() {
 
   if (!initialized) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="flex-1 px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -363,7 +363,7 @@ function NewSubscriptionContent() {
 export default function NewSubscriptionPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#f6f7f8] dark:bg-slate-950">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={32} />
       </div>
     }>

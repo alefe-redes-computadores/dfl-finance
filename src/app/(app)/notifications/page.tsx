@@ -295,7 +295,7 @@ function NotificationsContent() {
   return (
     <div
       ref={containerRef}
-      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300"
+      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans transition-colors duration-300"
     >
       {loadingPulse && (
         <div className="fixed top-20 right-4 z-50">

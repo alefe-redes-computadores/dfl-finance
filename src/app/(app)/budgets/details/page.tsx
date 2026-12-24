@@ -331,7 +331,7 @@ const [showDeleteModal, setShowDeleteModal] = useState(false)
 
   if (budgetLoading) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#f6f7f8] dark:bg-slate-950 pb-24 font-sans transition-colors duration-300">
+      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-24 font-sans transition-colors duration-300">
         <div className="flex items-center justify-between px-4 pt-6 mb-2">
           <div className="w-10 h-10 bg-gray-200 dark:bg-slate-700 rounded-2xl animate-pulse" />
           <div className="h-5 w-28 bg-gray-200 dark:bg-slate-700 rounded-full animate-pulse" />
@@ -344,7 +344,7 @@ const [showDeleteModal, setShowDeleteModal] = useState(false)
 
   if (notFound || !budgetData) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#f6f7f8] dark:bg-slate-950 flex flex-col items-center justify-center px-4">
+      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] flex flex-col items-center justify-center px-4">
         <div className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
           <AlertTriangle size={32} className="text-red-500" />
         </div>

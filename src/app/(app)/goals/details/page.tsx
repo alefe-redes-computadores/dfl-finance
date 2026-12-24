@@ -483,7 +483,7 @@ const formatCurrency = (val: number) =>
 
   if (loading && !goal) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-gray-50 transition-colors duration-300 dark:bg-slate-900">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
         <div className="sticky top-0 z-30 border-b border-gray-100 bg-white/90 px-4 pb-4 pt-6 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
           <div className="h-10 w-10 animate-pulse rounded-full bg-gray-200 dark:bg-slate-700" />
         </div>
@@ -494,7 +494,7 @@ const formatCurrency = (val: number) =>
 
   if (notFound) {
     return (
-      <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-gray-50 px-4 dark:bg-slate-900">
+      <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-[#F7F6F2] px-4 dark:bg-[#0E151B]">
         <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/20">
           <Target size={32} className="text-red-500" />
         </div>
@@ -535,7 +535,7 @@ const formatCurrency = (val: number) =>
   const isOverdue = daysLeft < 0 && !isCompleted
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-gray-50 pb-24 font-sans transition-colors duration-300 dark:bg-slate-900">
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans transition-colors duration-300 dark:bg-[#0E151B]">
       {refreshing && (
         <div className="pointer-events-none fixed left-0 right-0 top-0 z-50 flex justify-center pt-6">
           <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 shadow-[0_4px_20px_rgba(0,0,0,0.1)] animate-in slide-in-from-top-2 duration-300 dark:bg-slate-800">

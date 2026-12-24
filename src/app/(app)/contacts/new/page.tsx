@@ -161,7 +161,7 @@ function ContactForm() {
 
   if (editId && notFound && !loading) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-slate-50 px-4 text-center dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F6F2] px-4 text-center dark:bg-[#0E151B]">
         <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50 dark:bg-red-950/30">
           <User size={31} className="text-red-500" />
         </div>
@@ -184,7 +184,7 @@ function ContactForm() {
 
   if ((editId && loading) || !initialized) {
     return (
-      <div className="min-h-[100dvh] bg-slate-50 px-4 pt-5 dark:bg-slate-950">
+      <div className="min-h-[100dvh] bg-[#F7F6F2] px-4 pt-5 dark:bg-[#0E151B]">
         <Skeleton count={7} />
       </div>
     )
@@ -652,7 +652,7 @@ export default function NewContactPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-[100dvh] bg-slate-50 px-4 pt-5 dark:bg-slate-950">
+        <div className="min-h-[100dvh] bg-[#F7F6F2] px-4 pt-5 dark:bg-[#0E151B]">
           <Skeleton count={7} />
         </div>
       }

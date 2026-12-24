@@ -394,7 +394,7 @@ function CardDetailContent() {
 
   if (!id) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-gray-50 p-6 dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F6F2] p-6 dark:bg-[#0E151B]">
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500 dark:bg-red-500/10">
             <X size={32} />
@@ -415,7 +415,7 @@ function CardDetailContent() {
 
   if (cardLoading) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-gray-50 pb-20 font-sans transition-colors duration-300 dark:bg-slate-900">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-20 font-sans transition-colors duration-300 dark:bg-[#0E151B]">
         <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
           <div className="h-10 w-10 animate-pulse rounded-full bg-gray-200 dark:bg-slate-700" />
           <div className="h-5 w-32 animate-pulse rounded bg-gray-200 dark:bg-slate-700" />
@@ -428,7 +428,7 @@ function CardDetailContent() {
 
   if (notFound || !card) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-gray-50 p-6 dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F6F2] p-6 dark:bg-[#0E151B]">
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500 dark:bg-red-500/10">
             <X size={32} />
@@ -450,7 +450,7 @@ function CardDetailContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans transition-colors duration-300 dark:bg-slate-950"
+      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans transition-colors duration-300 dark:bg-[#0E151B]"
     >
       {refreshing && (
         <div className="pointer-events-none fixed left-0 right-0 top-0 z-50 flex justify-center pt-6">

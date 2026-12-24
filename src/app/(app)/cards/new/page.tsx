@@ -131,7 +131,7 @@ function NewCardContent() {
 
   if (editId && cardLoading) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
+      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-300">
         <div className="px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -141,7 +141,7 @@ function NewCardContent() {
 
   if (!initialized) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
+      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-300">
         <div className="px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -246,7 +246,7 @@ function NewCardContent() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 text-gray-900 dark:text-white pb-32 transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] text-gray-900 dark:text-white pb-32 transition-colors duration-300">
       <div
         className="relative px-4 pt-4 pb-6 overflow-hidden"
         style={{ background: `linear-gradient(180deg, ${color}, ${color}dd)` }}

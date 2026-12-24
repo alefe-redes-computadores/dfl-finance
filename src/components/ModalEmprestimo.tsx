@@ -125,7 +125,7 @@ export default function ModalEmprestimo({ isOpen, onClose, onSave }: ModalEmpres
         role="dialog"
         aria-modal="true"
         aria-label="Novo empréstimo"
-        className="app-sheet-panel max-h-[90dvh] overflow-y-auto bg-[#f6f7f8] p-5 pb-8 dark:bg-slate-900 animate-in slide-in-from-bottom-8 duration-300"
+        className="app-sheet-panel max-h-[90dvh] overflow-y-auto bg-[#F7F6F2] p-5 pb-8 dark:bg-slate-900 animate-in slide-in-from-bottom-8 duration-300"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-5 h-1.5 w-12 rounded-full bg-gray-200 dark:bg-slate-700" />

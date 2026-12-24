@@ -113,7 +113,7 @@ function NewLoanContent() {
   // SÓ REDIRECIONA SE NOTFOUND E NÃO ESTÁ CARREGANDO
   if (editId && notFound && !loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 items-center justify-center px-4">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 items-center justify-center px-4">
         <div className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
           <HandCoins size={32} className="text-red-500" />
         </div>
@@ -133,7 +133,7 @@ function NewLoanContent() {
 
   if (editId && loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#f6f7f8]/90 dark:bg-slate-950/85 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
           <div className="flex items-center justify-between">
             <div className="h-11 w-11 bg-gray-200 dark:bg-slate-700 rounded-full animate-pulse" />
@@ -150,7 +150,7 @@ function NewLoanContent() {
 
   if (!initialized) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="flex-1 px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -417,7 +417,7 @@ function NewLoanContent() {
 export default function NewLoanPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#f6f7f8] dark:bg-slate-950">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={32} />
       </div>
     }>

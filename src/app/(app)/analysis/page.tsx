@@ -47,14 +47,17 @@ import {
   AreaChart,
   Area,
 } from 'recharts'
+import dynamic from 'next/dynamic'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
-import DetailedProjectionChart from '@/components/DetailedProjectionChart'
 import { useLocalData } from '@/hooks/useLocalData'
 import { useDashboardMetrics } from '@/hooks/useDashboardMetrics'
 import KPICard from '@/components/dashboard/KPICard'
-import ComparisonChart from '@/components/dashboard/ComparisonChart'
-import ProjectionChart from '@/components/dashboard/ProjectionChart'
-import CategoryPie from '@/components/dashboard/CategoryPie'
+
+const DetailedProjectionChart = dynamic(() => import('@/components/DetailedProjectionChart'), { ssr: false })
+const ComparisonChart = dynamic(() => import('@/components/dashboard/ComparisonChart'), { ssr: false })
+const ProjectionChart = dynamic(() => import('@/components/dashboard/ProjectionChart'), { ssr: false })
+const CategoryPie = dynamic(() => import('@/components/dashboard/CategoryPie'), { ssr: false })
+const FinancialHealthCenter = dynamic(() => import('@/components/financial/FinancialHealthCenter'), { ssr: false })
 
 import { useToast } from '@/contexts/ToastContext'
 
@@ -71,11 +74,10 @@ import {
   type FinancialInsight,
 } from '@/lib/financial-intelligence'
 import { createPortal } from 'react-dom' // IMPORT ADICIONADO
-import FinancialHealthCenter from '@/components/financial/FinancialHealthCenter'
 
 // SKELETON ATUALIZADO
 const AnalysisSkeleton = () => (
-  <div className="mx-auto min-h-full max-w-2xl space-y-5 animate-pulse bg-gray-50 px-4 pb-8 pt-2 dark:bg-slate-950">
+  <div className="mx-auto min-h-full max-w-2xl space-y-5 animate-pulse bg-[#F7F6F2] px-4 pb-8 pt-2 dark:bg-[#0E151B]">
     <div className="grid grid-cols-2 gap-3">
       {[1, 2, 3, 4].map((i) => (
         <div
@@ -747,7 +749,7 @@ function AnalysisContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-full max-w-2xl bg-gray-50 px-4 pb-8 pt-2 font-sans dark:bg-slate-950"
+      className="mx-auto min-h-full max-w-2xl bg-[#F7F6F2] px-4 pb-8 pt-2 font-sans dark:bg-[#0E151B]"
     >
       {loadingPulse && (
         <div className="fixed top-6 right-5 z-50">
@@ -1605,7 +1607,7 @@ export default function AnalysisPage() {
   const [isClient, setIsClient] = useState(false)
   useEffect(() => setIsClient(true), [])
 
-  if (!isClient) return <div className="min-h-full bg-gray-50 dark:bg-slate-950" aria-busy="true" />
+  if (!isClient) return <div className="min-h-full bg-[#F7F6F2] dark:bg-[#0E151B]" aria-busy="true" />
 
   return (
     <AnalysisContent />
