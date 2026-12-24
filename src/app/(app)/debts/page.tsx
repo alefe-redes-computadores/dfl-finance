@@ -1,6 +1,7 @@
 // src/app/(app)/debts/page.tsx
 'use client'
 import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -214,6 +215,16 @@ function DebtsContent() {
               <ContextToggle />
             </div>
           </div>
+          {activeDebts.length > 0 && (
+            <CertimContextualCard
+              className="mb-3"
+              form="contextual"
+              title={`${formatCurrency(totalToReceiveState)} em aberto para receber`}
+              evidence={`${activeDebts.length} ${activeDebts.length === 1 ? 'registro ativo' : 'registros ativos'} distribuídos entre ${activePeopleCount} ${activePeopleCount === 1 ? 'contato' : 'contatos'}.`}
+              actionLabel="Ver contatos"
+              onAction={() => router.push('/contacts')}
+            />
+          )}
         </div>
 
       <div className="px-4 pt-3">

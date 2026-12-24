@@ -1,5 +1,6 @@
 'use client'
 import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -84,6 +85,29 @@ export default function SpendingPulsePage() {
         className="-mx-4"
       />
       <ContextToggle />
+      {pace.monthlyLimit !== null && pace.currentExpense > pace.monthlyLimit ? (
+        <CertimContextualCard
+          form="priority"
+          title={`Limite mensal ultrapassado em ${money(pace.currentExpense - pace.monthlyLimit)}`}
+          evidence={`Gastos atuais: ${money(pace.currentExpense)} de ${money(pace.monthlyLimit)} definidos.`}
+          actionLabel="Ver extrato"
+          onAction={() => router.push('/transactions')}
+        />
+      ) : pace.monthlyLimit !== null && pace.paceDifference !== null && pace.paceDifference > 0 ? (
+        <CertimContextualCard
+          form="contextual"
+          isEstimate
+          title={`Ritmo ${money(pace.paceDifference)} acima da média linear do mês`}
+          evidence={`Você já usou ${Math.round((pace.currentExpense / pace.monthlyLimit) * 100)}% do limite configurado.`}
+          actionLabel="Ver radar"
+          onAction={() => router.push('/cash-pressure')}
+        />
+      ) : pace.currentExpense > 0 && pace.monthlyLimit !== null ? (
+        <CertimContextualCard
+          form="compact"
+          title={`Dentro do limite: ${money(pace.remainingLimit)} disponíveis no teto mensal`}
+        />
+      ) : null}
       <button type="button" onClick={()=>router.push('/cash-pressure')} className="flex min-h-12 w-full items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 text-left text-[12px] font-bold text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">Radar de Fôlego · simular compromissos e caixa <TrendingUp size={16}/></button>
       <section className={shell}>
         <div className="flex items-center gap-2"><BarChart3 size={19} className="text-teal-600"/><h2 className="text-[15px] font-bold text-slate-900 dark:text-white">Seu mês em andamento</h2></div>

@@ -1,6 +1,7 @@
 // src/app/(app)/financings/page.tsx
 'use client'
 import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
@@ -301,6 +302,44 @@ export default function FinancingsPage() {
               </span>
             </button>
           </div>
+
+          {(() => {
+            const overdueCount = (financings || []).filter((f: any) => financingLedger(f).status === 'overdue').length
+            if (overdueCount > 0) {
+              return (
+                <CertimContextualCard
+                  className="mb-3"
+                  form="priority"
+                  title={`${overdueCount} ${overdueCount === 1 ? 'financiamento em atraso' : 'financiamentos em atraso'}`}
+                  evidence={`Saldo em aberto: ${formatCurrency(summary.open)}.`}
+                  actionLabel="Ver agenda"
+                  onAction={() => router.push('/agenda')}
+                />
+              )
+            }
+            if (pendingCount > 0) {
+              return (
+                <CertimContextualCard
+                  className="mb-3"
+                  form="compact"
+                  title={`${pendingCount} ${pendingCount === 1 ? 'alteração aguardando sincronização' : 'alterações aguardando sincronização'}`}
+                />
+              )
+            }
+            if (summary.open > 0) {
+              return (
+                <CertimContextualCard
+                  className="mb-3"
+                  form="contextual"
+                  title={`${formatCurrency(summary.open)} restantes em financiamentos`}
+                  evidence={`${summary.active} ${summary.active === 1 ? 'contrato ativo' : 'contratos ativos'} neste contexto.`}
+                  actionLabel="Ver projeções"
+                  onAction={() => router.push('/projections')}
+                />
+              )
+            }
+            return null
+          })()}
 
           {showSearch && (
             <div className="mb-3 animate-in slide-in-from-top-2 duration-200">

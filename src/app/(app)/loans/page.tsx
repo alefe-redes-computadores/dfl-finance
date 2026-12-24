@@ -2,6 +2,7 @@
 "use client"
 
 import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
@@ -186,6 +187,44 @@ export default function LoansPage() {
             {sortOrder === 'desc' ? 'Decrescente' : 'Crescente'}
           </button>
         </div>
+
+        {(() => {
+          const overdueCount = (loans || []).filter((l: any) => loanLedger(l).status === 'overdue').length
+          if (overdueCount > 0) {
+            return (
+              <CertimContextualCard
+                className="mb-3"
+                form="priority"
+                title={`${overdueCount} ${overdueCount === 1 ? 'empréstimo em atraso' : 'empréstimos em atraso'}`}
+                evidence={`Saldo total em aberto: ${formatCurrency(summary.open)}.`}
+                actionLabel="Ver agenda"
+                onAction={() => router.push('/agenda')}
+              />
+            )
+          }
+          if (pendingCount > 0) {
+            return (
+              <CertimContextualCard
+                className="mb-3"
+                form="compact"
+                title={`${pendingCount} ${pendingCount === 1 ? 'alteração aguardando sincronização' : 'alterações aguardando sincronização'}`}
+              />
+            )
+          }
+          if (summary.open > 0) {
+            return (
+              <CertimContextualCard
+                className="mb-3"
+                form="contextual"
+                title={`${formatCurrency(summary.open)} em saldo de empréstimos`}
+                evidence={`${summary.active} ${summary.active === 1 ? 'contrato ativo' : 'contratos ativos'} neste contexto.`}
+                actionLabel="Ver projeções"
+                onAction={() => router.push('/projections')}
+              />
+            )
+          }
+          return null
+        })()}
 
         {showSearch && (
           <div className="mb-4 animate-in slide-in-from-top-2 duration-200">

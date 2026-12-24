@@ -1,5 +1,6 @@
 'use client'
 import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 
 import { useDeferredValue, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -224,6 +225,24 @@ export default function SubscriptionsPage() {
               {sortOrder === 'desc' ? 'Decrescente' : 'Crescente'}
             </button>
           </div>
+
+          {pendingCount > 0 ? (
+            <CertimContextualCard
+              className="mb-3"
+              form="compact"
+              title={`${pendingCount} ${pendingCount === 1 ? 'assinatura aguardando sincronização' : 'assinaturas aguardando sincronização'}`}
+            />
+          ) : statusCounts.active > 0 ? (
+            <CertimContextualCard
+              className="mb-3"
+              form="contextual"
+              isEstimate
+              title={`Comprometimento recorrente de ${formatCurrency(monthlyTotal)}/mês`}
+              evidence={`${statusCounts.active} ${statusCounts.active === 1 ? 'assinatura ativa' : 'assinaturas ativas'} convertidas para base mensal.`}
+              actionLabel="Planejar mês"
+              onAction={() => router.push('/planning')}
+            />
+          ) : null}
 
           {showSearch && (
             <div className="animate-in slide-in-from-top-2 duration-200">

@@ -1,6 +1,7 @@
 // src/app/(app)/reports/page.tsx
 'use client'
 import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -317,6 +318,26 @@ export default function ReportsPage() {
         <div className="mb-3">
           <ContextToggle />
         </div>
+
+        {totalExpense > totalIncome && totalExpense > 0 ? (
+          <CertimContextualCard
+            className="mb-3"
+            form="priority"
+            title={`Saídas superam entradas em ${formatCurrency(totalExpense - totalIncome)}`}
+            evidence={`No período selecionado: ${formatCurrency(totalIncome)} de entradas contra ${formatCurrency(totalExpense)} de saídas.`}
+            actionLabel="Ver análise"
+            onAction={() => router.push('/analysis')}
+          />
+        ) : totalIncome > 0 ? (
+          <CertimContextualCard
+            className="mb-3"
+            form="contextual"
+            title={`Resultado positivo de ${formatCurrency(totalIncome - totalExpense)} no período`}
+            evidence={`Entradas de ${formatCurrency(totalIncome)} e saídas de ${formatCurrency(totalExpense)}.`}
+            actionLabel="Revisar mês"
+            onAction={() => router.push('/monthly-review')}
+          />
+        ) : null}
 
           <div className="flex flex-wrap gap-2 items-center justify-between">
             <div className="flex gap-1 rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 p-1 shadow-sm">

@@ -1,5 +1,6 @@
 'use client'
 import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 
 import { matchesFinancialSearch } from '@/lib/financialSearchNormalization'
 // V170: agenda 360 em leitura. Fonte: mesmo motor de compromissos das projeções.
@@ -96,6 +97,22 @@ export default function AgendaPage(){
     />
     <button type="button" onClick={()=>router.push('/planning')} className="flex min-h-12 w-full items-center justify-between rounded-xl border border-violet-200 bg-violet-50 px-4 text-left text-[12px] font-bold text-violet-800 dark:border-violet-900/60 dark:bg-violet-950/20 dark:text-violet-300"><span>Planejar despesas não mensais e reservas</span><span>→</span></button>
     <ContextToggle />
+    {agenda.overdueCount > 0 ? (
+      <CertimContextualCard
+        form="priority"
+        title={`${agenda.overdueCount} ${agenda.overdueCount === 1 ? 'compromisso vencido' : 'compromissos vencidos'}`}
+        evidence={`${money(agenda.dueNowExpense)} em atraso ou vencendo hoje.`}
+        actionLabel="Filtrar vencidos"
+        onAction={() => setFilter('overdue')}
+      />
+    ) : agenda.knownCount > 0 ? (
+      <CertimContextualCard
+        form="compact"
+        title={`${agenda.knownCount} ${agenda.knownCount === 1 ? 'compromisso previsto' : 'compromissos previstos'} nos próximos ${days} dias`}
+        actionLabel="Radar de fôlego"
+        onAction={() => router.push('/cash-pressure')}
+      />
+    ) : null}
     <button type="button" onClick={()=>router.push('/cash-pressure')} className="flex min-h-12 w-full items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 text-left text-[12px] font-bold text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">Radar de Fôlego · previsão de aperto nos compromissos <ChevronRight size={16}/></button>
     <section className={card}>
       <div className="mb-3 flex items-center justify-between gap-3"><div><h2 className="text-[14px] font-bold text-gray-900 dark:text-white">Janela de compromissos</h2><p className="mt-1 text-[11px] text-gray-500">Valores previstos, separados do saldo das contas</p></div><ShieldCheck size={19} className="text-teal-600"/></div>

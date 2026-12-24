@@ -1,5 +1,6 @@
 'use client'
 import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 
 import { normalizeFinancialSearch } from '@/lib/financialSearchNormalization'
 
@@ -141,6 +142,21 @@ export default function FinancialPlanningPage() {
       className="-mx-4"
     />
     <ContextToggle />
+    {reservePriority.overdue > 0 ? (
+      <CertimContextualCard
+        form="priority"
+        title={`${reservePriority.overdue} ${reservePriority.overdue === 1 ? 'reserva vencida' : 'reservas vencidas'}`}
+        evidence="Revise suas reservas para manter o plano atualizado neste mês."
+        actionLabel="Ver vencidas"
+        onAction={() => setReserveView('overdue')}
+      />
+    ) : data.totalSpent > 0 ? (
+      <CertimContextualCard
+        form="contextual"
+        title={`Total observado de ${money(data.totalSpent)} em ${data.month}`}
+        evidence={`${data.classifiedCategoryCount} de ${data.activeCategoryCount} categorias classificadas manualmente.`}
+      />
+    ) : null}
     <section
       aria-label="Navegação financeira"
       className="grid grid-cols-3 gap-2"
