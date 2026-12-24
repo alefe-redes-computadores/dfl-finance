@@ -49,14 +49,14 @@ verify('Audited premium routes have exact scope, preserving editors/details',
   css.includes('app-page[data-r470-surface="premium"]'))
 for(const route of expectedPremiumRoutes){
   const source=read('src/app/(app)'+route+'/page.tsx')
-  verify('Premium route has actual premium surface '+route,source.includes('dark:bg-slate-950')||source.includes('className="app-premium-page'))
+  verify('Premium route has actual premium surface '+route,source.includes('dark:bg-[#0E151B]')||source.includes('dark:bg-slate-950')||source.includes('className="app-premium-page'))
 }
 verify('Premium dark shell and direct root are stable through hydration without touching nested components',
   css.includes('html.dark .app-page[data-r470-surface="premium"] > .page-transition > :where(main, div, section):not([data-finance-route-loading])') &&
   layout.includes("backgroundColor: premiumSurface ? 'var(--dfl-premium-route-surface)' : undefined") &&
   css.includes('background-color: var(--dfl-premium-route-surface);\n  transition-property: none;') &&
-  css.includes('--dfl-premium-route-surface: #020617;') && css.includes('--dfl-premium-route-surface: #f8fafc;'))
-verify('App skin retains original dark colors',root.includes('dark:bg-slate-900') && search.includes('className="app-premium-page'))
+  css.includes('--dfl-premium-route-surface: #0E151B;') && css.includes('--dfl-premium-route-surface: #F7F6F2;'))
+verify('App skin retains canonical dark graphite surface',root.includes('dark:bg-[#0E151B]') && search.includes('className="app-premium-page'))
 verify('Search has a true flexible footer instead of a dead block below',
   search.includes('app-premium-page flex flex-col px-4 pb-5 pt-3') &&
   search.includes('mx-auto flex w-full max-w-2xl flex-1 flex-col') &&
@@ -66,7 +66,7 @@ verify('All 4 main tabs preserved', ['/home','/transactions','/analysis','/more'
 verify('Keyboard-sensitive editor routes remain nav-free',nav.includes("'/transactions/new'") && nav.includes("'/transactions/edit'"))
 verify('No financial engine modified in contract', ![layout,css].some(s=>s.includes('dfl_commercial_allocate(')))
 const analysis = read('src/app/(app)/analysis/page.tsx')
-verify('Analysis starts and loads on the same dark premium surface', analysis.includes('min-h-full bg-gray-50 dark:bg-slate-950') && analysis.includes('space-y-5 animate-pulse bg-gray-50 px-4 pb-8 pt-2 dark:bg-slate-950') && !layout.includes('overflow-y-auto overscroll-y-contain transition-colors'))
+verify('Analysis starts and loads on the same dark premium surface', analysis.includes('min-h-full bg-[#F7F6F2] dark:bg-[#0E151B]') && analysis.includes('space-y-5 animate-pulse bg-[#F7F6F2] px-4 pb-8 pt-2 dark:bg-[#0E151B]') && !layout.includes('overflow-y-auto overscroll-y-contain transition-colors'))
 
 const routeLoading=read('src/app/(app)/loading.tsx')
 verify('Shared route fallback inherits shell surface and never becomes another app-page', routeLoading.includes('data-finance-route-loading') && routeLoading.includes('bg-transparent') && !/className="[^"]*\bapp-page\b/.test(routeLoading))

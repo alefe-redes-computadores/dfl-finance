@@ -111,7 +111,7 @@ async function auditR470Viewport(page, route, suffix) {
     const clearance = shell.querySelector(':scope > [data-r472-nav-clearance]')
     const clearanceHeight = clearance instanceof HTMLElement ? clearance.getBoundingClientRect().height : 0
     const footer = [...document.querySelectorAll('.app-premium-page div')]
-      .find(el => el.textContent?.trim() === 'DFL Comando · dados locais · ações sempre revisadas')
+      .find(el => el.textContent?.trim() === 'Certim · dados locais · ações sempre revisadas')
     const footerGap = footer
       ? Math.round(shell.getBoundingClientRect().bottom - clearanceHeight - footer.getBoundingClientRect().bottom)
       : null
@@ -160,8 +160,8 @@ async function auditR470Viewport(page, route, suffix) {
   if (['/analysis','/budgets','/monthly-review','/search','/accounts','/cards','/data-safety','/intelligence-center/observations'].includes(route)) {
     record(label + ':explicit-premium-dark-surface',
       metrics.themeDark && metrics.surfaceIdentity==='premium' &&
-      metrics.surfaceToken==='#020617' && metrics.shellColor==='rgb(2, 6, 23)' &&
-      (metrics.transparent || metrics.rootColor==='rgb(2, 6, 23)'), JSON.stringify(metrics))
+      metrics.surfaceToken==='#0E151B' && metrics.shellColor==='rgb(14, 21, 27)' &&
+      (metrics.transparent || metrics.rootColor==='rgb(14, 21, 27)'), JSON.stringify(metrics))
   }
   record(label + ':no-document-level-scroll', !metrics.htmlScroll, JSON.stringify(metrics))
   if (metrics.nav) {
@@ -572,7 +572,7 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       await page.setViewportSize({ width, height: Math.round(height * .67) })
       await page.waitForTimeout(300)
       const suggestions = await page.getByText('Experimente um comando de verdade', { exact: true }).count()
-      const hub = await page.locator('text=DFL Comando').count()
+      const hub = await page.locator('text=Certim').count()
       if (assertCandidate) {
         record('candidate:search-starters-focused:' + suffix, suggestions > 0, 'count=' + suggestions)
         record('candidate:search-hub-focused:' + suffix, hub > 0, 'count=' + hub)

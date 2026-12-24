@@ -113,7 +113,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-[100dvh] bg-gray-50 text-gray-900 selection:bg-teal-500/30 transition-colors duration-300 dark:bg-slate-900 dark:text-gray-100">
+      <body className="min-h-[100dvh] bg-[#F7F6F2] text-gray-900 selection:bg-teal-500/30 transition-colors duration-300 dark:bg-[#0E151B] dark:text-gray-100">
         <NativeAuthProvider>
           <ThemeProvider>
             <CapacitorStatusBar />

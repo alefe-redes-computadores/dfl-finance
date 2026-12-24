@@ -247,7 +247,7 @@ html {
     @apply min-h-12 rounded-2xl border border-gray-200 bg-white px-4 font-semibold text-gray-700 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-gray-200;
   }
   .app-page {
-    @apply min-h-dvh bg-gray-50 text-gray-900 dark:bg-slate-900 dark:text-gray-100;
+    @apply min-h-dvh bg-[#F7F6F2] text-gray-900 dark:bg-[#0E151B] dark:text-gray-100;
   }
   .app-page-content {
     @apply mx-auto w-full max-w-2xl px-4;
@@ -727,13 +727,15 @@ input[data-premium-input="true"]:focus-visible {
  * rather than exposing the parent slate-900 as a hard horizontal band.
  */
 .app-page:has(> .page-transition > .app-premium-page),
-.app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
-  background-color: #f8fafc;
+.app-page:has(> .page-transition > [class~="dark:bg-slate-950"]),
+.app-page:has(> .page-transition > [class~="dark:bg-[#0E151B]"]) {
+  background-color: #F7F6F2;
 }
 
 html.dark .app-page:has(> .page-transition > .app-premium-page),
-html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
-  background-color: #020617;
+html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]),
+html.dark .app-page:has(> .page-transition > [class~="dark:bg-[#0E151B]"]) {
+  background-color: #0E151B;
 }
 
 /* Audited premium routes have an explicit identity before hydration.
@@ -742,10 +744,10 @@ html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
  * Editors, nested details, dialogs and cards retain their original surfaces.
  */
 :root {
-  --dfl-premium-route-surface: #f8fafc;
+  --dfl-premium-route-surface: #F7F6F2;
 }
 html.dark {
-  --dfl-premium-route-surface: #020617;
+  --dfl-premium-route-surface: #0E151B;
 }
 .app-page[data-r470-surface="premium"] {
   background-color: var(--dfl-premium-route-surface);
