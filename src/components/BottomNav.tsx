@@ -23,8 +23,8 @@ import { useBottomNavVisible } from '@/hooks/useBottomNavVisible'
 
 const tabs = [
   { href: '/home', icon: Home, label: 'Início' },
-  { href: '/transactions', icon: ArrowLeftRight, label: 'Transações' },
-  { href: '/analysis', icon: BarChart2, label: 'Análise' },
+  { href: '/transactions', icon: ArrowLeftRight, label: 'Extrato' },
+  { href: '/analysis', icon: BarChart2, label: 'Análises' },
   { href: '/more', icon: MoreHorizontal, label: 'Mais' },
 ]
 
@@ -335,8 +335,8 @@ export default function BottomNav() {
                     size={20}
                     className={
                       active
-                        ? 'text-teal-700 dark:text-teal-400'
-                        : 'text-gray-400 dark:text-gray-500'
+                        ? 'text-emerald-700 dark:text-[#50C9A0]'
+                        : 'text-gray-400 dark:text-[#9DB4CA]/70'
                     }
                   />
                 </div>
@@ -344,8 +344,8 @@ export default function BottomNav() {
                 <span
                   className={
                     active
-                      ? 'text-[9.5px] font-semibold text-teal-700 dark:text-teal-400'
-                      : 'text-[9.5px] font-medium text-gray-400 dark:text-gray-500'
+                      ? 'text-[10px] font-semibold text-emerald-700 dark:text-[#50C9A0]'
+                      : 'text-[10px] font-medium text-gray-500 dark:text-[#9DB4CA]/80'
                   }
                 >
                   {tab.label}
@@ -355,12 +355,12 @@ export default function BottomNav() {
           })}
 
           <div className="pointer-events-none absolute left-1/2 top-0 z-[45] -translate-x-1/2 -translate-y-[38%]">
-            <div className="pointer-events-auto rounded-full border border-gray-200/70 bg-gray-50 p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <div className="pointer-events-auto rounded-full border border-black/5 bg-[#F7F6F2] p-1.5 shadow-sm dark:border-white/10 dark:bg-[#0E151B]">
               <button
                 type="button"
                 onClick={handleCentralAction}
-                className="relative flex h-[56px] w-[56px] items-center justify-center rounded-full bg-teal-700 text-white shadow-[0_7px_22px_rgba(15,118,110,0.30)] transition-all duration-200 active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 motion-reduce:transition-none dark:bg-teal-600"
-                aria-label="Nova transação completa"
+                className="relative flex h-[56px] w-[56px] items-center justify-center rounded-full bg-[#0F766E] text-white shadow-[0_7px_22px_rgba(15,118,110,0.28)] transition-all duration-200 active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 motion-reduce:transition-none dark:bg-[#50C9A0] dark:text-[#0E151B]"
+                aria-label="Adicionar movimentação"
                 aria-expanded={false}
               >
                 <Plus size={27} />

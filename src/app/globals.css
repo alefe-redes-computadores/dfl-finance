@@ -552,21 +552,21 @@ html[data-native-shell='true'] .app-header {
     padding-bottom: max(24px, var(--safe-area-bottom));
   }
   .app-nav-shell {
-    @apply fixed bottom-0 left-0 right-0 z-[40] border-t border-slate-200/60 bg-white/90 shadow-[0_-6px_24px_rgba(15,23,42,0.06)] backdrop-blur-2xl transition-colors duration-300 dark:border-white/10 dark:bg-slate-900/90 dark:shadow-[0_-8px_28px_rgba(0,0,0,0.22)];
+    @apply fixed bottom-0 left-0 right-0 z-[40] border-t border-black/5 bg-[#F7F6F2]/[0.92] shadow-[0_-6px_24px_rgba(15,23,42,0.05)] backdrop-blur-2xl transition-colors duration-200 dark:border-white/[0.08] dark:bg-[#0E151B]/[0.92] dark:shadow-[0_-8px_28px_rgba(0,0,0,0.28)];
     height: calc(68px + var(--safe-area-bottom));
     padding-bottom: var(--safe-area-bottom);
   }
   .app-nav-tab {
-    @apply relative flex min-w-0 flex-col items-center gap-1 px-1 py-1 transition-transform active:scale-[0.95] focus-visible:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500;
+    @apply relative flex min-w-0 flex-col items-center gap-1 px-1 py-1 transition-transform active:scale-[0.95] focus-visible:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500;
   }
   .app-nav-tab-icon {
     @apply flex h-7 min-w-9 items-center justify-center rounded-full px-2 transition-all duration-200;
   }
   .app-nav-tab-icon-active {
-    @apply bg-teal-50 shadow-[inset_0_0_0_1px_rgba(13,148,136,0.06)] dark:bg-teal-950/40;
+    @apply bg-emerald-500/[0.12] shadow-[inset_0_0_0_1px_rgba(15,118,110,0.10)] dark:bg-[#50C9A0]/15;
   }
   .app-nav-quick-panel {
-    @apply rounded-[26px] border border-slate-200/80 bg-white/95 p-3 shadow-[0_18px_50px_rgba(15,23,42,0.20)] backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95;
+    @apply rounded-[26px] border border-black/5 bg-white/95 p-3 shadow-[0_18px_50px_rgba(15,23,42,0.16)] backdrop-blur-xl dark:border-white/10 dark:bg-[#131C24]/95;
   }
   .app-nav-quick-action {
     @apply flex min-w-0 flex-col items-center gap-2 rounded-[18px] px-1 py-3 transition-all active:scale-[0.96] active:bg-slate-100 dark:active:bg-slate-800;
