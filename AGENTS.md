@@ -36,6 +36,11 @@ Vale para todos os projetos ONE, executores, auditores, sucessores e fases futur
 - A fiscalização independente acontece durante a engenharia; achados são incorporados à trajetória vigente, sem reiniciar.
 - Consultar desenhos, imagens, pareceres e documentos GOLD só vale se a implementação ficar conforme; conferência documental não basta.
 
+## Rastreabilidade das decisões do dono (determinação permanente, 24/12/2026)
+- Nenhuma aprovação, recusa ou restrição é atribuída ao dono sem evidência da manifestação expressa dele.
+- Registros distinguem: decisão expressa do dono · interpretação do executor · recomendação do Guardian · parecer do Muse · decisão técnica autônoma.
+- Ao usar uma aprovação ou recusa para preservar, excluir ou limitar algo, indicar a evidência original e o alcance exato. Recusar uma proposta conceitual não cancela a evolução autorizada. Sem evidência conclusiva, preservar o escopo e seguir com a melhor solução possível.
+
 ## Gate de evolução perceptível (determinação permanente do dono — "Absolute Perceptible Evolution Gate", 24/12/2026)
 Antes de qualquer homologação (Muse ou dono):
 1. Identidade inequívoca: comprovar que HEAD certificado, artefato construído, deploy de homologação e versão mostrada ao dono são o mesmo.
