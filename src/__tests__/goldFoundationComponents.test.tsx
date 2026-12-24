@@ -54,4 +54,36 @@ describe('PageHeader (FIN-C119) and CertimContextualCard (FIN-C110/C128)', () =>
     fireEvent.click(screen.getByRole('button', { name: /Consultar agenda/i }))
     expect(onAction).toHaveBeenCalledTimes(1)
   })
+
+  it('CertimContextualCard compact mode wraps without truncate and displays evidence and estimate badge', () => {
+    const onAction = jest.fn()
+    render(
+      <CertimContextualCard
+        form="compact"
+        title="R$ 1.250,00 previstos em 3 compromissos nesta semana"
+        evidence="Baseado apenas em vencimentos confirmados"
+        actionLabel="Abrir"
+        onAction={onAction}
+        isEstimate
+      />
+    )
+    const title = screen.getByText('R$ 1.250,00 previstos em 3 compromissos nesta semana')
+    expect(title.className).not.toContain('truncate')
+    expect(screen.getByText('Baseado apenas em vencimentos confirmados')).toBeInTheDocument()
+    expect(screen.getByText('Estimativa')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Abrir/i }))
+    expect(onAction).toHaveBeenCalledTimes(1)
+  })
+
+  it('CertimContextualCard priority mode exposes alert role for urgent notices', () => {
+    render(
+      <CertimContextualCard
+        form="priority"
+        title="Saldo consolidado negativo"
+        evidence="Revise os lançamentos pendentes antes de registrar novas saídas."
+      />
+    )
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
 })

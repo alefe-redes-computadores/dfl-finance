@@ -43,6 +43,8 @@ function NewSubscriptionContent() {
 
   const [initialized, setInitialized] = useState(!editId)
   const [saving, setSaving] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [shakeTick, setShakeTick] = useState(0)
 
   const [name, setName] = useState("")
   const [amountNum, setAmountNum] = useState(0)
@@ -109,13 +111,16 @@ function NewSubscriptionContent() {
   }
 
   const handleSave = async () => {
+    setSubmitted(true)
     if (!name.trim()) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast("Preencha o nome da assinatura.", "warning")
       return
     }
 
     if (amountNum <= 0) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast("Informe um valor válido.", "warning")
       return
@@ -225,17 +230,25 @@ function NewSubscriptionContent() {
             </div>
 
             <div className="pt-1">
-              <label className="app-field-label">
+              <label htmlFor="subscription-amount" className="app-field-label">
                 Valor
+                <span className="app-field-required-mark" aria-hidden="true">*</span>
               </label>
-              <div className="flex items-end gap-2">
-                <span className="text-[18px] text-gray-400 font-medium pb-1">R$</span>
-                <MoneyInput
-                  value={amountNum}
-                  onChange={(num) => { setAmountNum(num) }}
-                  placeholder="0,00"
-                  className="text-[32px] leading-none font-bold bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 w-full text-gray-900 dark:text-gray-100 placeholder:text-gray-300 dark:placeholder:text-gray-600"
-                />
+              <div className="flex items-start gap-2">
+                <span className="pt-2 text-[18px] font-medium text-gray-400">R$</span>
+                <div className="min-w-0 flex-1">
+                  <MoneyInput
+                    id="subscription-amount"
+                    required
+                    invalid={submitted && amountNum <= 0}
+                    error={submitted && amountNum <= 0 ? 'Informe um valor maior que zero.' : undefined}
+                    shake={submitted && amountNum <= 0 && shakeTick > 0}
+                    value={amountNum}
+                    onChange={(num) => { setAmountNum(num) }}
+                    placeholder="0,00"
+                    className="w-full bg-transparent text-[32px] font-bold leading-none text-gray-900 outline-none placeholder:text-gray-300 focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 dark:text-gray-100 dark:placeholder:text-gray-600"
+                  />
+                </div>
               </div>
             </div>
           </div>

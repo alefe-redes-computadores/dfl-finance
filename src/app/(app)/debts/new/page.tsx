@@ -45,6 +45,8 @@ function NewDebtContent() {
   const { debt: localDebt, loading: debtLoading, notFound: debtNotFound } = useDebtById(editId)
 
   const [saving, setSaving] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [shakeTick, setShakeTick] = useState(0)
   const saveLockRef = useRef(false)
   const [initialized, setInitialized] = useState(false)
 
@@ -108,7 +110,9 @@ function NewDebtContent() {
 
   const handleSave = async () => {
     if (saveLockRef.current) return
+    setSubmitted(true)
     if (!user?.id || !personName.trim() || amountNum <= 0 || isNaN(amountNum)) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast('Preencha nome e um valor válido.', 'warning')
       return
@@ -352,19 +356,27 @@ function NewDebtContent() {
           </section>
 
           <section className="app-form-section">
-            <label className="app-form-label">
+            <label htmlFor="debt-amount" className="app-form-label">
               Valor
+              <span className="app-field-required-mark" aria-hidden="true">*</span>
             </label>
-            <div className="flex items-center gap-2">
-              <span className="text-[16px] font-semibold text-gray-400">R$</span>
-              <MoneyInput
-                value={amountNum}
-                onChange={(num) => {
-                  setAmountNum(isNaN(num) ? 0 : num)
-                }}
-                placeholder="0,00"
-                className="w-full bg-transparent text-[28px] font-bold tracking-tight text-gray-800 outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 placeholder:text-gray-300 dark:text-gray-200 dark:placeholder:text-gray-600"
-              />
+            <div className="flex items-start gap-2">
+              <span className="pt-2 text-[16px] font-semibold text-gray-400">R$</span>
+              <div className="min-w-0 flex-1">
+                <MoneyInput
+                  id="debt-amount"
+                  required
+                  invalid={submitted && (amountNum <= 0 || isNaN(amountNum))}
+                  error={submitted && (amountNum <= 0 || isNaN(amountNum)) ? 'Informe um valor maior que zero.' : undefined}
+                  shake={submitted && (amountNum <= 0 || isNaN(amountNum)) && shakeTick > 0}
+                  value={amountNum}
+                  onChange={(num) => {
+                    setAmountNum(isNaN(num) ? 0 : num)
+                  }}
+                  placeholder="0,00"
+                  className="w-full bg-transparent text-[28px] font-bold tracking-tight text-gray-800 outline-none placeholder:text-gray-300 focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 dark:text-gray-200 dark:placeholder:text-gray-600"
+                />
+              </div>
             </div>
           </section>
 

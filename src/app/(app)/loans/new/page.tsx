@@ -78,6 +78,8 @@ function NewLoanContent() {
 
   const [initialized, setInitialized] = useState(!editId)
   const [saving, setSaving] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [shakeTick, setShakeTick] = useState(0)
   const saveLockRef = useRef(false)
 
   const [description, setDescription] = useState("")
@@ -160,12 +162,15 @@ function NewLoanContent() {
 
   const handleSave = async () => {
     if (saveLockRef.current) return
+    setSubmitted(true)
     if (!description.trim()) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast("Informe uma descrição para identificar o empréstimo.", "warning")
       return
     }
     if (amountNum <= 0) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast("Informe um valor maior que zero.", "warning")
       return
@@ -286,14 +291,21 @@ function NewLoanContent() {
             </FormField>
 
             <FormField label="Valor total">
-              <div className="app-field-shell">
-                <span className="text-sm font-medium text-gray-400 dark:text-gray-500">R$</span>
-                <MoneyInput
-                  value={amountNum}
-                  onChange={(num) => setAmountNum(num)}
-                  placeholder="0,00"
-                  className="w-full bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 text-sm font-semibold text-gray-900 dark:text-gray-100 placeholder:text-gray-400"
-                />
+              <div className="app-field-shell items-start">
+                <span className="pt-0.5 text-sm font-medium text-gray-400 dark:text-gray-500">R$</span>
+                <div className="min-w-0 flex-1">
+                  <MoneyInput
+                    id="loan-amount"
+                    required
+                    invalid={submitted && amountNum <= 0}
+                    error={submitted && amountNum <= 0 ? 'Informe um valor maior que zero.' : undefined}
+                    shake={submitted && amountNum <= 0 && shakeTick > 0}
+                    value={amountNum}
+                    onChange={(num) => setAmountNum(num)}
+                    placeholder="0,00"
+                    className="w-full bg-transparent text-sm font-semibold text-gray-900 outline-none placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 dark:text-gray-100"
+                  />
+                </div>
               </div>
             </FormField>
 
