@@ -436,7 +436,7 @@ export default function ImportCSVPage() {
 
   return (
     <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] pb-28 font-sans transition-colors duration-300 dark:bg-slate-900">
-      <div className="sticky top-0 z-40 border-b border-gray-200/60 bg-[#f8f9fa]/92 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/92">
+      <div className="sticky top-0 z-40 border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
         <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
           <div className="mb-3 flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">

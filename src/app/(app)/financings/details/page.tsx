@@ -104,7 +104,7 @@ function SectionCard({
 }) {
   return (
     <section
-      className={`bg-white/92 dark:bg-slate-800/92 border border-gray-100/80 dark:border-slate-700/70 rounded-[28px] p-4 ${className}`}
+      className={`bg-white/95 dark:bg-slate-800/92 border border-gray-100/80 dark:border-slate-700/70 rounded-[28px] p-4 ${className}`}
     >
       {children}
     </section>

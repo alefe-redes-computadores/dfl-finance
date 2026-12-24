@@ -622,7 +622,7 @@ export default function ReceiptsPage() {
 
   return (
     <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] pb-28 font-sans dark:bg-slate-900">
-      <header className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#f8f9fa]/94 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/94">
+      <header className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
         <div className="rounded-[26px] border border-gray-200/70 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/95">
           <div className="flex items-center gap-3">
             <button

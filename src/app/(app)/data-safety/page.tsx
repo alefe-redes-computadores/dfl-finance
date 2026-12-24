@@ -1,7 +1,8 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Download, FileSearch, ShieldCheck } from 'lucide-react'
+import { Download, FileSearch, ShieldCheck } from 'lucide-react'
 import IntegratedHealthPanel from '@/components/IntegratedHealthPanel'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useContext_ } from '@/components/ContextToggle'
@@ -25,11 +26,18 @@ export default function DataSafetyPage() {
     catch (error: any) { showToast(error.message || 'Backup inválido.', 'error') }
     finally { if (input.current) input.current.value = '' }
   }
-  return <main className="mx-auto min-h-[100dvh] max-w-md bg-gray-50 px-4 pb-32 pt-4 dark:bg-slate-950">
-    <header className="mb-5 flex items-center gap-3"><button type="button" aria-label="Voltar" onClick={() => router.back()} className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-slate-900 dark:text-white"><ArrowLeft size={20}/></button><div><h1 className="text-xl font-bold dark:text-white">Diagnóstico e integridade</h1><p className="text-xs text-slate-500">Saúde, disponibilidade e proteção</p></div></header>
+  return <main className="mx-auto min-h-[100dvh] max-w-md bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+    <PageHeader
+      variant="internal"
+      title="Diagnóstico e integridade"
+      subtitle="Saúde, disponibilidade e proteção"
+      onBack={() => router.back()}
+      certimHref="/search"
+      className="-mx-4 mb-3"
+    />
     <IntegratedHealthPanel />
-    <h2 className="mb-3 mt-6 text-sm font-bold text-slate-800 dark:text-white">Backup e recuperação</h2>
-    <section className="rounded-3xl bg-white p-5 dark:bg-slate-900"><ShieldCheck className="text-teal-600"/><h2 className="mt-3 font-bold dark:text-white">Preservar os dados locais</h2><p className="mt-2 text-sm leading-6 text-gray-500">Inclui Empresa, Pessoal, as duas pernas de transferências e operações ainda não confirmadas. Comprovantes continuam como referências; seus arquivos não são incluídos.</p><button type="button" disabled={busy} onClick={() => void exportBackup()} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-teal-700 font-bold text-white disabled:opacity-50"><Download size={18}/>{busy ? 'Preparando…' : 'Gerar backup completo'}</button><p className="mt-2 text-xs leading-5 text-gray-400">O arquivo contém dados financeiros privados. O download não confirma sincronização nem substitui backup remoto.</p></section>
-    <section className="mt-4 rounded-3xl bg-white p-5 dark:bg-slate-900"><FileSearch className="text-blue-500"/><h2 className="mt-3 font-bold dark:text-white">Inspecionar backup</h2><p className="mt-2 text-sm leading-6 text-gray-500">Valide um arquivo sem alterar o saldo. A restauração automática antiga está bloqueada porque sobrescrevia registros financeiros sem reconciliação.</p><input ref={input} type="file" accept=".json,application/json" className="hidden" onChange={event => void inspect(event.target.files?.[0])}/><button type="button" onClick={() => input.current?.click()} className="mt-4 h-12 w-full rounded-2xl border font-bold dark:border-slate-700 dark:text-white">Selecionar para inspecionar</button>{preview && <p role="status" className="mt-4 text-sm leading-6 text-gray-500">Backup válido de {Object.values(preview.tables).reduce((sum, rows) => sum + rows.length, 0)} registros. {preview.version === 2 ? 'Ambos os contextos e fila preservados.' : 'Formato antigo: somente um contexto; sem fila completa.'} Nenhum dado foi importado.</p>}</section>
+    <h2 className="mb-3 mt-6 text-sm font-semibold text-slate-800 dark:text-white">Backup e recuperação</h2>
+    <section className="rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-[#131C24]"><ShieldCheck className="text-emerald-700 dark:text-[#50C9A0]"/><h2 className="mt-3 font-semibold dark:text-white">Preservar os dados locais</h2><p className="mt-2 text-sm leading-6 text-gray-500 dark:text-[#9DB4CA]">Inclui Empresa, Pessoal, as duas pernas de transferências e operações ainda não confirmadas. Comprovantes continuam como referências; seus arquivos não são incluídos.</p><button type="button" disabled={busy} onClick={() => void exportBackup()} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#0F766E] font-semibold text-white disabled:opacity-50 dark:bg-[#50C9A0] dark:text-[#0E151B]"><Download size={18}/>{busy ? 'Preparando…' : 'Gerar backup completo'}</button><p className="mt-2 text-xs leading-5 text-gray-400">O arquivo contém dados financeiros privados. O download não confirma sincronização nem substitui backup remoto.</p></section>
+    <section className="mt-4 rounded-3xl border border-black/5 bg-white p-5 dark:border-white/10 dark:bg-[#131C24]"><FileSearch className="text-[#79B4F8]"/><h2 className="mt-3 font-semibold dark:text-white">Inspecionar backup</h2><p className="mt-2 text-sm leading-6 text-gray-500 dark:text-[#9DB4CA]">Valide um arquivo sem alterar o saldo. A restauração automática antiga está bloqueada porque sobrescrevia registros financeiros sem reconciliação.</p><input ref={input} type="file" accept=".json,application/json" className="hidden" onChange={event => void inspect(event.target.files?.[0])}/><button type="button" onClick={() => input.current?.click()} className="mt-4 h-12 w-full rounded-2xl border border-black/10 font-semibold dark:border-white/10 dark:text-white">Selecionar para inspecionar</button>{preview && <p role="status" className="mt-4 text-sm leading-6 text-gray-500 dark:text-[#9DB4CA]">Backup válido de {Object.values(preview.tables).reduce((sum, rows) => sum + rows.length, 0)} registros. {preview.version === 2 ? 'Ambos os contextos e fila preservados.' : 'Formato antigo: somente um contexto; sem fila completa.'} Nenhum dado foi importado.</p>}</section>
   </main>
 }

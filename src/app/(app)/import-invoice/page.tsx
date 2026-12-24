@@ -636,7 +636,7 @@ export default function ImportInvoicePage() {
   if (loading) {
     return (
       <div className="relative mx-auto min-h-screen max-w-md bg-[#f7f8fa] pb-24 font-sans dark:bg-slate-950">
-        <div className="sticky top-0 z-10 border-b border-gray-200/60 bg-[#f7f8fa]/92 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/92">
+        <div className="sticky top-0 z-10 border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
           <div className="rounded-[20px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
             <div className="mb-3 flex items-center justify-between">
               <div className="h-10 w-10 animate-pulse rounded-[16px] bg-gray-200 dark:bg-slate-700" />
@@ -656,7 +656,7 @@ export default function ImportInvoicePage() {
 
   return (
     <div className="relative mx-auto min-h-screen max-w-md bg-[#f7f8fa] pb-24 font-sans dark:bg-slate-950">
-      <div className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#f7f8fa]/92 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/92">
+      <div className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
         <div className="rounded-[20px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
           <div className="mb-3 flex items-center justify-between">
             <button

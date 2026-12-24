@@ -342,7 +342,7 @@ function ContactDetailContent() {
 
   return (
     <div className="min-h-[100dvh] bg-slate-50 pb-28 transition-colors dark:bg-slate-950">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/92 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/92">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
         <div className="mx-auto max-w-xl">
           <div className="mb-3 flex items-center justify-between gap-3">
             <button

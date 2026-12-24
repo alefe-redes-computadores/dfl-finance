@@ -217,7 +217,7 @@ function AssistantSettingsContent() {
   if (loading && !storedSettings) {
     return (
       <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900">
-        <div className="sticky top-0 z-30 bg-[#f8f9fa]/92 pb-3 backdrop-blur-xl dark:bg-slate-900/92">
+        <div className="sticky top-0 z-30 bg-[#F7F6F2]/95 pb-3 backdrop-blur-xl dark:bg-[#0E151B]/95">
           <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
             <div className="flex items-center justify-between">
               <button
@@ -258,7 +258,7 @@ function AssistantSettingsContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 bg-[#f8f9fa]/92 pb-3 backdrop-blur-xl dark:bg-slate-900/92">
+      <div className="sticky top-0 z-30 bg-[#F7F6F2]/95 pb-3 backdrop-blur-xl dark:bg-[#0E151B]/95">
         <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
           <div className="mb-3 flex items-center justify-between gap-3">
             <button

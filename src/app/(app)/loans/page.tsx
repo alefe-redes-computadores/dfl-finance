@@ -1,11 +1,12 @@
 // src/app/(app)/loans/page.tsx
 "use client"
 
+import PageHeader from '@/components/PageHeader'
 import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
 import {
-  ArrowUpDown, Search, Plus, X, Landmark, Trash2, CheckCircle2, AlertTriangle, Clock, HandCoins, ChevronLeft, ArrowLeftRight, TrendingDown, CircleDollarSign
+  ArrowUpDown, Search, Plus, X, Landmark, Trash2, CheckCircle2, AlertTriangle, Clock, HandCoins, ArrowLeftRight, TrendingDown, CircleDollarSign
 } from "lucide-react"
 import { useToast } from "@/contexts/ToastContext"
 import { useHapticFeedback } from "@/hooks/useHapticFeedback"
@@ -155,28 +156,25 @@ export default function LoansPage() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl pt-6 pb-2 px-4 shadow-sm border-b border-gray-100 dark:border-slate-800/50">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <button onClick={() => { vibrate([5]); router.push('/more'); }} className="p-1 -ml-1 text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors">
-                <ChevronLeft size={24} />
-              </button>
-              <h1 className="text-[26px] font-bold text-gray-900 dark:text-gray-100 tracking-tight">Empréstimos</h1>
-            </div>
-            <p className="text-[12px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mt-0.5 ml-1">
-              {appMode === "personal_only" ? "Visão Pessoal" : "Visão Global"}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => { vibrate([5]); setShowSearch(!showSearch); }} className="w-10 h-10 bg-gray-50 dark:bg-slate-800 rounded-full flex items-center justify-center transition-colors hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 active:scale-95">
+      <PageHeader
+        variant="internal"
+        title="Empréstimos"
+        subtitle={appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
+        onBack={() => { vibrate([5]); router.push('/more') }}
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button type="button" aria-label="Buscar empréstimos" onClick={() => { vibrate([5]); setShowSearch(!showSearch) }} className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300">
               {showSearch ? <X size={18} /> : <Search size={18} />}
             </button>
-            <button onClick={() => { vibrate([10]); router.push("/loans/new"); }} className="w-10 h-10 bg-teal-600 hover:bg-teal-700 text-white rounded-full flex items-center justify-center shadow-lg shadow-teal-600/20 transition-all active:scale-95">
-              <Plus size={20} />
+            <button type="button" aria-label="Novo empréstimo" onClick={() => { vibrate([10]); router.push('/loans/new') }} className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-95 dark:bg-[#50C9A0] dark:text-[#0E151B]">
+              <Plus size={19} />
             </button>
-          </div>
-        </div>
+          </>
+        }
+      />
+
+      <div className="px-4 pt-3">
 
         <div className="flex items-center justify-between mb-4">
           <ContextToggle />

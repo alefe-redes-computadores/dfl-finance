@@ -85,7 +85,7 @@ function Header({
   onBack: () => void
 }) {
   return (
-    <div className="sticky top-0 z-20 -mx-4 mb-6 border-b border-black/5 dark:border-white/10 bg-gray-50/92 dark:bg-slate-900/92 px-4 pb-4 pt-4 backdrop-blur-xl">
+    <div className="sticky top-0 z-20 -mx-4 mb-6 border-b border-black/5 dark:border-white/10 bg-[#F7F6F2]/95 dark:bg-[#0E151B]/95 px-4 pb-4 pt-4 backdrop-blur-xl">
       <div className="flex items-center justify-between">
         <button
           onClick={onBack}

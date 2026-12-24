@@ -325,7 +325,7 @@ function AccountDetailContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 border-b border-black/5 bg-[#f6f7f8]/92 px-4 pb-3 pt-3 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/92">
+      <div className="sticky top-0 z-30 border-b border-black/5 bg-[#f6f7f8]/92 px-4 pb-3 pt-3 backdrop-blur-xl dark:border-white/10 dark:bg-[#0E151B]/95">
         <div className="mx-auto flex w-full max-w-2xl items-center justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <button

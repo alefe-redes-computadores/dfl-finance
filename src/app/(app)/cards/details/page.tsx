@@ -415,7 +415,7 @@ function CardDetailContent() {
   if (cardLoading) {
     return (
       <div className="mx-auto min-h-screen max-w-md bg-gray-50 pb-20 font-sans transition-colors duration-300 dark:bg-slate-900">
-        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200/60 bg-[#f7f8fa]/94 px-4 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/94">
+        <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
           <div className="h-10 w-10 animate-pulse rounded-full bg-gray-200 dark:bg-slate-700" />
           <div className="h-5 w-32 animate-pulse rounded bg-gray-200 dark:bg-slate-700" />
           <div className="w-10" />
@@ -460,7 +460,7 @@ function CardDetailContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200/60 bg-[#f7f8fa]/94 px-4 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/94">
+      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
         <button
           onClick={() => {
             vibrate([5])
