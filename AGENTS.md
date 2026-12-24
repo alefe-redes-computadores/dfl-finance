@@ -23,6 +23,14 @@ Vale para todos os projetos, executores (Claude, GPT, Gemini e outros), auditore
 9. Na sucessão, o executor herda estes compromissos e o estado de cada requisito.
 10. O aprovado é o mínimo; excelência adicional é incentivada; regressão não autorizada é inadmissível.
 
+## Aceleração sem redução de escopo (determinação permanente do dono — "Absolute Acceleration Without Scope Reduction", 24/12/2026)
+Vale para todos os projetos ONE, executores, auditores, sucessores e fases futuras.
+1. Todo requisito, funcionalidade, correção, evolução, desenho, contrato e critério já autorizado continua obrigatório. Acelerar não autoriza adiar, reduzir, simplificar para pior, entregar parcial como concluído, empurrar pendência para fase futura, cortar teste necessário nem baixar maturidade visual, inteligência ou desempenho.
+2. Durante a aceleração, evitar expansão grande não autorizada. Correções, dependências e fundações necessárias para concluir o escopo vigente não são expansão. Proibir expansão não é permitir redução.
+3. Acelerar por: paralelização segura, reuso, eliminação de trabalho repetido, correções em lote, laboratórios enxutos, menos checkpoints, aproveitamento de evidências válidas e resolução antecipada de dependências.
+4. Só se adia diante de bloqueio técnico comprovado, dependência externa incontornável, decisão exclusiva do dono ou risco concreto a dados ou produção; mesmo assim, concluir todo o resto. Conveniência, complexidade, estimativa de esforço ou vontade de encerrar não justificam.
+5. Nenhum executor reduz o escopo por conta própria; redução só com autorização expressa do dono. A autonomia existe para concluir mais, não para redefinir a conclusão.
+
 ## Proteções permanentes
 - Este é o sistema FINANCEIRO: nunca misturar credenciais, sessões ou filas com o bot comercial do Site/Entregas. Não reformular o bot financeiro sem ordem.
 - Dados financeiros e de clientes são privados: não copiar, não expor, não enviar mensagens reais de teste.
