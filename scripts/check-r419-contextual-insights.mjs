@@ -65,7 +65,7 @@ ok(ui.includes("where('[user_id+context+date]')"),'Indexed DB filtered by user/c
 ok(ui.includes('sessionStorage') && !ui.includes('localStorage'),'Only short-lived local rotation')
 ok(ui.includes('COOLDOWN_MS = 20 * 60 * 1000'),'Cooldown')
 ok(ui.includes('SHOW_COOLDOWN_MS = 3 * 60 * 1000'),'No repeated reentry animation')
-ok(ui.includes('Dispensar insight'),'Dismissable')
+ok(ui.includes('Dispensar orientação'),'Dismissable')
 ok(ui.includes('Baseado nos lançamentos locais'),'No AI hallucination')
 ok(ui.includes('prefers-reduced-motion')===false && ui.includes('motion-reduce:'),'Reduce motion supported via Tailwind')
 ok(!ui.includes('fetch(')&&!ui.includes('supabase')&&!ui.includes('.put(')&&!ui.includes('.add('),'No remote or financial write in insight UI')

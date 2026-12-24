@@ -54,7 +54,7 @@ for (const [name,truth] of [
   ['Insights segregados por usuário e contexto',card.includes('storageKey(scope, effectiveContext, user.id)')],
   ['Consulta local limitada',card.includes("where('[user_id+context+date]')")],
   ['Não duplica gravação financeira',!card.includes('supabase')&&!card.includes('fetch(')&&!card.includes('.put(')&&!card.includes('.add(')],
-  ['Dispensa mantida',card.includes('Dispensar insight por 20 minutos')],
+  ['Dispensa mantida',card.includes('Dispensar orientação por 20 minutos')],
   ['Pausa texto animado em segundo plano',bar.includes('!animate || !shown || !pageActive') && bar.includes("document.addEventListener('visibilitychange', onVisibility)")],
   ['Entrada de voz mantida',bar.includes('stageCommandHubScope(scope, true)')],
   ['Busca existente mantida',bar.includes("router.push('/search')")],
