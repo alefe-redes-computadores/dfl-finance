@@ -31,6 +31,19 @@ Vale para todos os projetos ONE, executores, auditores, sucessores e fases futur
 4. Só se adia diante de bloqueio técnico comprovado, dependência externa incontornável, decisão exclusiva do dono ou risco concreto a dados ou produção; mesmo assim, concluir todo o resto. Conveniência, complexidade, estimativa de esforço ou vontade de encerrar não justificam.
 5. Nenhum executor reduz o escopo por conta própria; redução só com autorização expressa do dono. A autonomia existe para concluir mais, não para redefinir a conclusão.
 
+## Execução cumulativa e fiscalização preventiva (determinação permanente do dono, 24/12/2026)
+- Toda determinação complementar é cumulativa, salvo indicação expressa do dono: não muda a rota, não substitui o mandato principal, não autoriza abandonar nem reduzir o que já estava autorizado.
+- A fiscalização independente acontece durante a engenharia; achados são incorporados à trajetória vigente, sem reiniciar.
+- Consultar desenhos, imagens, pareceres e documentos GOLD só vale se a implementação ficar conforme; conferência documental não basta.
+
+## Gate de evolução perceptível (determinação permanente do dono — "Absolute Perceptible Evolution Gate", 24/12/2026)
+Antes de qualquer homologação (Muse ou dono):
+1. Identidade inequívoca: comprovar que HEAD certificado, artefato construído, deploy de homologação e versão mostrada ao dono são o mesmo.
+2. Comparar, superfície por superfície, o que foi reprovado com a implementação atual (antes × depois), contra os desenhos aprovados e os pareceres.
+3. Mudança interna, mais código, troca de componente ou CI verde não comprovam evolução; ela precisa ser funcional, visual, contextual e de desempenho conforme o autorizado.
+4. Não reduzir escopo para acelerar; preservar o que já foi reconhecido como bom.
+5. Não apresentar como pronta uma candidata com divergência conhecida e solucionável, nem deixar o homologador redescobrir problema já registrado.
+
 ## Proteções permanentes
 - Este é o sistema FINANCEIRO: nunca misturar credenciais, sessões ou filas com o bot comercial do Site/Entregas. Não reformular o bot financeiro sem ordem.
 - Dados financeiros e de clientes são privados: não copiar, não expor, não enviar mensagens reais de teste.
