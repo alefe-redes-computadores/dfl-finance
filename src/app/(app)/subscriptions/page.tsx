@@ -1,10 +1,11 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useDeferredValue, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
 import {
-  ArrowUpDown, Search, Plus, X, Trash2, AlertTriangle, Clock, Repeat, Calendar, ChevronLeft
+  ArrowUpDown, Search, Plus, X, Trash2, AlertTriangle, Clock, Repeat, Calendar
 } from "lucide-react"
 import { useToast } from "@/contexts/ToastContext"
 import { useHapticFeedback } from "@/hooks/useHapticFeedback"
@@ -181,44 +182,35 @@ export default function SubscriptionsPage() {
         </div>
       )}
 
-      <div className="sticky top-0 z-40 bg-[#F7F6F2]/95 dark:bg-[#0E151B]/95 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-gray-200/60 dark:border-slate-800">
-        <div className="rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 shadow-sm px-4 py-4">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                onClick={() => router.push('/more')}
-                className="h-10 w-10 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
-              >
-                <ChevronLeft size={20} />
-              </button>
+      <PageHeader
+        variant="internal"
+        title="Assinaturas"
+        subtitle={appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button
+              type="button"
+              aria-label="Buscar assinatura"
+              onClick={() => setShowSearch(!showSearch)}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-[0.98] dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+            >
+              {showSearch ? <X size={18} /> : <Search size={18} />}
+            </button>
+            <button
+              type="button"
+              aria-label="Nova assinatura"
+              onClick={() => router.push('/subscriptions/new')}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-[0.98] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+            >
+              <Plus size={19} />
+            </button>
+          </>
+        }
+      />
 
-              <div className="min-w-0">
-                <h1 className="text-[22px] font-semibold text-gray-900 dark:text-gray-100 tracking-tight">
-                  Assinaturas
-                </h1>
-                <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                  {appMode === "personal_only" ? "Visão pessoal" : "Visão global"}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => setShowSearch(!showSearch)}
-                className="h-11 w-11 rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-900/40 flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors active:scale-[0.98]"
-              >
-                {showSearch ? <X size={18} /> : <Search size={18} />}
-              </button>
-
-              <button
-                onClick={() => router.push("/subscriptions/new")}
-                className="h-11 w-11 rounded-[18px] bg-teal-600 hover:bg-teal-700 text-white flex items-center justify-center shadow-sm shadow-teal-600/20 transition-all active:scale-[0.98]"
-              >
-                <Plus size={20} />
-              </button>
-            </div>
-          </div>
-
+      <div className="px-4 pt-3">
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="min-w-0 flex-1">
               <ContextToggle />
@@ -257,7 +249,6 @@ export default function SubscriptionsPage() {
             </div>
           )}
         </div>
-      </div>
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-28 custom-scrollbar">
         {!loading && (

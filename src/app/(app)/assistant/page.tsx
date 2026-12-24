@@ -1,5 +1,6 @@
 // src/app/(app)/assistant/page.tsx
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import {
   useMemo,
@@ -9,7 +10,6 @@ import {
 } from 'next/navigation'
 import {
   Bot,
-  ChevronLeft,
   FileText,
   MessageSquare,
   MessageCircle,
@@ -347,20 +347,27 @@ function AssistantContent() {
   ]
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] pb-28 font-sans dark:bg-slate-950">
-      <header className="sticky top-0 z-40 border-b border-slate-200/60 bg-[#f7f8fa]/95 px-3 pb-2 pt-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95">
-        <div className="rounded-[22px] border border-slate-200 bg-white/95 px-3 py-3 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-2 flex items-center gap-2">
-            <button type="button" aria-label="Voltar para Mais" onClick={() => router.push('/more')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-600 active:scale-95 dark:bg-slate-800 dark:text-slate-300"><ChevronLeft size={20} /></button>
-            <div className="min-w-0 flex-1 text-center">
-              <h1 className="text-[16px] font-bold leading-tight tracking-tight text-slate-900 dark:text-white">Inteligência financeira</h1>
-              <p className="mt-1 text-[11px] leading-tight text-slate-500 dark:text-slate-400">Análise local + Assistente</p>
-            </div>
-            <button type="button" aria-label="Configurações do assistente" onClick={() => router.push('/assistant/settings')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-500/10 text-teal-700 active:scale-95 dark:text-teal-300"><Settings size={19} /></button>
-          </div>
-          <ContextToggle />
-        </div>
-      </header>
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-28 font-sans dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Certim"
+        subtitle="Análise local + inteligência contextual"
+        onBack={() => router.push('/more')}
+        backLabel="Voltar para Mais"
+        rightSlot={
+          <button
+            type="button"
+            aria-label="Configurações do Certim"
+            onClick={() => router.push('/assistant/settings')}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-emerald-600/20 bg-emerald-50 text-emerald-700 transition active:scale-95 dark:border-[#50C9A0]/25 dark:bg-[#50C9A0]/[0.12] dark:text-[#50C9A0]"
+          >
+            <Settings size={18} />
+          </button>
+        }
+      />
+      <div className="px-3 pt-3">
+        <ContextToggle />
+      </div>
       <main className="space-y-3 px-3 pt-3">
         {loading ? <AssistantSkeleton /> : (
           <>

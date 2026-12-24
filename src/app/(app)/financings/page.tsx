@@ -1,5 +1,6 @@
 // src/app/(app)/financings/page.tsx
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
@@ -16,7 +17,6 @@ import {
   Car,
   Home,
   Percent,
-  ChevronLeft,
   CircleDollarSign,
 } from "lucide-react"
 import { useToast } from "@/contexts/ToastContext"
@@ -253,54 +253,35 @@ export default function FinancingsPage() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
-        <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <button
-                onClick={handleBack}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] border border-gray-200/70 bg-gray-50 text-gray-500 transition-colors active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/40 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50"
-                aria-label="Voltar"
-                type="button"
-              >
-                <ChevronLeft size={20} />
-              </button>
+      <PageHeader
+        variant="internal"
+        title="Financiamentos"
+        subtitle={appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
+        onBack={handleBack}
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button
+              onClick={() => { vibrate([5]); setShowSearch(!showSearch) }}
+              aria-label="Buscar financiamento"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-[0.98] dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+              type="button"
+            >
+              {showSearch ? <X size={18} /> : <Search size={18} />}
+            </button>
+            <button
+              onClick={() => { vibrate([10]); router.push('/financings/new') }}
+              aria-label="Novo financiamento"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-[0.98] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+              type="button"
+            >
+              <Plus size={19} />
+            </button>
+          </>
+        }
+      />
 
-              <div className="min-w-0">
-                <h1 className="text-[24px] font-semibold tracking-tight text-gray-900 dark:text-gray-100">
-                  Financiamentos
-                </h1>
-                <p className="mt-0.5 text-[12px] text-gray-400 dark:text-gray-500">
-                  {appMode === "personal_only" ? "Visão pessoal" : "Visão global"}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                onClick={() => {
-                  vibrate([5])
-                  setShowSearch(!showSearch)
-                }}
-                className="flex h-11 w-11 items-center justify-center rounded-[18px] border border-gray-200/70 bg-gray-50/80 text-gray-600 transition-colors active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/40 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800"
-                type="button"
-              >
-                {showSearch ? <X size={18} /> : <Search size={18} />}
-              </button>
-
-              <button
-                onClick={() => {
-                  vibrate([10])
-                  router.push("/financings/new")
-                }}
-                className="flex h-11 w-11 items-center justify-center rounded-[18px] bg-teal-600 text-white shadow-lg shadow-teal-600/20 transition-all active:scale-[0.98] hover:bg-teal-700"
-                type="button"
-              >
-                <Plus size={20} />
-              </button>
-            </div>
-          </div>
-
+      <div className="px-4 pt-3">
           <div className="mb-3 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <ContextToggle />
@@ -379,7 +360,6 @@ export default function FinancingsPage() {
 
           )}
         </div>
-      </div>
 
       <div className="custom-scrollbar flex-1 overflow-y-auto px-4 pb-24 pt-3">
         {!loading && (financings || []).length > 0 && (

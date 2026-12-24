@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 
 import {
@@ -14,7 +15,6 @@ import {
   AlertCircle,
   ArrowLeft,
   CalendarDays,
-  ChevronLeft,
   ChevronRight,
   Download,
   ExternalLink,
@@ -621,48 +621,37 @@ export default function ReceiptsPage() {
   const linkedCount = receipts.filter((item) => item.transaction_id).length
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] pb-28 font-sans dark:bg-slate-900">
-      <header className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
-        <div className="rounded-[26px] border border-gray-200/70 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/95">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] border border-gray-200/70 bg-gray-50 text-gray-500 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/50 dark:text-gray-300"
-              aria-label="Voltar"
-            >
-              <ChevronLeft size={20} />
-            </button>
-
-            <div className="min-w-0 flex-1">
-              <h1 className="text-[21px] font-bold tracking-tight text-gray-950 dark:text-white">
-                Comprovantes
-              </h1>
-              <p className="mt-0.5 text-[11px] text-gray-400">
-                Seu arquivo financeiro pesquisável
-              </p>
-            </div>
-
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-28 font-sans dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Comprovantes"
+        subtitle="Seu arquivo financeiro pesquisável"
+        onBack={() => router.back()}
+        certimHref="/search"
+        rightSlot={
+          <>
             <button
               type="button"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] bg-teal-600 text-white shadow-lg shadow-teal-600/20 active:scale-[0.98] disabled:opacity-50"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[#0F766E] text-white active:scale-[0.98] disabled:opacity-50 dark:bg-[#50C9A0] dark:text-[#0E151B]"
               aria-label="Adicionar comprovante"
             >
-              <Upload size={18} />
+              <Upload size={17} />
             </button>
-
             <button
               type="button"
               disabled={refreshing}
               onClick={handleRefresh}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] border border-gray-200/70 bg-gray-50 text-gray-500 active:scale-[0.98] disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/50 dark:text-gray-300"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 active:scale-[0.98] disabled:opacity-50 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
               aria-label="Atualizar"
             >
-              <RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} />
+              <RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} />
             </button>
-          </div>
+          </>
+        }
+      />
+      <div className="px-4 pt-3">
 
           <div className="relative mt-3">
             <Search
@@ -735,7 +724,6 @@ export default function ReceiptsPage() {
             </div>
           </details>
         </div>
-      </header>
 
       {/* Importação cria um lançamento para revisão; upload avulso continua independente. */}
       <div className="px-4 pt-3">
