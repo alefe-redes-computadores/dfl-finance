@@ -359,7 +359,7 @@ function NewSubscriptionContent() {
         </section>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-[#f6f7f8] dark:from-slate-950 via-[#f6f7f8]/90 dark:via-slate-950/90 to-transparent z-20">
+      <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-[#F7F6F2] dark:from-[#0E151B] via-[#F7F6F2]/90 dark:via-[#0E151B]/90 to-transparent z-20">
         <button
           onClick={() => { vibrate([10, 50]); handleSave() }}
           disabled={saving}

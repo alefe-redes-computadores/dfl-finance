@@ -474,7 +474,7 @@ function NewBudgetContent() {
                       className={cn(
                         'relative h-11 w-11 rounded-full transition-all active:scale-[0.96]',
                         color === c
-                          ? 'scale-110 ring-2 ring-slate-300 ring-offset-2 ring-offset-[#f6f7f8] dark:ring-slate-600 dark:ring-offset-slate-950'
+                          ? 'scale-110 ring-2 ring-slate-300 ring-offset-2 ring-offset-[#F7F6F2] dark:ring-slate-600 dark:ring-offset-[#0E151B]'
                           : 'hover:scale-105'
                       )}
                       style={{ backgroundColor: c }}

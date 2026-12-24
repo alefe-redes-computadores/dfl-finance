@@ -432,7 +432,7 @@ export default function CardExpensePage() {
 
       {/* 🔥 FAB DE SALVAR */}
       <div className="fixed bottom-0 left-0 w-full z-40 pointer-events-none">
-        <div className="max-w-md mx-auto h-24 bg-gradient-to-t from-[#f6f7f8] via-[#f6f7f8]/90 to-transparent dark:from-slate-950 dark:via-slate-950/90 dark:to-transparent" />
+        <div className="max-w-md mx-auto h-24 bg-gradient-to-t from-[#F7F6F2] via-[#F7F6F2]/90 to-transparent dark:from-[#0E151B] dark:via-[#0E151B]/90 dark:to-transparent" />
       </div>
 
       <div className="fixed bottom-6 left-0 w-full flex justify-center pointer-events-none z-50">

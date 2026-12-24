@@ -1410,7 +1410,7 @@ export default function TransactionsPage() {
               <Filter size={17} />
 
               {hasAdvancedFilters && (
-                <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#f8f9fa] bg-amber-500 dark:border-slate-900" />
+                <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#F7F6F2] bg-amber-500 dark:border-[#0E151B]" />
               )}
             </button>
           </div>

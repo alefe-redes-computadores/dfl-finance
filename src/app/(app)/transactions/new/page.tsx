@@ -1693,7 +1693,7 @@ function NewTransactionContent() {
       </div>
 
       {/* CTA FIXO INFERIOR - COM Z-INDEX MAIOR */}
-      <div className="sticky bottom-0 z-50 bg-gradient-to-t from-[#f8f9fa] dark:from-slate-900 via-[#f8f9fa]/90 dark:via-slate-900/90 to-transparent px-4 pt-2 pb-[max(1.25rem,var(--safe-area-bottom))]">
+      <div className="sticky bottom-0 z-50 bg-gradient-to-t from-[#F7F6F2] dark:from-[#0E151B] via-[#F7F6F2]/90 dark:via-[#0E151B]/90 to-transparent px-4 pt-2 pb-[max(1.25rem,var(--safe-area-bottom))]">
         <FinanceActionButton tone={isIncome?'income':'expense'} busy={isSubmitting} disabled={isSubmitting||uploading||committed} onClick={()=>{vibrate([10,50]);void handleSave()}} icon={<Check size={20}/>} label={committed?'Registro salvo neste aparelho':isIncome?'Adicionar receita':'Adicionar despesa'} busyLabel={isIncome?'Registrando receita…':'Registrando despesa…'}/>
       </div>
 

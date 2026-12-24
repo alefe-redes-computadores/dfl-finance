@@ -135,8 +135,8 @@ function NewLoanContent() {
 
   if (editId && loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
-        <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#f6f7f8]/90 dark:bg-slate-950/85 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-300">
+        <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#F7F6F2]/95 dark:bg-[#0E151B]/95 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
           <div className="flex items-center justify-between">
             <div className="h-11 w-11 bg-gray-200 dark:bg-slate-700 rounded-full animate-pulse" />
             <div className="h-6 w-32 bg-gray-200 dark:bg-slate-700 rounded animate-pulse" />
@@ -410,7 +410,7 @@ function NewLoanContent() {
         </FieldCard>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#f6f7f8] dark:from-slate-950 via-[#f6f7f8]/90 dark:via-slate-950/90 to-transparent px-4 py-5">
+      <div className="fixed bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#F7F6F2] dark:from-[#0E151B] via-[#F7F6F2]/90 dark:via-[#0E151B]/90 to-transparent px-4 py-5">
         <button
           onClick={() => { vibrate([10, 50]); handleSave(); }}
           disabled={saving}

@@ -471,7 +471,7 @@ function NewCardContent() {
         </section>
       </div>
 
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md px-4 pb-6 pt-3 bg-gradient-to-t from-[#f6f7f8] dark:from-slate-950 to-transparent z-40">
+      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md px-4 pb-6 pt-3 bg-gradient-to-t from-[#F7F6F2] dark:from-[#0E151B] to-transparent z-40">
         <button
           onClick={() => {
             vibrate([5])

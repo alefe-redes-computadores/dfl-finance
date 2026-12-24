@@ -169,7 +169,7 @@ function ConfirmModal({
 
 const LoanDetailSkeleton = () => (
   <div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B]">
-    <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#f6f7f8]/90 dark:bg-slate-950/85 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
+    <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#F7F6F2]/95 dark:bg-[#0E151B]/95 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
       <div className="flex items-center justify-between">
         <div className="h-11 w-11 bg-gray-200 dark:bg-slate-700 rounded-full animate-pulse" />
         <div className="h-6 w-40 bg-gray-200 dark:bg-slate-700 rounded animate-pulse" />
