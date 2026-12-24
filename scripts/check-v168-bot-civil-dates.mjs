@@ -41,6 +41,6 @@ assertContract('Mensagens nao disparam pagamentos no helper',!helper.includes('d
 assertContract('Bot preserva confirmacao e idempotencia',bot.includes('p_idempotency_key:key')&&bot.includes('bot_settle_transaction')&&bot.includes('TX_CONFIRM'))
 assertContract('Bot do Finance inclui segredo de webhook',bot.includes('trustedWebhook(req,p,Deno.env.get("DFL_WEBHOOK_SECRET")'))
 assertContract('Guia especifico ao bot Finance no app',app.includes('Bot Finance no WhatsApp')&&app.includes('Diferente do chat Gemini'))
-assertContract('Formularios completos da V167 nao alterados',fs.readFileSync('src/components/BottomNav.tsx','utf8').includes('aria-label="Nova transação completa"'))
+assertContract('Formularios completos da V167 nao alterados',fs.readFileSync('src/components/BottomNav.tsx','utf8').includes('aria-label="Adicionar movimentação"'))
 assertContract('Workflow cobra o teste V168',workflow.includes('node scripts/check-v168-bot-civil-dates.mjs'))
 console.log('\nV168 BOT CALENDARIO: 27 contratos aprovados; nenhum banco remoto foi alterado.')

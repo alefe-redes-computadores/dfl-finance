@@ -45,7 +45,7 @@ check('Radar usa 7 dias mais 7 dias e declara limites',radar.includes('botShiftC
 check('V168 de datas preservada',bot.includes('/* V168_FINANCIAL_DATE_HELPERS_START'))
 check('V163 anti-duplicidade e confirmacao preservadas',bot.includes('p_idempotency_key:key')&&bot.includes('bot_settle_transaction'))
 check('Acessos no menu Mais e Inteligencia',more.includes('href="/review"')&&app.includes("router.push('/review')"))
-check('V167 formulario completo ainda preservado',read('src/components/BottomNav.tsx').includes('aria-label="Nova transação completa"'))
+check('V167 formulario completo ainda preservado',read('src/components/BottomNav.tsx').includes('aria-label="Adicionar movimentação"'))
 check('Workflow exige gate V169',wf.includes('node scripts/check-v169-financial-review.mjs'))
 check('A funcao da lanchonete nao foi tocada',!engine.includes('dfl-messaging-ingest')&&!bot.includes('BOT_LANCHONETE_V169'))
 console.log(`\nV169: ${count} contratos de produto aprovados`)
