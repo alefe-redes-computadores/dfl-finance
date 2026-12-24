@@ -527,7 +527,7 @@ html[data-native-shell='true'] .app-header {
 /* DFL_FINANCE_V76_PREMIUM_EXPERIENCE */
 @layer components {
   .app-premium-page {
-    @apply min-h-full bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-100;
+    @apply min-h-full bg-[#F7F6F2] text-slate-950 dark:bg-[#0E151B] dark:text-slate-100;
   }
   .app-premium-header {
     @apply flex items-center gap-3;

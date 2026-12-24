@@ -691,7 +691,7 @@ export default function Page() {
           </div>
         </header>
 
-        <div className="sticky top-0 z-20 -mx-1 bg-slate-50/95 px-1 pb-3 backdrop-blur-xl dark:bg-slate-950/95">
+        <div className="sticky top-0 z-20 -mx-1 bg-[#F7F6F2]/95 px-1 pb-3 backdrop-blur-xl dark:bg-[#0E151B]/95">
           <div className="app-premium-search dfl-command-search">
             {loading ? (
               <LoaderCircle

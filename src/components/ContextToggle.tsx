@@ -41,6 +41,15 @@ export function ContextProvider({ children }: { children: React.ReactNode }) {
   return inherited ? <>{children}</> : <ContextAuthority.Provider value={true}><ContextRoot>{children}</ContextRoot></ContextAuthority.Provider>
 }
 
+const ACTIVE_CONTEXT_KEY = 'dfl_active_context'
+
+function readStoredContext(): Context {
+  if (typeof window === 'undefined') return 'dfl'
+  return localStorage.getItem(ACTIVE_CONTEXT_KEY) === 'personal'
+    ? 'personal'
+    : 'dfl'
+}
+
 function ContextRoot({ children }: { children: React.ReactNode }) {
   const [appMode, setAppModeState] = useState<AppMode | null>(null)
   const [context, setContextState] = useState<Context>('dfl')
@@ -55,7 +64,7 @@ function ContextRoot({ children }: { children: React.ReactNode }) {
 
     setContextState((current) => {
       if (mode === 'personal_only') return 'personal'
-      if (resetContext) return 'dfl'
+      if (resetContext) return readStoredContext()
       return current
     })
   }
@@ -136,6 +145,9 @@ function ContextRoot({ children }: { children: React.ReactNode }) {
         setContext: (nextContext) => {
           if (appMode !== 'personal_only') {
             setContextState(nextContext)
+            if (typeof window !== 'undefined') {
+              localStorage.setItem(ACTIVE_CONTEXT_KEY, nextContext)
+            }
           }
         },
         appMode,

@@ -91,12 +91,12 @@ export default function PageHeader({
   return (
     <header
       data-page-header-variant={variant}
-      className={`sticky top-0 z-30 w-full bg-[#F7F6F2]/95 px-4 pb-3 pt-3 backdrop-blur-xl transition-colors dark:bg-[#0E151B]/95 ${
+      className={`sticky top-0 z-30 w-full bg-[#F7F6F2]/95 px-3 min-[360px]:px-4 pb-3 pt-3 backdrop-blur-xl transition-colors dark:bg-[#0E151B]/95 ${
         borderless ? '' : 'border-b border-black/5 dark:border-white/[0.07]'
       } ${className}`}
     >
-      <div className="mx-auto flex min-h-10 w-full max-w-2xl items-center justify-between gap-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="mx-auto flex min-h-10 w-full max-w-2xl items-center justify-between gap-2 min-[360px]:gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2 min-[360px]:gap-2.5">
           {showBack && (
             <button
               type="button"
@@ -114,11 +114,11 @@ export default function PageHeader({
                 {subtitle}
               </p>
             )}
-            <h1 className="truncate text-[20px] font-semibold leading-tight tracking-[-0.02em] text-slate-900 dark:text-[#F3F5F7]">
+            <h1 className="truncate text-[16px] min-[360px]:text-[20px] font-semibold leading-tight tracking-[-0.02em] text-slate-900 dark:text-[#F3F5F7]">
               {title}
             </h1>
             {subtitle && variant !== 'home' && (
-              <p className="truncate text-[11px] font-medium text-slate-500 dark:text-[#9DB4CA]">
+              <p className="truncate text-[10px] min-[360px]:text-[11px] font-medium text-slate-500 dark:text-[#9DB4CA]">
                 {subtitle}
               </p>
             )}

@@ -1075,12 +1075,12 @@ function NewTransactionContent() {
             </button>
 
             <div className="flex-1 min-w-0 text-center">
-              <h1 className="font-semibold text-[18px] text-gray-900 dark:text-[#F3F5F7] capitalize truncate">
+              <h1 className="font-semibold text-[15px] min-[360px]:text-[18px] text-gray-900 dark:text-[#F3F5F7] capitalize leading-tight">
                 {isIncome ? 'Nova receita' : 'Nova despesa'}
               </h1>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 min-[360px]:gap-2 shrink-0">
               <button
                 disabled={isSubmitting || uploading}
                 onClick={() => { setShowQRScanner(true); vibrate([10]) }}
