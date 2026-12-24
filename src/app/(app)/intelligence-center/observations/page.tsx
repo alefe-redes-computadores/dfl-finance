@@ -1,10 +1,11 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, ArrowRight, BrainCircuit, CalendarCheck2, CheckCheck,
+  ArrowRight, BrainCircuit, CalendarCheck2, CheckCheck,
   Clock3, Eye, History, Info, ShieldCheck, Sparkles, BellOff,
   AlertTriangle, ChevronRight,
 } from 'lucide-react'
@@ -206,14 +207,16 @@ function ScopedObservationsPage(){
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-slate-50 px-4 pb-32 pt-4 dark:bg-slate-950">
-      <header className="flex items-center gap-3">
-        <button type="button" onClick={() => router.push('/intelligence-center')} aria-label="Voltar à Inteligência"
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 dark:bg-slate-900 dark:text-white"><ArrowLeft size={19}/></button>
-        <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">ONE FINANCE BRAIN</p>
-          <h1 className="text-[19px] font-bold text-slate-950 dark:text-white">Observações do Finance</h1></div>
-        <BrainCircuit size={22} className="text-teal-600"/>
-      </header>
+    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Observações do Certim"
+        subtitle="Sinais reais com período e evidências"
+        onBack={() => router.push('/intelligence-center')}
+        backLabel="Voltar à Inteligência"
+        certimHref="/search"
+        className="-mx-4"
+      />
       <ContextToggle/>
 
       <section className="rounded-[25px] border border-violet-500/20 bg-slate-950 p-5 text-white dark:bg-slate-900">

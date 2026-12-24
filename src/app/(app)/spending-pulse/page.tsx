@@ -1,8 +1,9 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, BarChart3, CalendarDays, CheckCircle2, Info, Landmark, Save, ShieldCheck, TrendingUp, Wallet } from 'lucide-react'
+import { BarChart3, CalendarDays, CheckCircle2, Info, Landmark, Save, ShieldCheck, TrendingUp, Wallet } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useLocalData } from '@/hooks/useLocalData'
 import { useUserSettings } from '@/hooks/useUserSettings'
@@ -73,12 +74,15 @@ export default function SpendingPulsePage() {
     </div>
   )
   return (
-    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#f7f8fa] px-4 pb-28 pt-3 dark:bg-slate-950">
-      <header className="flex items-center gap-3">
-        <button type="button" onClick={()=>router.push('/more')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 shadow-sm dark:bg-slate-800 dark:text-slate-200"><ArrowLeft size={19}/></button>
-        <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-teal-600 dark:text-teal-400">Planejamento inteligente</p><h1 className="text-[20px] font-bold text-slate-900 dark:text-white">Ritmo Financeiro</h1></div>
-        <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-semibold text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">V172</span>
-      </header>
+    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-28 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Ritmo financeiro"
+        subtitle="Acompanhamento do mês em andamento"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        className="-mx-4"
+      />
       <ContextToggle />
       <button type="button" onClick={()=>router.push('/cash-pressure')} className="flex min-h-12 w-full items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 text-left text-[12px] font-bold text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">Radar de Fôlego · simular compromissos e caixa <TrendingUp size={16}/></button>
       <section className={shell}>

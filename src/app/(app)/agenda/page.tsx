@@ -1,11 +1,12 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { matchesFinancialSearch } from '@/lib/financialSearchNormalization'
 // V170: agenda 360 em leitura. Fonte: mesmo motor de compromissos das projeções.
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  AlertCircle, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight,
+  AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight,
   CalendarDays, CheckCircle2, ChevronRight, CreditCard,
   Filter, Landmark, Search, ShieldCheck, Wallet, X,
 } from 'lucide-react'
@@ -84,12 +85,15 @@ export default function AgendaPage(){
   const hasActiveFilters=filter!=='all'||Boolean(selectedDate)||Boolean(term.trim())
   const clearFilters=()=>{setFilter('all');setSelectedDate(null);setTerm('');setVisibleGroupLimit(10)}
   const filters:{id:FilterKind;label:string}[]=[{id:'all',label:'Tudo'},{id:'expense',label:'A pagar'},{id:'income',label:'A receber'},{id:'overdue',label:'Vencidos'},{id:'planning',label:'Planejado'}]
-  return <main aria-busy={pending} className="mx-auto min-h-[100dvh] max-w-2xl space-y-4 bg-gray-50 px-3 pb-32 pt-3 sm:px-4 dark:bg-slate-950">
-    <header className="sticky top-0 z-30 -mx-4 flex items-center gap-3 border-b border-gray-200/70 bg-gray-50/95 px-4 py-3 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-950/95">
-      <button type="button" onClick={()=>router.push('/more')} aria-label="Voltar" className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-white text-gray-600 dark:bg-slate-800 dark:text-gray-200"><ArrowLeft size={18}/></button>
-      <div className="min-w-0 flex-1"><p className="text-[11px] text-gray-400">Compromissos em um só lugar</p><h1 className="text-[18px] font-bold text-gray-900 dark:text-white">Agenda Financeira</h1></div>
-      <CalendarDays size={20} className="text-teal-600"/>
-    </header>
+  return <main aria-busy={pending} className="mx-auto min-h-[100dvh] max-w-2xl space-y-4 bg-[#F7F6F2] px-3 pb-32 sm:px-4 dark:bg-[#0E151B]">
+    <PageHeader
+      variant="internal"
+      title="Agenda financeira"
+      subtitle="Compromissos em um só lugar"
+      onBack={() => router.push('/more')}
+      certimHref="/search"
+      className="-mx-3 sm:-mx-4"
+    />
     <button type="button" onClick={()=>router.push('/planning')} className="flex min-h-12 w-full items-center justify-between rounded-xl border border-violet-200 bg-violet-50 px-4 text-left text-[12px] font-bold text-violet-800 dark:border-violet-900/60 dark:bg-violet-950/20 dark:text-violet-300"><span>Planejar despesas não mensais e reservas</span><span>→</span></button>
     <ContextToggle />
     <button type="button" onClick={()=>router.push('/cash-pressure')} className="flex min-h-12 w-full items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 text-left text-[12px] font-bold text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300">Radar de Fôlego · previsão de aperto nos compromissos <ChevronRight size={16}/></button>

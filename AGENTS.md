@@ -23,3 +23,9 @@ Este arquivo é a fonte única. `CLAUDE.md` apenas o referencia. Responder ao do
 - **Interação e integridade (FIN-C146 / C148 / C149):** `MoneyInput` e `SelectField` expõem contrato acessível (`required`, `invalid`, `error`, `aria-describedby`, `shake` 220 ms com `prefers-reduced-motion`). `src/lib/validation.ts` falha fechado em erros de leitura para impedir exclusões inseguras.
 - **Gráficos `ProjectionChart`:** `src/components/ProjectionChart.tsx` (diário na Home) e `src/components/dashboard/ProjectionChart.tsx` (cenários 12 meses em Análises) são intencionalmente distintos — não mesclar sem compatibilizar contratos.
 - **Testes legados:** quando uma evolução aprovada tornar uma expectativa antiga obsoleta, atualizar o teste com justificativa explícita — nunca silenciar falhas.
+
+## Execução autônoma contínua & Implementation First (24/12/2026)
+- **Implementation First:** priorizar transformação real do produto (UI PRIME, adoção transversal de componentes, inteligência contextual Certim, integridade financeira e performance). Documentação e testes são instrumentos de qualidade, nunca substitutos de implementação; evitar relatórios longos ou auditorias repetitivas.
+- **Execução contínua (sem micro-paradas):** operar no ciclo `IDENTIFICAR → IMPLEMENTAR → VALIDAR → PERSISTIR → PRÓXIMA LACUNA → CONTINUAR`. Não encerrar após um lote pequeno, componente isolado ou commit verde; continuar até concluir todas as frentes tecnicamente viáveis ou encontrar bloqueador/decisão soberana real.
+- **Bloqueadores parciais não param a missão:** ausência de sessão Supabase autenticada ou APK físico não impede evoluir código, componentes, telas e build. Isolar o bloqueador, registrar em uma linha e seguir nas demais frentes.
+- **Orçamento de recursos:** manter documentação concisa e incremental (preferir atualizar `AGENTS.md` e o doc vivo existente). Manter apenas testes que protejam segurança, integridade financeira, contratos e regressões reais.

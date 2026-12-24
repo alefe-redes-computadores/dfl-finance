@@ -1,10 +1,11 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, ArrowUpRight, BrainCircuit,
+  ArrowUpRight, BrainCircuit,
   Activity, ClipboardCheck, CalendarClock,
   PiggyBank, Search, ShieldCheck
 } from 'lucide-react'
@@ -62,26 +63,16 @@ export default function IntelligenceCenterPage() {
   )
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-slate-50 px-4 pb-32 pt-4 dark:bg-slate-950">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Voltar para Mais"
-          onClick={() => router.push('/more')}
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 dark:bg-slate-900 dark:text-white"
-        >
-          <ArrowLeft size={19}/>
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
-            DFL Finance · V179
-          </p>
-          <h1 className="text-[20px] font-bold tracking-tight text-slate-950 dark:text-white">
-            Inteligência Financeira
-          </h1>
-        </div>
-        <BrainCircuit size={23} className="text-teal-600"/>
-      </header>
+    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Inteligência financeira"
+        subtitle="Apoio à decisão com base nos seus dados"
+        onBack={() => router.push('/more')}
+        backLabel="Voltar para Mais"
+        certimHref="/search"
+        className="-mx-4"
+      />
 
       <ContextToggle/>
 

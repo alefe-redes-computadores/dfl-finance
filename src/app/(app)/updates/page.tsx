@@ -1,10 +1,11 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, BellRing, CheckCircle2, Download, RefreshCw, ShieldCheck, Smartphone, XCircle } from 'lucide-react'
+import { BellRing, CheckCircle2, Download, RefreshCw, ShieldCheck, Smartphone, XCircle } from 'lucide-react'
 import { useApkUpdate } from '@/hooks/useApkUpdate'
 import { APK_ACTIONS_URL, formatApkExpiry } from '@/lib/mobileUpdatePolicy'
 import { FINANCE_RELEASE_NOTES } from '@/lib/financeReleaseNotes'
@@ -168,17 +169,15 @@ export default function AppUpdatesPage() {
   }, [android, installNow])
 
   return (
-    <main className="mx-auto max-w-xl space-y-4 px-4 pb-28 pt-5">
-      <header className="flex items-center gap-3">
-        <button type="button" onClick={() => router.push('/more')} aria-label="Voltar"
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
-          <ArrowLeft size={19} />
-        </button>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[19px] font-bold text-slate-900 dark:text-slate-50">Atualizações do Finance</h1>
-          <p className="text-[12px] text-slate-500 dark:text-slate-400">APK Android e versão do PWA</p>
-        </div>
-      </header>
+    <main className="mx-auto max-w-xl space-y-4 px-4 pb-28">
+      <PageHeader
+        variant="internal"
+        title="Atualizações do Finance"
+        subtitle="APK Android e versão do PWA"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        className="-mx-4"
+      />
 
       <section className="rounded-[25px] border border-teal-500/20 bg-gradient-to-br from-teal-50 to-white p-4 dark:border-teal-500/20 dark:from-teal-950/40 dark:to-slate-800">
         <div className="mb-3 flex items-center gap-2 text-teal-700 dark:text-teal-300">

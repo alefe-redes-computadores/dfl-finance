@@ -1,11 +1,11 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, ArrowRight, CalendarDays, ClipboardCheck,
-  CreditCard, TrendingDown, TrendingUp, ShieldCheck,
-  Wallet, AlertTriangle, ChartNoAxesColumnIncreasing
+  ArrowRight, CalendarDays, ClipboardCheck,
+  CreditCard, TrendingDown, TrendingUp, Wallet, AlertTriangle, ChartNoAxesColumnIncreasing
 } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useLocalData } from '@/hooks/useLocalData'
@@ -103,24 +103,15 @@ export default function MonthlyReviewPage() {
   const loading = tx.loading || categories.loading
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-gray-50 px-4 pb-32 pt-4 dark:bg-slate-950">
-      <header className="flex items-center gap-3">
-        <button type="button"
-          onClick={() => router.push('/more')}
-          aria-label="Voltar"
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 dark:bg-slate-900 dark:text-white">
-          <ArrowLeft size={19}/>
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
-            Inteligência financeira · V175
-          </p>
-          <h1 className="text-[19px] font-bold text-slate-950 dark:text-white">
-            Revisão Mensal
-          </h1>
-        </div>
-        <ShieldCheck className="text-teal-600" size={21}/>
-      </header>
+    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Revisão mensal"
+        subtitle="Conferência guiada do período"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        className="-mx-4"
+      />
 
       <ContextToggle />
 

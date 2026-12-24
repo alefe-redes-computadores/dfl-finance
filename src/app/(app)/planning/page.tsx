@@ -1,10 +1,11 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { normalizeFinancialSearch } from '@/lib/financialSearchNormalization'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, ChevronRight, CreditCard, Info, Layers3, PiggyBank, Plus, Save, ShieldCheck, Trash2, Wallet } from 'lucide-react'
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronRight, CreditCard, Info, Layers3, PiggyBank, Plus, Save, ShieldCheck, Trash2, Wallet } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useLocalData } from '@/hooks/useLocalData'
 import { useUserSettings } from '@/hooks/useUserSettings'
@@ -130,8 +131,15 @@ export default function FinancialPlanningPage() {
     finally{setWorking(false)}
   }
   const metric=(label:string,value:string,detail:string,accent='text-slate-900 dark:text-white')=><div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/70"><p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p><p className={`mt-2 break-words text-[18px] font-bold tabular-nums ${accent}`}>{value}</p><p className="mt-1 text-[10px] leading-4 text-slate-500">{detail}</p></div>
-  return <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#f7f8fa] px-4 pb-32 pt-3 dark:bg-slate-950">
-    <header className="flex items-center gap-3"><button type="button" onClick={()=>router.push('/more')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 dark:bg-slate-900 dark:text-white"><ArrowLeft size={19}/></button><div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-widest text-teal-600">Planejamento inteligente · V173</p><h1 className="text-[20px] font-bold text-slate-900 dark:text-white">Meu plano financeiro</h1></div><PiggyBank size={22} className="text-teal-600"/></header>
+  return <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+    <PageHeader
+      variant="internal"
+      title="Meu plano financeiro"
+      subtitle="Reservas, compromissos e folga mensal"
+      onBack={() => router.push('/more')}
+      certimHref="/search"
+      className="-mx-4"
+    />
     <ContextToggle />
     <section
       aria-label="Navegação financeira"

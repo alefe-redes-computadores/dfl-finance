@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -6,8 +7,8 @@ import { useContext_ } from '@/components/ContextToggle'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import {
-  ArrowLeft, ArrowUpRight, BellRing, Building2, CalendarClock, Check,
-  ChevronRight, CircleAlert, ClipboardCheck, FileText, Landmark, RefreshCw,
+  ArrowUpRight, BellRing, Building2, CalendarClock, Check,
+  ChevronRight, CircleAlert, ClipboardCheck, FileText, RefreshCw,
   Save, ShieldCheck, Wallet,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -159,17 +160,16 @@ function CommercialMeiContent() {
   if (!authorized) return <main className="mx-auto max-w-2xl space-y-3 p-4"><section className={panel}><h1 className="font-bold">Obrigações do negócio</h1><p className="mt-2 text-sm text-slate-500">Disponível somente no contexto empresarial autorizado.</p>{appMode === 'full' && settings?.app_mode === 'full' && <button type="button" className="mt-3 min-h-11 rounded-xl bg-teal-600 px-4 text-sm font-bold text-white" onClick={() => setContext('dfl')}>Abrir contexto empresarial</button>}<button type="button" className="mt-3 block min-h-11 text-sm text-slate-500" onClick={() => router.back()}>Voltar</button></section></main>
 
   return (
-    <main className="mx-auto max-w-2xl space-y-3.5 px-4 pb-32 pt-4 text-slate-900 dark:text-slate-100">
-      <header className="flex items-center gap-3 pb-1">
-        <button type="button" onClick={() => router.push('/commercial')} aria-label="Voltar à gestão comercial"
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800"><ArrowLeft size={19}/></button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-teal-600 dark:text-teal-300">DFL Finance · Gestão comercial</p>
-          <h1 className="text-[19px] font-bold tracking-tight">Obrigações do negócio</h1>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Enquadramento e obrigações aplicáveis</p>
-        </div>
-        <Landmark size={23} className="text-teal-600" />
-      </header>
+    <main className="mx-auto max-w-2xl space-y-3.5 px-4 pb-32 text-slate-900 dark:text-slate-100">
+      <PageHeader
+        variant="internal"
+        title="Obrigações do negócio"
+        subtitle="Enquadramento e obrigações aplicáveis"
+        onBack={() => router.push('/commercial')}
+        backLabel="Voltar à gestão comercial"
+        certimHref="/search"
+        className="-mx-4"
+      />
 
       <section className={`${panel} space-y-2`}>
         <div className="flex items-center justify-between gap-2">

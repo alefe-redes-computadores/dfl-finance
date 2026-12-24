@@ -1,8 +1,9 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ShieldCheck, RefreshCw, Plus, ArrowRightLeft, RotateCcw } from 'lucide-react'
+import { ShieldCheck, RefreshCw, Plus, ArrowRightLeft, RotateCcw } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useToast } from '@/contexts/ToastContext'
@@ -242,8 +243,21 @@ export default function CommercialLedgerPage() {
     }catch(e){setError(e instanceof Error?e.message:'Falha na reversão');haptic.error()}
     finally{setBusy(false)}
   }
-  return <main className="mx-auto min-h-screen max-w-2xl space-y-4 px-4 pb-28 pt-5 text-slate-900 dark:text-slate-100">
-    <header className="flex items-center gap-3"><button type="button" onClick={()=>router.push('/commercial')} aria-label="Voltar" className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"><ArrowLeft size={18}/></button><div className="flex-1"><h1 className="text-xl font-bold">Ledger comercial</h1><p className="text-xs text-slate-500">Persistência supervisionada · sem lançamentos financeiros</p></div><button type="button" aria-label="Atualizar" onClick={()=>void refresh()} disabled={busy||loading}><RefreshCw size={19}/></button></header>
+  return <main className="mx-auto min-h-screen max-w-2xl space-y-4 px-4 pb-28 text-slate-900 dark:text-slate-100">
+    <PageHeader
+      variant="internal"
+      title="Ledger comercial"
+      subtitle="Persistência supervisionada · isolado do caixa"
+      onBack={() => router.push('/commercial')}
+      certimHref="/search"
+      className="-mx-4"
+      rightSlot={
+        <button type="button" aria-label="Atualizar" onClick={() => void refresh()} disabled={busy || loading}
+          className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 disabled:opacity-50 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300">
+          <RefreshCw size={18} />
+        </button>
+      }
+    />
     <section className="flex gap-3 rounded-3xl border border-teal-500/30 bg-teal-500/5 p-4 text-sm"><ShieldCheck className="shrink-0 text-teal-500"/><p>Operação comercial supervisionada e isolada das contas financeiras. Importações são atômicas e divergências bloqueiam o lote. Homologação visual no APK/PWA ainda pendente.</p></section>
     {authLoading||!user?<p className={card}>Autenticação necessária.</p>:<>
     {pendingIntent&&<section role="alert" className="space-y-2 rounded-2xl border border-amber-400/50 bg-amber-500/10 p-4 text-sm">

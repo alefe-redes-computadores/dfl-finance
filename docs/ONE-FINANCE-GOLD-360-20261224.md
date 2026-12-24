@@ -61,4 +61,5 @@
   - **Shared JS:** `103 kB`
   - **Compilação:** `96 s` → `52 s`
 - **Gates verificados:** `typecheck` (0 erros), `lint` (0 erros/0 avisos), `jest` (**85/85 suítes, 448/448 testes**), `npm run build` (**exit 0** com variáveis de laboratório oficiais do CI).
+- **Waves 1–3 (`PageHeader` + remoção de rótulos técnicos `V172`–`V179` / `ONE FINANCE BRAIN`):** migradas mais **17 páginas** (`agenda`, `cash-pressure`, `financial-health`, `financial-trends`, `monthly-review`, `planning`, `intelligence-center`, `intelligence-center/observations`, `commitment-center`, `spending-pulse`, `review`, `updates`, `commercial/mei`, `commercial/ledger`, `commercial/operation`, `commercial/overview`, `commercial/simulation`). Total unificado: **25 páginas internas**.
 - **Pendência residual honesta:** capturas visuais de telas internas autenticadas em laboratório (320/390/430 px, claro/escuro, Empresa/Pessoal) e validação física no Android continuam pendentes antes de qualquer merge ou publicação.

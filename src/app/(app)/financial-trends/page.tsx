@@ -1,9 +1,10 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, Activity, ArrowRight,
+  ArrowRight,
   BarChart3, ShieldCheck, CalendarDays
 } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
@@ -88,26 +89,15 @@ export default function FinancialTrendsPage() {
   )
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-slate-50 px-4 pb-32 pt-4 dark:bg-slate-950">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Voltar"
-          onClick={() => router.push('/more')}
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-700 dark:bg-slate-900 dark:text-white"
-        >
-          <ArrowLeft size={19}/>
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
-            Inteligência financeira · V177
-          </p>
-          <h1 className="text-[19px] font-bold text-slate-950 dark:text-white">
-            Tendências Financeiras
-          </h1>
-        </div>
-        <Activity size={22} className="text-teal-600"/>
-      </header>
+    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Tendências financeiras"
+        subtitle="Evolução de receitas, despesas e resultado"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        className="-mx-4"
+      />
 
       <ContextToggle/>
 
