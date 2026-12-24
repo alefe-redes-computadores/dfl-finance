@@ -290,6 +290,7 @@ export default function MorePage() {
   const [name, setName] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [avatarError, setAvatarError] = useState(false)
   const [profileLoading, setProfileLoading] = useState(true)
   const [loadingPulse, setLoadingPulse] = useState(false)
 
@@ -715,7 +716,21 @@ export default function MorePage() {
         ) : (
           <div className="bg-white dark:bg-slate-800 p-4 rounded-[24px] flex items-center gap-4 shadow-sm border border-gray-200/70 dark:border-slate-700 animate-in fade-in duration-300">
             <div className="relative w-[56px] h-[56px] shrink-0 group">
-              <img src={user?.user_metadata?.custom_avatar_url || user?.user_metadata?.avatar_url || '/avatar.png'} className={`w-full h-full rounded-[18px] object-cover shadow-sm transition-all ${uploading ? 'opacity-50' : 'opacity-100 group-hover:scale-[1.02]'}`} alt="Perfil" />
+              {avatarError ? (
+                <div
+                  aria-label="Perfil"
+                  className="flex h-full w-full items-center justify-center rounded-[18px] border border-emerald-500/20 bg-emerald-500/10 text-[20px] font-semibold text-[#0F766E] dark:border-[#50C9A0]/25 dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]"
+                >
+                  {(name || user?.email || 'U').trim().charAt(0).toUpperCase()}
+                </div>
+              ) : (
+                <img
+                  src={user?.user_metadata?.custom_avatar_url || user?.user_metadata?.avatar_url || '/avatar.png'}
+                  onError={() => setAvatarError(true)}
+                  className={`w-full h-full rounded-[18px] object-cover shadow-sm transition-all ${uploading ? 'opacity-50' : 'opacity-100 group-hover:scale-[1.02]'}`}
+                  alt="Perfil"
+                />
+              )}
               <label className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-[18px] cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-[2px]">
                 <Camera size={18} className="text-white" />
                 <input type="file" accept="image/*" className="hidden" onChange={handleFileSelect} disabled={uploading} />

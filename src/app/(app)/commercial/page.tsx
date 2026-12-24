@@ -450,7 +450,7 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
       <PageHeader
         variant="internal"
         title="Gestão comercial"
-        subtitle="Organizações, lojas e plataformas"
+        subtitle="Organizações, lojas e taxas"
         onBack={() => router.push('/more')}
         certimHref="/search"
         rightSlot={

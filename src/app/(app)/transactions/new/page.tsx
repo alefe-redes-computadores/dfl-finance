@@ -1064,30 +1064,27 @@ function NewTransactionContent() {
 
       {/* HEADER */}
       <div className="app-topbar">
-        <div className="rounded-[20px] border border-gray-200/70 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 shadow-sm px-4 py-3">
-          <div className="flex items-start justify-between gap-3">
+        <div className="rounded-[20px] border border-black/5 dark:border-white/10 bg-white/95 dark:bg-[#131C24]/95 shadow-sm px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
             <button
               onClick={() => { if (isSubmitting) return; vibrate([5]); router.replace('/transactions'); }}
               disabled={isSubmitting}
-              className="h-11 w-11 flex items-center justify-center rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 active:scale-[0.98] transition-transform shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+              className="h-11 w-11 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-[#F7F6F2] dark:bg-[#0E151B] active:scale-[0.98] transition-transform shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
              type="button" aria-label="Voltar para transações" title="Voltar para transações">
               <ChevronLeft size={20} className="text-gray-700 dark:text-gray-300" />
             </button>
 
             <div className="flex-1 min-w-0 text-center">
-              <h1 className="font-semibold text-[18px] text-gray-900 dark:text-gray-100 capitalize">
+              <h1 className="font-semibold text-[18px] text-gray-900 dark:text-[#F3F5F7] capitalize truncate">
                 {isIncome ? 'Nova receita' : 'Nova despesa'}
               </h1>
-              <div className="mt-1 flex justify-center">
-                <fieldset disabled={isSubmitting||uploading||!!receiptUrl} className="min-w-0"><ContextToggle /></fieldset>
-              </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <button
                 disabled={isSubmitting || uploading}
                 onClick={() => { setShowQRScanner(true); vibrate([10]) }}
-                className="h-11 w-11 flex items-center justify-center rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                className="h-11 w-11 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-[#F7F6F2] dark:bg-[#0E151B] active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                type="button" aria-label="Ler QR Code" title="Ler QR Code">
                 <QrCode size={18} className="text-gray-700 dark:text-gray-300" />
               </button>
@@ -1095,11 +1092,15 @@ function NewTransactionContent() {
               <button
                 disabled={isSubmitting || uploading}
                 onClick={() => { setShowReceiptModal(true); vibrate([10]) }}
-                className="h-11 w-11 flex items-center justify-center rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                className="h-11 w-11 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-[#F7F6F2] dark:bg-[#0E151B] active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                type="button" aria-label="Adicionar comprovante" title="Adicionar comprovante">
                 {AttachmentIcon}
               </button>
             </div>
+          </div>
+
+          <div className="mt-2.5 flex justify-center">
+            <fieldset disabled={isSubmitting||uploading||!!receiptUrl} className="w-full"><ContextToggle /></fieldset>
           </div>
         </div>
       </div>
