@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Bell, BrainCircuit, Check, CircleHelp, Landmark, Settings2, ShieldCheck, Sparkles } from 'lucide-react'
+import { Bell, BrainCircuit, Check, CircleHelp, Landmark, Settings2, ShieldCheck, Sparkles } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
 import BankLogo from '@/components/BankLogo'
 import NotificationPreferencesCard from '@/components/NotificationPreferencesCard'
 import { useContext_ } from '@/components/ContextToggle'
@@ -88,12 +89,16 @@ export default function FinanceSettingsPage() {
   }
 
   return (
-    <main className="mx-auto min-h-[100dvh] max-w-2xl bg-gray-50 px-4 pb-32 pt-3 dark:bg-slate-900">
-      <header className="sticky top-0 z-30 -mx-4 mb-4 flex items-center gap-3 border-b border-gray-200/70 bg-gray-50/95 px-4 py-3 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95">
-        <button type="button" onClick={() => router.push('/more')} className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-white text-gray-600 dark:bg-slate-800 dark:text-gray-200" aria-label="Voltar"><ArrowLeft size={19}/></button>
-        <div><p className="text-[11px] font-medium text-gray-400">Seu Finance, seu jeito</p><h1 className="text-[18px] font-bold text-gray-900 dark:text-white">Central de Configurações</h1></div>
-      </header>
-      {loading && <p role="status" className="mb-3 text-[12px] text-gray-400">Carregando suas preferências…</p>}
+    <main className="mx-auto min-h-[100dvh] max-w-2xl bg-[#F7F6F2] pb-32 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Configurações"
+        subtitle="Seu Finance, seu jeito"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+      />
+      <div className="px-4 pt-3">
+      {loading && <p role="status" className="mb-3 text-[12px] text-slate-400">Carregando suas preferências…</p>}
       <div className="space-y-4">
         <section className={surface} aria-label="Aparência e experiência">
           <div className="mb-3 flex items-center gap-2"><SlidersHorizontal size={18} className="text-teal-600"/><h2 className="text-[15px] font-bold text-gray-900 dark:text-white">Aparência e experiência</h2></div>
@@ -146,6 +151,7 @@ export default function FinanceSettingsPage() {
         <section className={surface}>
           <div className="flex items-start gap-3"><ShieldCheck size={20} className="mt-0.5 shrink-0 text-teal-600" /><div><h2 className="text-[13px] font-semibold text-gray-900 dark:text-white">Dados preservados</h2><p className="mt-1 text-[11px] leading-5 text-gray-500 dark:text-gray-400">Preferências não alteram saldos, contratos ou transações existentes. Alterações são salvas localmente e sincronizadas quando possível.</p></div></div>
         </section>
+      </div>
       </div>
     </main>
   )

@@ -12,7 +12,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   Check,
-  ChevronLeft,
   ChevronRight,
   Filter,
   Plus,
@@ -24,6 +23,8 @@ import {
   X,
 } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import BankLogo from '@/components/BankLogo'
 import Skeleton from '@/components/Skeleton'
 import { useToast } from '@/contexts/ToastContext'
@@ -321,61 +322,64 @@ function AccountsContent() {
         </div>
       )}
 
-      <div className="app-topbar">
-        <div className="mx-auto w-full max-w-2xl">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <button type="button" aria-label="Voltar para Mais opções" title="Voltar" onClick={() => { vibrate([5]); router.push('/more') }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-500 shadow-sm transition-all active:scale-95 dark:border-white/10 dark:bg-slate-900 dark:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 touch-manipulation">
-                <ChevronLeft size={20} />
-              </button>
-              <div className="min-w-0">
-                <h1 className="text-[22px] font-semibold tracking-tight text-gray-950 dark:text-white">Contas</h1>
-                <p className="mt-0.5 text-[11px] font-medium text-gray-400 dark:text-gray-500">
-                  {appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'} · agrupadas por instituição
-                </p>
-              </div>
-            </div>
+      <PageHeader
+        variant="internal"
+        title="Contas"
+        subtitle={appMode === 'personal_only' ? 'Visão pessoal · por instituição' : 'Visão global · por instituição'}
+        onBack={() => { vibrate([5]); router.push('/more') }}
+        backLabel="Voltar para Mais opções"
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button type="button" onClick={() => { vibrate([5]); setShowSearch((value) => !value) }} className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300" aria-label="Pesquisar contas" title="Pesquisar contas">
+              {showSearch ? <X size={18} /> : <Search size={18} />}
+            </button>
+            <button type="button" onClick={() => { vibrate([10]); router.push('/accounts/new') }} className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-95 dark:bg-[#50C9A0] dark:text-[#0E151B]" aria-label="Adicionar conta" title="Adicionar conta">
+              <Plus size={19} />
+            </button>
+          </>
+        }
+      />
 
-            <div className="flex shrink-0 items-center gap-2">
-              <button type="button" onClick={() => { vibrate([5]); setShowSearch((value) => !value) }} className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-600 shadow-sm transition-all active:scale-95 dark:border-white/10 dark:bg-slate-900 dark:text-gray-300 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500" aria-label="Pesquisar contas" title="Pesquisar contas">
-                {showSearch ? <X size={18} /> : <Search size={18} />}
-              </button>
-              <button type="button" onClick={() => { vibrate([10]); router.push('/accounts/new') }} className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-teal-600 text-white shadow-sm shadow-teal-600/20 transition-all active:scale-95 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500" aria-label="Adicionar conta" title="Adicionar conta">
-                <Plus size={20} />
-              </button>
-            </div>
-          </div>
-
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="min-w-0 flex-1"><ContextToggle /></div>
-            <span className="shrink-0 rounded-full border border-black/5 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-500 shadow-sm dark:border-white/10 dark:bg-slate-900 dark:text-gray-400">
-              {effectiveContext === 'dfl' ? 'Empresa (PJ)' : 'Pessoal (PF)'}
-            </span>
-          </div>
-
-          {showSearch && (
-            <div className="animate-in slide-in-from-top-2 duration-200">
-              <div className="flex items-center gap-2 rounded-[16px] border border-gray-200 bg-gray-50 px-4 py-3 focus-within:ring-2 focus-within:ring-teal-500/20 dark:border-slate-700 dark:bg-slate-900">
-                <Search size={18} className="shrink-0 text-gray-400" />
-                <input type="text" placeholder="Buscar conta ou instituição..." value={search} onChange={(event) => setSearch(event.target.value)} className="flex-1 bg-transparent text-[14px] text-gray-800 outline-none placeholder-gray-400 dark:text-gray-200" autoFocus />
-                {search && <button onClick={() => setSearch('')} className="flex h-7 w-7 items-center justify-center rounded-full text-gray-400 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500" type="button" aria-label="Limpar pesquisa" title="Limpar pesquisa"><X size={14} /></button>}
-              </div>
-            </div>
-          )}
+      <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1"><ContextToggle /></div>
+          <span className="shrink-0 rounded-full border border-black/5 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-500 dark:border-white/10 dark:bg-[#131C24] dark:text-[#9DB4CA]">
+            {effectiveContext === 'dfl' ? 'Empresa (PJ)' : 'Pessoal (PF)'}
+          </span>
         </div>
+
+        {showSearch && (
+          <div className="mb-2 animate-in slide-in-from-top-2 duration-200">
+            <div className="flex items-center gap-2 rounded-[16px] border border-black/10 bg-white px-4 py-3 focus-within:ring-2 focus-within:ring-emerald-500/20 dark:border-white/10 dark:bg-[#131C24]">
+              <Search size={18} className="shrink-0 text-slate-400" />
+              <input type="text" placeholder="Buscar conta ou instituição..." value={search} onChange={(event) => setSearch(event.target.value)} className="flex-1 bg-transparent text-[14px] text-slate-800 outline-none placeholder-slate-400 dark:text-slate-200" autoFocus />
+              {search && <button onClick={() => setSearch('')} className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400" type="button" aria-label="Limpar pesquisa" title="Limpar pesquisa"><X size={14} /></button>}
+            </div>
+          </div>
+        )}
       </div>
 
-      <div ref={scrollRef} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} className="px-4 pb-8 pt-3">
+      <div ref={scrollRef} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} className="px-4 pb-8 pt-2">
         {!loading && (
-          <div className="mx-auto mb-3 w-full max-w-2xl overflow-hidden rounded-[20px] bg-slate-950 px-4 py-4 text-white shadow-sm dark:bg-slate-900">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="mb-1 text-[11px] font-medium text-slate-400">Saldo consolidado</p>
-                <p className={`text-[26px] font-semibold leading-none tracking-tight ${totalBalance > 0 ? 'text-emerald-400' : totalBalance < 0 ? 'text-red-400' : 'text-slate-400'}`}>{formatCurrency(totalBalance)}</p>
-                <p className="mt-2 text-[11px] font-medium text-slate-400">{activeAccounts.length} {activeAccounts.length === 1 ? 'conta ativa' : 'contas ativas'}</p>
+          <div className="mx-auto mb-3 w-full max-w-2xl space-y-3">
+            <div className="overflow-hidden rounded-[20px] border border-white/[0.06] bg-[#131C24] px-4 py-4 text-white shadow-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="mb-1 text-[11px] font-medium text-[#9DB4CA]">Saldo consolidado</p>
+                  <p className={`text-[26px] font-semibold leading-none tracking-tight ${totalBalance > 0 ? 'text-[#50C9A0]' : totalBalance < 0 ? 'text-[#F08087]' : 'text-[#9DB4CA]'}`}>{formatCurrency(totalBalance)}</p>
+                  <p className="mt-2 text-[11px] font-medium text-[#9DB4CA]">{activeAccounts.length} {activeAccounts.length === 1 ? 'conta ativa' : 'contas ativas'}</p>
+                </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-white/10"><Wallet size={22} className="text-[#50C9A0]" /></div>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-white/10"><Wallet size={22} className="text-teal-300" /></div>
             </div>
+            <CertimContextualCard
+              form={totalBalance < 0 ? 'priority' : pendingCount > 0 ? 'compact' : 'silent'}
+              title={totalBalance < 0 ? 'Saldo consolidado negativo neste contexto' : `${pendingCount} registro(s) aguardando sincronização`}
+              evidence={totalBalance < 0 ? `Soma atual das contas ativas: ${formatCurrency(totalBalance)}. Confira movimentações pendentes ou transferências entre contas.` : undefined}
+              actionLabel={totalBalance < 0 ? 'Ver extrato' : 'Ver detalhes'}
+              onAction={() => router.push(totalBalance < 0 ? '/transactions' : '/settings')}
+            />
           </div>
         )}
 

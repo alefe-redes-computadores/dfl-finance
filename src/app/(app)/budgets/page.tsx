@@ -6,7 +6,7 @@ import { useEffect, useState, useRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
-  ChevronLeft, Plus,
+  Plus,
   Tag, Edit2,  
 } from 'lucide-react'
 import { format } from 'date-fns'
@@ -18,6 +18,8 @@ import {
   getBudgetCandidateTransactions,
 } from '@/lib/budgetOperations'
 import ContextToggle, { ContextProvider, useContext_ } from '@/components/ContextToggle'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { getDynamicIcon } from '@/lib/iconUtils'
 import { useBudgetsList } from '@/hooks/useBudgetsList'
 import { useLocalData } from '@/hooks/useLocalData'
@@ -127,36 +129,37 @@ function BudgetsContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 -mx-4 bg-[#f8f9fa]/94 px-4 pb-3 backdrop-blur-xl dark:bg-slate-950/94">
-        <div className="flex items-center justify-between gap-3 py-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              onClick={() => router.push('/more')}
-              aria-label="Voltar"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-gray-200/70 bg-white text-gray-500 shadow-sm transition-transform active:scale-[0.97] dark:border-slate-800 dark:bg-slate-900 dark:text-gray-300"
-            >
-              <ChevronLeft size={20} />
-            </button>
-
-            <div className="min-w-0">
-              <h2 className="text-[22px] font-bold tracking-[-0.025em] text-gray-900 dark:text-gray-100">
-                Orçamentos
-              </h2>
-              <p className="mt-0.5 text-[11px] font-medium text-gray-400 dark:text-gray-500">
-                Limites para manter os gastos sob controle
-              </p>
-            </div>
-          </div>
-
+      <PageHeader
+        variant="internal"
+        title="Orçamentos"
+        subtitle="Limites para manter os gastos sob controle"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        rightSlot={
           <button
             onClick={() => router.push('/budgets/new')}
             aria-label="Novo orçamento"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-teal-600 text-white shadow-sm shadow-teal-600/20 transition-transform active:scale-[0.97]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-[0.97] dark:bg-[#50C9A0] dark:text-[#0E151B]"
           >
             <Plus size={19} />
           </button>
-        </div>
+        }
+      />
 
+      <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+        {!isDataLoading && budgetsWithSpent.length > 0 && (() => {
+          const alertBudget = budgetsWithSpent.find((b: any) => Number(b.percent || 0) >= 80)
+          return (
+            <CertimContextualCard
+              className="mb-3"
+              form={alertBudget ? (Number(alertBudget.percent) >= 100 ? 'priority' : 'contextual') : 'silent'}
+              title={alertBudget ? (Number(alertBudget.percent) >= 100 ? 'Limite atingido em um orçamento' : 'Orçamento próximo do limite') : undefined}
+              evidence={alertBudget ? `${alertBudget.name || 'Orçamento'} está em ${Math.round(Number(alertBudget.percent || 0))}% do valor planejado neste período.` : undefined}
+              actionLabel={alertBudget ? 'Ver detalhes' : undefined}
+              onAction={alertBudget ? () => router.push(`/budgets/details?id=${alertBudget.id}`) : undefined}
+            />
+          )
+        })()}
         <div className="mb-2.5">
           <ContextToggle />
         </div>

@@ -15,20 +15,22 @@ import {
   Image as ImageIcon, CreditCard, Calendar, RefreshCw, Users,
   Edit3, FileText, ArrowUp, ArrowDown, Minus
 } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import { addMonths, addWeeks, format, startOfMonth, endOfMonth } from 'date-fns'
-import ReceiptModal from '@/components/ReceiptModal'
-import CameraCapture from '@/components/CameraCapture'
-import QRCodeScanner from '@/components/QRCodeScanner'
 import { useLocalSync } from '@/hooks/useLocalSync'
-import IconPicker from '@/components/IconPicker'
 import MoneyInput from '@/components/MoneyInput'
 import FinanceActionButton from '@/components/FinanceActionButton'
-import TransferModal from '@/components/TransferModal'
 import BankLogo from '@/components/BankLogo'
 import { useToast } from '@/contexts/ToastContext'
-import ModalFinancing from '@/components/ModalFinancing'
-import ModalEmprestimo from '@/components/ModalEmprestimo'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
+
+const ReceiptModal = dynamic(() => import('@/components/ReceiptModal'), { ssr: false })
+const CameraCapture = dynamic(() => import('@/components/CameraCapture'), { ssr: false })
+const QRCodeScanner = dynamic(() => import('@/components/QRCodeScanner'), { ssr: false })
+const IconPicker = dynamic(() => import('@/components/IconPicker'), { ssr: false })
+const TransferModal = dynamic(() => import('@/components/TransferModal'), { ssr: false })
+const ModalFinancing = dynamic(() => import('@/components/ModalFinancing'), { ssr: false })
+const ModalEmprestimo = dynamic(() => import('@/components/ModalEmprestimo'), { ssr: false })
 import { getDynamicIcon, normalizeIconName } from '@/lib/iconUtils'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 import { useLocalData } from '@/hooks/useLocalData'

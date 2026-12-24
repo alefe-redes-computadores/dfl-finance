@@ -42,3 +42,23 @@
 - **Supabase / migrações:** nenhuma migration SQL necessária neste lote.
 - **Ativos oficiais R06:** preservados intactos em `assets/branding`.
 - **Variáveis de laboratório para build local:** mesmas utilizadas pelos workflows oficiais `.github/workflows/finance-gold-pr.yml` e `.github/workflows/finance-gold-visual.yml` (`NEXT_PUBLIC_SUPABASE_URL=https://supabase.invalid`).
+
+## Lote cumulativo de adoção estrutural + performance (24/12/2026)
+
+- **8 páginas internas migradas para `PageHeader` (`FIN-C119`) + `CertimContextualCard` (`FIN-C110`/`C128`) ligado a dados reais:**
+  - `src/app/(app)/accounts/page.tsx` (alerta prioritário de saldo consolidado negativo + compacto de pendências de sincronização)
+  - `src/app/(app)/cards/page.tsx` (alerta prioritário de cartão acima de 80% do limite)
+  - `src/app/(app)/budgets/page.tsx` (alerta contextual/prioritário de orçamento >= 80% / >= 100%)
+  - `src/app/(app)/goals/page.tsx` (alerta prioritário de meta vencida e não concluída)
+  - `src/app/(app)/commercial/page.tsx` (alerta prioritário de erro de leitura com proteção de edição + aviso contextual quando sem lojas)
+  - `src/app/(app)/contacts/page.tsx` (alerta contextual de valores a receber vinculados a contatos)
+  - `src/app/(app)/conciliation/page.tsx` (alerta contextual de lançamentos aguardando revisão manual)
+  - `src/app/(app)/settings/page.tsx` (`PageHeader` canônico + superfície grafite/marfim)
+- **Correção real de compatibilidade Tailwind v3:** removidas opacidades inválidas `/92` e `/94` nas páginas migradas (`budgets`, `goals`, `contacts`, `conciliation`).
+- **Otimização real de performance em `/transactions/new`:** lazy-loading (`next/dynamic` com `ssr: false`) de `ReceiptModal`, `CameraCapture`, `QRCodeScanner`, `IconPicker`, `TransferModal`, `ModalFinancing` e `ModalEmprestimo`:
+  - **Bundle da rota (`/transactions/new`):** `126 kB` → **`26.4 kB`** (**-99.6 kB / -79%**)
+  - **First Load JS (`/transactions/new`):** `591 kB` → **`463 kB`** (**-128 kB / -21,7%**)
+  - **Shared JS:** `103 kB`
+  - **Compilação:** `96 s` → `52 s`
+- **Gates verificados:** `typecheck` (0 erros), `lint` (0 erros/0 avisos), `jest` (**85/85 suítes, 448/448 testes**), `npm run build` (**exit 0** com variáveis de laboratório oficiais do CI).
+- **Pendência residual honesta:** capturas visuais de telas internas autenticadas em laboratório (320/390/430 px, claro/escuro, Empresa/Pessoal) e validação física no Android continuam pendentes antes de qualquer merge ou publicação.

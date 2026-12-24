@@ -8,7 +8,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import {
   AlertCircle,
   ArrowDownRight,
-  ArrowLeft,
   ArrowUpRight,
   CalendarDays,
   Check,
@@ -25,6 +24,8 @@ import {
   WalletCards,
   X,
 } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { db } from '@/lib/db'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useContext_ } from '@/components/ContextToggle'
@@ -267,31 +268,28 @@ export default function ConciliationPage() {
   }
 
   return (
-    <div className="mx-auto min-h-[100dvh] max-w-md bg-[#f6f7f8] pb-28 transition-colors dark:bg-slate-950">
-      <header className="sticky top-0 z-30 border-b border-black/5 bg-[#f6f7f8]/92 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-white/5 dark:bg-slate-950/92">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => router.push('/more')}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] border border-black/5 bg-white text-gray-600 active:scale-95 dark:border-white/5 dark:bg-slate-900 dark:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 touch-manipulation"
-           type="button" aria-label="Voltar para Mais opções" title="Voltar para Mais opções">
-            <ArrowLeft size={19} />
-          </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[20px] font-bold tracking-tight text-gray-900 dark:text-white">
-              Inbox financeira
-            </h1>
-            <p className="text-[11px] font-medium text-gray-400">
-              Revise o que precisa da sua decisão
-            </p>
-          </div>
-          <div className="flex h-10 min-w-10 items-center justify-center rounded-[16px] bg-sky-50 px-3 text-[12px] font-bold text-sky-700 dark:bg-sky-500/10 dark:text-sky-400">
+    <div className="mx-auto min-h-[100dvh] max-w-md bg-[#F7F6F2] pb-28 transition-colors dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Inbox financeira"
+        subtitle="Revise o que precisa da sua decisão"
+        onBack={() => router.push('/more')}
+        backLabel="Voltar para Mais opções"
+        certimHref="/search"
+        rightSlot={
+          <div className="flex h-10 min-w-10 items-center justify-center rounded-[14px] bg-emerald-500/10 px-3 text-[12px] font-semibold text-emerald-700 dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]">
             {transactions.length}
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      <main className="space-y-4 px-4 pt-4">
-        <section aria-label="Encontrar pendências" className="rounded-2xl border border-gray-100 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+      <main className="space-y-4 px-4 pt-3">
+        <CertimContextualCard
+          form={transactions.length > 0 ? 'contextual' : 'silent'}
+          title={transactions.length > 0 ? `${transactions.length} lançamento(s) aguardando revisão` : undefined}
+          evidence={transactions.length > 0 ? 'Revise categoria, conta e descrição antes de confirmar. Nada é alterado automaticamente.' : undefined}
+        />
+        <section aria-label="Encontrar pendências" className="rounded-2xl border border-black/5 bg-white p-3 dark:border-white/10 dark:bg-[#131C24]">
           <label htmlFor="conciliation-search" className="text-[11px] font-bold text-gray-600 dark:text-slate-300">
             Buscar nesta Inbox
           </label>

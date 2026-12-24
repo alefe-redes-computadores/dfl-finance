@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, Building2, Store, Layers3, Plus,
+  Building2, Store, Layers3, Plus,
   RefreshCw, ShieldCheck, Save,
   ImageIcon, BarChart3, Calculator, BookOpen, FlaskConical, ChevronRight, Pencil, X, Landmark, BellRing
 } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useToast } from '@/contexts/ToastContext'
@@ -445,32 +447,31 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl space-y-5 px-4 pb-28 pt-5 text-slate-900 dark:text-slate-100">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Voltar"
-          onClick={() => router.push('/more')}
-          className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"
-        >
-          <ArrowLeft size={20} />
-        </button>
+      <PageHeader
+        variant="internal"
+        title="Gestão comercial"
+        subtitle="Organizações, lojas e plataformas"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        rightSlot={
+          <button
+            type="button"
+            aria-label="Atualizar"
+            onClick={() => void refresh()}
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+          >
+            <RefreshCw size={18} />
+          </button>
+        }
+      />
 
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold">Gestão comercial</h1>
-          <p className="text-xs text-slate-500">
-            Organizações, lojas e plataformas
-          </p>
-        </div>
-
-        <button
-          type="button"
-          aria-label="Atualizar"
-          onClick={() => void refresh()}
-          className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"
-        >
-          <RefreshCw size={19} />
-        </button>
-      </header>
+      <CertimContextualCard
+        form={loadError ? 'priority' : !loading && stores.length === 0 ? 'contextual' : 'silent'}
+        title={loadError ? 'Não foi possível carregar os dados comerciais' : 'Nenhuma loja cadastrada ainda'}
+        evidence={loadError ? 'A edição foi protegida até a leitura ser restabelecida. Tente atualizar.' : 'Cadastre sua empresa e loja para organizar canais, operação e obrigações MEI.'}
+        actionLabel={loadError ? 'Tentar novamente' : undefined}
+        onAction={loadError ? () => void refresh() : undefined}
+      />
 
       <section aria-label="Ferramentas comerciais" className="grid grid-cols-2 gap-2.5">
         {[

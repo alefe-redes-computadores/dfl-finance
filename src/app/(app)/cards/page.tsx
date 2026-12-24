@@ -18,6 +18,8 @@ import {
   X,
 } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { useCardsList } from '@/hooks/useCardsList'
 import { useLocalData } from '@/hooks/useLocalData'
 import { format, addMonths, subMonths } from 'date-fns'
@@ -455,52 +457,54 @@ export default function CardsPage() {
         </div>
       )}
 
-      <div className="app-topbar">
-        <div className="mx-auto w-full max-w-2xl">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <button type="button" aria-label="Voltar para Mais opções" title="Voltar"
-                  onClick={() => router.push('/more')}
-                  className="h-11 w-11 -ml-1 rounded-[14px] flex items-center justify-center text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 touch-manipulation"
-                >
-                  <ChevronLeft size={20} />
-                </button>
-                <h1 className="app-page-title">
-                  Cartões
-                </h1>
-              </div>
-              <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5 ml-1">
-                {appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
-              </p>
-            </div>
+      <PageHeader
+        variant="internal"
+        title="Cartões"
+        subtitle={appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
+        onBack={() => router.push('/more')}
+        backLabel="Voltar para Mais opções"
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button
+              onClick={() => router.push('/cards/new')}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-95 dark:bg-[#50C9A0] dark:text-[#0E151B]"
+              type="button" aria-label="Adicionar cartão" title="Adicionar cartão">
+              <Plus size={19} />
+            </button>
+            <button
+              onClick={openPersonalize}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+              type="button" aria-label="Personalizar cartões" title="Personalizar cartões">
+              <Settings2 size={18} />
+            </button>
+          </>
+        }
+      />
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => router.push('/cards/new')}
-                className="app-icon-button-primary touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-               type="button" aria-label="Adicionar cartão" title="Adicionar cartão">
-                <Plus size={20} />
-              </button>
+      <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+        <ContextualCommandBar scope="cards" />
 
-              {/* ✅ BOTÃO PERSONALIZAR - REORDENAR CARTÕES (ITENS) */}
-              <button
-                onClick={openPersonalize}
-                className="app-icon-button touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-               type="button" aria-label="Personalizar cartões" title="Personalizar cartões">
-                <Settings2 size={20} />
-              </button>
-            </div>
+        {!loading && cardsWithInvoice.length > 0 && (() => {
+          const highCard = cardsWithInvoice.find((c: any) => Number(c.limit || 0) > 0 && (Number(c.usedLimit || 0) / Number(c.limit)) >= 0.8)
+          return (
+            <CertimContextualCard
+              className="mb-3"
+              form={highCard ? 'priority' : 'silent'}
+              title={highCard ? `Limite próximo do teto em ${highCard.name}` : undefined}
+              evidence={highCard ? `Uso atual acima de 80% do limite informado. Consulte compras e faturas antes de novos lançamentos.` : undefined}
+              actionLabel={highCard ? 'Ver fatura' : undefined}
+              onAction={highCard ? () => router.push(`/cards/details?id=${highCard.id}`) : undefined}
+            />
+          )
+        })()}
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <ContextToggle />
           </div>
 
-          <ContextualCommandBar scope="cards" />
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <ContextToggle />
-            </div>
-
-            <div className="flex items-center gap-1.5 rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-900/40 px-1.5 py-1 shrink-0">
+          <div className="flex items-center gap-1.5 rounded-[18px] border border-black/5 bg-white px-1.5 py-1 shrink-0 dark:border-white/10 dark:bg-[#131C24]">
               <button
                 onClick={() => setCurrentDate(subMonths(currentDate, 1))}
                 className="h-11 w-11 rounded-[14px] flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-white dark:hover:bg-slate-800 active:scale-[0.98] touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
@@ -519,7 +523,6 @@ export default function CardsPage() {
             </div>
           </div>
         </div>
-      </div>
 
       <div className="mx-auto w-full max-w-2xl space-y-3 px-4 pt-3">
         {!loading && cardsWithInvoice.length > 0 && (

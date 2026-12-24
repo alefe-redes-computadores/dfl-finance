@@ -4,10 +4,12 @@ import { useEffect, useState, useRef, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
-  ChevronLeft, Plus, Target, RefreshCw
+  Plus, Target, RefreshCw
 } from 'lucide-react'
 import { differenceInDays } from 'date-fns'
 import ContextToggle, { ContextProvider, useContext_ } from '@/components/ContextToggle'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { getDynamicIcon } from '@/lib/iconUtils'
 import { useToast } from '@/contexts/ToastContext'
 import { useGoalsList } from '@/hooks/useGoalsList' // ✅ NOVO HOOK
@@ -90,43 +92,43 @@ const formatCurrency = (val: number) => `R$ ${(val || 0).toLocaleString('pt-BR',
       ref={containerRef}
       className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300"
     >
-      {/* HEADER UNIFICADO */}
-      <div className="sticky top-0 z-30 bg-[#f8f9fa]/92 dark:bg-slate-900/92 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-gray-200/60 dark:border-slate-800">
-        <div className="rounded-[24px] border border-gray-200/70 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 shadow-sm px-4 py-4">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                onClick={() => { vibrate([5]); router.push('/more'); }}
-                className="h-10 w-10 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98] shrink-0"
-              >
-                <ChevronLeft size={20} />
-              </button>
+      <PageHeader
+        variant="internal"
+        title="Metas"
+        subtitle={appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
+        onBack={() => { vibrate([5]); router.push('/more') }}
+        certimHref="/search"
+        rightSlot={
+          <button
+            onClick={() => { vibrate([10]); router.push('/goals/new') }}
+            aria-label="Nova meta"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-[0.98] shrink-0 dark:bg-[#50C9A0] dark:text-[#0E151B]"
+          >
+            <Plus size={19} />
+          </button>
+        }
+      />
 
-              <div className="min-w-0">
-                <h1 className="text-[20px] font-semibold text-gray-900 dark:text-gray-100 tracking-tight">
-                  Metas
-                </h1>
-                <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                  {appMode === "personal_only" ? "Visão pessoal" : "Visão global"}
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => { vibrate([10]); router.push('/goals/new'); }}
-              className="h-11 w-11 rounded-[18px] bg-teal-600 hover:bg-teal-700 text-white flex items-center justify-center shadow-lg shadow-teal-600/20 transition-all active:scale-[0.98] shrink-0"
-            >
-              <Plus size={20} />
-            </button>
-          </div>
-
-          <div className="min-w-0">
-            <ContextToggle />
-          </div>
+      <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+        <div className="mb-3 min-w-0">
+          <ContextToggle />
         </div>
+        {!loading && goalsWithProgress.length > 0 && (() => {
+          const overdueGoal = goalsWithProgress.find((g: any) => !g.isCompleted && g.daysLeft < 0)
+          return (
+            <CertimContextualCard
+              className="mb-3"
+              form={overdueGoal ? 'priority' : 'silent'}
+              title={overdueGoal ? `Prazo vencido em ${overdueGoal.name}` : undefined}
+              evidence={overdueGoal ? `Essa meta passou da data prevista e ainda não foi concluída. Revise o valor ou o prazo.` : undefined}
+              actionLabel={overdueGoal ? 'Revisar meta' : undefined}
+              onAction={overdueGoal ? () => router.push(`/goals/details?id=${overdueGoal.id}`) : undefined}
+            />
+          )
+        })()}
       </div>
 
-      <div className="px-4 pt-3">
+      <div className="px-4 pt-1">
         {loading ? (
           <div className="space-y-3">
             <Skeleton count={3} height="118px" borderRadius="24px" />

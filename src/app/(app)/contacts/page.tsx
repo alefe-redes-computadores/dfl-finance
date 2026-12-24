@@ -8,7 +8,6 @@ import {
   ArrowDown,
   ArrowUp,
   Building2,
-  ChevronLeft,
   ChevronRight,
   Mail,
   Phone,
@@ -21,6 +20,8 @@ import {
 } from 'lucide-react'
 
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import Skeleton from '@/components/Skeleton'
 import { useToast } from '@/contexts/ToastContext'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
@@ -205,60 +206,44 @@ export default function ContactsPage() {
         </div>
       )}
 
-      <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-[#f8f9fa]/94 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/94">
-        <div className="mx-auto max-w-xl rounded-[22px] border border-slate-200/70 bg-white/95 p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/95">
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  vibrate([5])
-                  router.push('/more')
-                }}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[15px] bg-slate-100 text-slate-600 transition active:scale-95 dark:bg-slate-800 dark:text-slate-300"
-                aria-label="Voltar"
-              >
-                <ChevronLeft size={19} />
-              </button>
+      <PageHeader
+        variant="internal"
+        title="Contatos"
+        subtitle="Clientes, fornecedores e histórico financeiro"
+        onBack={() => { vibrate([5]); router.push('/more') }}
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button
+              type="button"
+              onClick={() => { vibrate([5]); setShowSearch((current) => !current) }}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+              aria-label={showSearch ? 'Fechar busca' : 'Buscar contato'}
+            >
+              {showSearch ? <X size={18} /> : <Search size={18} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => { vibrate([10]); router.push('/contacts/new') }}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-95 dark:bg-[#50C9A0] dark:text-[#0E151B]"
+              aria-label="Novo contato"
+            >
+              <Plus size={19} />
+            </button>
+          </>
+        }
+      />
 
-              <div className="min-w-0">
-                <h1 className="text-[20px] font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                  Contatos
-                </h1>
-                <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                  Clientes, fornecedores e histórico financeiro
-                </p>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  vibrate([5])
-                  setShowSearch((current) => !current)
-                }}
-                className="flex h-11 w-11 items-center justify-center rounded-[17px] border border-slate-200 bg-slate-50 text-slate-600 transition active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                aria-label={showSearch ? 'Fechar busca' : 'Buscar contato'}
-              >
-                {showSearch ? <X size={18} /> : <Search size={18} />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  vibrate([10])
-                  router.push('/contacts/new')
-                }}
-                className="flex h-11 w-11 items-center justify-center rounded-[17px] bg-teal-600 text-white shadow-lg shadow-teal-600/20 transition active:scale-95"
-                aria-label="Novo contato"
-              >
-                <Plus size={20} />
-              </button>
-            </div>
-          </div>
-
+      <div className="mx-auto max-w-xl px-4 pt-3">
+        <div className="mb-3">
           <ContextToggle />
+        </div>
+        <CertimContextualCard
+          className="mb-3"
+          form={totals.receivable > 0 ? 'contextual' : 'silent'}
+          title={totals.receivable > 0 ? 'Há valores em aberto a receber' : undefined}
+          evidence={totals.receivable > 0 ? `Total a receber vinculado a contatos: R$ ${totals.receivable.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.` : undefined}
+        />
 
           {showSearch && (
             <div className="mt-3 animate-in slide-in-from-top-2 duration-200">
@@ -285,7 +270,6 @@ export default function ContactsPage() {
             </div>
           )}
         </div>
-      </header>
 
       <main className="mx-auto w-full max-w-xl flex-1 px-4 pt-4">
         <section className="mb-4 grid grid-cols-2 gap-3">
