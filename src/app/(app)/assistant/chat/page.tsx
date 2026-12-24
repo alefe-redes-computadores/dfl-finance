@@ -1,6 +1,8 @@
 // src/app/(app)/assistant/chat/page.tsx
 'use client'
 
+import PageHeader from '@/components/PageHeader'
+
 import {
   Suspense,
   useEffect,
@@ -769,61 +771,41 @@ function AssistantChatContent() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-36 pt-4 font-sans dark:bg-slate-950">
-      <div className="sticky top-0 z-30 pb-3">
-        <div className="rounded-[24px] border border-gray-200/70 bg-white/95 px-4 py-4 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/95">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex h-10 w-10 items-center justify-center rounded-[15px] bg-gray-50 text-gray-500 active:scale-95 dark:bg-slate-800 dark:text-gray-300"
-            >
-              <ChevronLeft size={20} />
-            </button>
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-36 font-sans dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Certim"
+        subtitle="Assistente financeiro no contexto atual"
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => {
+              vibrate([4])
+              setShowClearSheet(true)
+            }}
+            disabled={messages.length === 0}
+            aria-label="Limpar conversa"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-400 active:scale-95 disabled:opacity-30 dark:border-white/10 dark:bg-[#131C24]"
+          >
+            <Trash2 size={17} />
+          </button>
+        }
+      />
 
-            <div className="min-w-0 flex-1 text-center">
-              <div className="flex items-center justify-center gap-2">
-                <Sparkles
-                  size={17}
-                  className="text-teal-600"
-                />
-
-                <h1 className="text-[18px] font-bold text-gray-900 dark:text-white">
-                  Assistente financeiro
-                </h1>
-              </div>
-
-              <p className="mt-0.5 text-[11px] text-gray-400">
-                Inteligência do contexto atual
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                vibrate([4])
-                setShowClearSheet(true)
-              }}
-              disabled={messages.length === 0}
-              className="flex h-10 w-10 items-center justify-center rounded-[15px] bg-gray-50 text-gray-400 active:scale-95 disabled:opacity-30 dark:bg-slate-800"
-            >
-              <Trash2 size={17} />
-            </button>
-          </div>
-
+      <div className="px-4 pt-3">
+        <div className="mb-3 space-y-2.5">
           <ContextToggle />
 
-          <div className="mt-3 flex items-start gap-2 rounded-[16px] bg-gray-50 px-3 py-2.5 dark:bg-slate-800/70">
+          <div className="flex items-start gap-2 rounded-[16px] border border-emerald-500/15 bg-emerald-500/[0.06] px-3 py-2.5 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.08]">
             <Info
               size={14}
-              className="mt-0.5 shrink-0 text-teal-600 dark:text-teal-400"
+              className="mt-0.5 shrink-0 text-[#0F766E] dark:text-[#50C9A0]"
             />
-            <p className="text-[10px] leading-4 text-gray-500 dark:text-gray-400">
+            <p className="text-[11px] leading-4 text-slate-600 dark:text-slate-300">
               Respostas geradas com Gemini usando o contexto financeiro estruturado pelo DFL Finance. Os cálculos e sinais vêm do aplicativo.
             </p>
           </div>
         </div>
-      </div>
 
       <div className="space-y-3">
         {messages.length === 0 &&
@@ -1219,6 +1201,7 @@ function AssistantChatContent() {
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }

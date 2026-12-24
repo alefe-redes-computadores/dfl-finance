@@ -234,7 +234,7 @@ function AssistantSettingsContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900"
+      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-28 font-sans transition-colors duration-300 dark:bg-[#0E151B]"
     >
       {refreshing && (
         <div className="pointer-events-none fixed left-0 right-0 top-0 z-50 flex justify-center pt-6">
@@ -247,10 +247,11 @@ function AssistantSettingsContent() {
         </div>
       )}
 
-      <PageHeader
-        variant="internal"
-        title="Inteligência financeira"
-        subtitle="Assistentes e preferências da conta"
+      <div className="-mx-4">
+        <PageHeader
+          variant="internal"
+          title="Inteligência financeira"
+          subtitle="Assistentes e preferências da conta"
         rightSlot={
           <button
             type="button"
@@ -267,7 +268,8 @@ function AssistantSettingsContent() {
           </button>
         }
       />
-      <div className="px-4 pt-3 pb-1">
+      </div>
+      <div className="pt-3 pb-1">
         <nav aria-label="Seções do assistente" className="grid grid-cols-3 gap-1 rounded-[18px] bg-black/[0.04] p-1 dark:bg-[#131C24]">
           {([{id:'whatsapp',label:'WhatsApp',Icon:MessageCircle},{id:'chat',label:'Chat IA',Icon:Sparkles},{id:'intelligence',label:'Inteligência',Icon:BrainCircuit}] as const).map(({id,label,Icon})=>(
             <button key={id} type="button" aria-pressed={activeSection===id} aria-controls={'assistant-section-'+id}

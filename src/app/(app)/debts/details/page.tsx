@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createPortal } from 'react-dom'
+import PageHeader from '@/components/PageHeader'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
   ChevronLeft,
@@ -881,65 +882,51 @@ function DebtDetailContent() {
         </div>
       )}
 
-      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white/90 px-4 pb-4 pt-6 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="flex items-center justify-between">
-          <div className="flex min-w-0 items-center gap-3">
+      <PageHeader
+        variant="internal"
+        title={debt.person_name}
+        subtitle={debt.context === 'dfl' ? 'Empresa' : 'Pessoal'}
+        onBack={() => router.replace('/debts')}
+        rightSlot={
+          <div className="flex items-center gap-1.5">
             <button
-              onClick={() => {
-                vibrate([5])
-                router.replace('/debts')
-              }}
-              className="rounded-full p-2 text-gray-800 transition-transform active:scale-95 dark:text-gray-200"
-            >
-              <ChevronLeft size={24} />
-            </button>
-
-            <div className="min-w-0">
-              <h1 className="truncate text-[18px] font-bold text-gray-800 dark:text-gray-100">
-                {debt.person_name}
-              </h1>
-              <p className="mt-0.5 text-[11px] font-semibold text-gray-400 dark:text-gray-500">
-                {debt.context === 'dfl' ? 'Empresa' : 'Pessoal'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-1">
-            <button
+              type="button"
               onClick={() => {
                 vibrate([5])
                 setShowWhatsAppModal(true)
               }}
               aria-label="Cobrar via WhatsApp"
-              className="rounded-full bg-emerald-50 p-2.5 text-emerald-600 transition-all active:scale-95 dark:bg-emerald-900/30 dark:text-emerald-400"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-emerald-50 text-emerald-600 transition-all active:scale-95 dark:bg-emerald-900/30 dark:text-emerald-400"
             >
               <MessageCircle size={18} />
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 vibrate([5])
                 router.push(`/debts/new?edit=${debt.id}`)
               }}
               aria-label="Editar"
-              className="rounded-full bg-teal-50 p-2.5 text-teal-700 transition-all active:scale-95 dark:bg-teal-900/30 dark:text-teal-400"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-teal-50 text-teal-700 transition-all active:scale-95 dark:bg-teal-900/30 dark:text-teal-400"
             >
               <Edit2 size={18} />
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 vibrate([10])
                 setShowDeleteDebtConfirm(true)
               }}
               aria-label="Excluir"
-              className="rounded-full bg-red-50 p-2.5 text-red-500 transition-all active:scale-95 dark:bg-red-500/10"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-red-50 text-red-500 transition-all active:scale-95 dark:bg-red-500/10"
             >
               <Trash2 size={18} />
             </button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <main className="space-y-4 px-4 pt-6 animate-in fade-in duration-300">
         <SectionCard className="p-5">

@@ -3,6 +3,7 @@
 
 import { useState, Suspense, useMemo, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import PageHeader from '@/components/PageHeader'
 import { createPortal } from "react-dom"
 import {
   ArrowLeft,
@@ -149,41 +150,34 @@ function FinancingHeader({
   getStatusBadge: (status: string) => React.ReactNode
 }) {
   return (
-    <div className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-b border-gray-100 dark:border-slate-800 shadow-sm px-4 pt-6 pb-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+    <PageHeader
+      variant="internal"
+      title={title}
+      subtitle="Detalhes do financiamento"
+      onBack={onBack}
+      rightSlot={
+        <div className="flex items-center gap-1.5 shrink-0">
+          {getStatusBadge(status)}
           <button
-            onClick={onBack}
-            className="p-2 -ml-2 rounded-full text-gray-800 dark:text-gray-200 active:scale-95 transition-transform shrink-0"
-          >
-            <ArrowLeft size={24} />
-          </button>
-
-          <div className="min-w-0">
-            <h1 className="text-[18px] font-bold text-gray-800 dark:text-gray-100 truncate">
-              {title}
-            </h1>
-            <div className="mt-1">{getStatusBadge(status)}</div>
-          </div>
-        </div>
-
-        <div className="flex gap-1 shrink-0">
-          <button
+            type="button"
             onClick={onEdit}
-            className="p-2.5 rounded-full bg-gray-50 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-900/30 text-teal-700 dark:text-teal-400 active:scale-95 transition-all"
+            aria-label="Editar financiamento"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-teal-700 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-teal-400"
           >
             <Pencil size={18} />
           </button>
 
           <button
+            type="button"
             onClick={onDelete}
-            className="p-2.5 rounded-full bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 text-red-500 active:scale-95 transition-all"
+            aria-label="Excluir financiamento"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-red-50 text-red-500 transition active:scale-95 dark:bg-red-500/10"
           >
             <Trash2 size={18} />
           </button>
         </div>
-      </div>
-    </div>
+      }
+    />
   )
 }
 

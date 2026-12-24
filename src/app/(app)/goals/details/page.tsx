@@ -1,6 +1,7 @@
 'use client'
 
 import { toLocalCivilDate } from '@/lib/civilDate'
+import PageHeader from '@/components/PageHeader'
 
 import { Suspense, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -116,46 +117,33 @@ function HeaderBar({
   onDelete: () => void
 }) {
   return (
-    <div className="sticky top-0 z-30 border-b border-gray-100 bg-white/90 px-4 pb-4 pt-6 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
-      <div className="flex items-center justify-between">
-        <div className="flex min-w-0 items-center gap-3">
+    <PageHeader
+      variant="internal"
+      title={title}
+      subtitle="Detalhes da meta"
+      onBack={onBack}
+      rightSlot={
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
-            onClick={onBack}
-            className="rounded-full p-2 text-gray-800 transition-transform active:scale-95 dark:text-gray-200"
-            aria-label="Voltar"
-          >
-            <ChevronLeft size={24} />
-          </button>
-
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-gray-400 dark:text-gray-500">
-              Goal details
-            </p>
-            <h1 className="max-w-[180px] truncate text-[18px] font-bold text-gray-800 dark:text-gray-100">
-              {title}
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 gap-1">
-          <button
+            type="button"
             onClick={onEdit}
-            className="rounded-full bg-gray-50 p-2.5 text-teal-700 transition-all active:scale-95 hover:bg-teal-50 dark:bg-slate-800 dark:text-teal-400 dark:hover:bg-teal-900/30"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-teal-700 transition-all active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-teal-400"
             aria-label="Editar meta"
           >
             <Edit2 size={18} />
           </button>
 
           <button
+            type="button"
             onClick={onDelete}
-            className="rounded-full bg-red-50 p-2.5 text-red-500 transition-all active:scale-95 hover:bg-red-100 dark:bg-red-500/10 dark:hover:bg-red-500/20"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-red-50 text-red-500 transition-all active:scale-95 dark:bg-red-500/10"
             aria-label="Excluir meta"
           >
             <Trash2 size={18} />
           </button>
         </div>
-      </div>
-    </div>
+      }
+    />
   )
 }
 
