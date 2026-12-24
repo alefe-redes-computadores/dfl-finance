@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
+import PageHeader from '@/components/PageHeader'
 import * as Icons from 'lucide-react'
 import {
   getDynamicIcon,
@@ -312,31 +313,17 @@ function NewBudgetContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f7f8] pb-28 text-slate-900 transition-colors duration-300 dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen bg-[#F7F6F2] pb-28 text-slate-900 transition-colors duration-300 dark:bg-[#0E151B] dark:text-slate-100">
+      <PageHeader
+        variant="form"
+        title={isEditing ? 'Editar orçamento' : 'Novo orçamento'}
+        subtitle={
+          isEditing
+            ? 'Atualize os detalhes visuais e regras do orçamento.'
+            : 'Crie um orçamento com identidade visual clara e configuração completa.'
+        }
+      />
       <div className="mx-auto w-full max-w-md px-4 pt-3">
-        <div className="mb-3 flex items-start gap-3">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-slate-200 bg-white text-slate-700 shadow-sm transition-all active:scale-[0.97] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
-          >
-            <ArrowLeft size={18} />
-          </button>
-
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">
-              Orçamentos
-            </p>
-            <h1 className="mt-0.5 text-[27px] font-bold tracking-[-0.04em] text-slate-900 dark:text-slate-100">
-              {isEditing ? 'Editar orçamento' : 'Novo orçamento'}
-            </h1>
-            <p className="mt-1 text-[13px] leading-5 text-slate-500 dark:text-slate-400">
-              {isEditing
-                ? 'Atualize os detalhes visuais e regras do orçamento.'
-                : 'Crie um orçamento com identidade visual clara e configuração completa.'}
-            </p>
-          </div>
-        </div>
 
         <Card className="mb-3 overflow-hidden border-teal-200/60 dark:border-teal-900/40">
           <div className="bg-gradient-to-br from-teal-50/80 via-white/60 to-white/40 px-4 py-3 dark:from-teal-950/30 dark:via-slate-900/80 dark:to-slate-900">

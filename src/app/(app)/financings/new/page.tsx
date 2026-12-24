@@ -3,6 +3,7 @@
 
 import { localISODate } from '@/lib/civilDate'
 import SelectField from '@/components/SelectField'
+import PageHeader from '@/components/PageHeader'
 import DatePickerSheet, { formatDateLabel } from '@/components/DatePickerSheet'
 
 import { Suspense, useState, useEffect, useCallback, useRef, useMemo } from "react"
@@ -364,31 +365,11 @@ function NewFinancingContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 border-b border-gray-100 bg-white/90 px-4 pt-6 pb-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={() => {
-              vibrate([5])
-              router.back()
-            }}
-            className="rounded-full p-2 -ml-2 text-gray-800 transition-transform active:scale-95 dark:text-gray-200"
-            aria-label="Voltar"
-          >
-            <ArrowLeft size={24} />
-          </button>
-
-          <div className="text-center">
-            <h1 className="text-[18px] font-bold text-gray-800 dark:text-gray-100">
-              {editId ? "Editar" : "Novo"} Financiamento
-            </h1>
-            <p className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
-              Contexto: {contextTitle}
-            </p>
-          </div>
-
-          <div className="w-10" />
-        </div>
-      </div>
+      <PageHeader
+        variant="form"
+        title={`${editId ? "Editar" : "Novo"} Financiamento`}
+        subtitle={`Contexto: ${contextTitle}`}
+      />
 
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pt-3 pb-32 animate-in fade-in slide-in-from-bottom-4 duration-300">
         <div className="rounded-[28px] bg-gradient-to-br from-teal-600 to-teal-700 p-5 text-white shadow-[0_14px_40px_rgba(13,148,136,0.28)]">

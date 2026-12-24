@@ -2,6 +2,7 @@
 'use client'
 
 import MoneyInput from '@/components/MoneyInput'
+import PageHeader from '@/components/PageHeader'
 
 import { useState, useEffect, Suspense, useMemo } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -147,7 +148,7 @@ function AccountFormContent() {
   if (editId && accountLoading) {
     return (
       <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] dark:bg-slate-950">
-        <div className="sticky top-0 z-30 border-b border-black/5 bg-[#f6f7f8]/92 px-4 pb-3 pt-3 backdrop-blur-xl dark:border-white/10 dark:bg-[#0E151B]/95">
+        <div className="sticky top-0 z-30 border-b border-black/5 bg-[#F7F6F2]/95 px-4 pb-3 pt-3 backdrop-blur-xl dark:border-white/10 dark:bg-[#0E151B]/95">
           <div className="mx-auto w-full max-w-2xl">
             <div className="h-10 w-10 animate-pulse rounded-[16px] bg-gray-200 dark:bg-slate-700" />
           </div>
@@ -284,32 +285,14 @@ function AccountFormContent() {
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#f6f7f8] transition-colors duration-300 dark:bg-slate-950">
-      <div className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
-        <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                onClick={handleCancel}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-500 shadow-sm transition-all active:scale-95 dark:border-white/10 dark:bg-slate-900 dark:text-gray-300"
-              >
-                <ArrowLeft size={20} />
-              </button>
-
-              <div className="min-w-0">
-                <h1 className="truncate text-[21px] font-semibold tracking-tight text-gray-950 dark:text-white">
-                  {editId ? "Editar conta" : "Nova conta"}
-                </h1>
-                <p className="mt-0.5 text-[12px] text-gray-400 dark:text-gray-500">
-                  {editId ? "Atualize os dados cadastrais da conta" : "Cadastre os dados e o saldo inicial"}
-                </p>
-              </div>
-            </div>
-
-            <BankLogo color={formData.color} name={formData.bank || formData.name} size="lg" />
-          </div>
-        </div>
-      </div>
+    <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="form"
+        title={editId ? "Editar conta" : "Nova conta"}
+        subtitle={editId ? "Atualize os dados cadastrais da conta" : "Cadastre os dados e o saldo inicial"}
+        onBack={handleCancel}
+        rightSlot={<BankLogo color={formData.color} name={formData.bank || formData.name} size="md" />}
+      />
 
       <form onSubmit={handleSubmit} className="flex-1 px-4 pb-28 pt-3">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-2.5">

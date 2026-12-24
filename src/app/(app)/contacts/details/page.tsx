@@ -3,6 +3,7 @@
 
 import { Suspense, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import PageHeader from '@/components/PageHeader'
 import { createPortal } from 'react-dom'
 import {
   AlertTriangle,
@@ -341,60 +342,42 @@ function ContactDetailContent() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-slate-50 pb-28 transition-colors dark:bg-slate-950">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
-        <div className="mx-auto max-w-xl">
-          <div className="mb-3 flex items-center justify-between gap-3">
+    <div className="min-h-[100dvh] bg-[#F7F6F2] pb-28 transition-colors dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title={contact.name}
+        subtitle={recordContext === 'dfl' ? 'Empresa' : 'Pessoal'}
+        onBack={() => router.replace('/contacts')}
+        rightSlot={
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 vibrate([5])
-                router.replace('/contacts')
+                router.push(`/contacts/new?edit=${contact.id}`)
               }}
-              className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-slate-100 text-slate-700 transition active:scale-95 dark:bg-slate-800 dark:text-slate-200"
-              aria-label="Voltar"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-teal-50 text-teal-700 transition active:scale-95 dark:bg-teal-950/30 dark:text-teal-400"
+              aria-label="Editar contato"
             >
-              <ChevronLeft size={21} />
+              <Edit3 size={18} />
             </button>
-
-            <div className="min-w-0 flex-1 text-center">
-              <h1 className="truncate text-[17px] font-bold text-slate-900 dark:text-slate-100">
-                {contact.name}
-              </h1>
-              <p className="text-[11px] text-slate-400">
-                {recordContext === 'dfl' ? 'Empresa' : 'Pessoal'}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  vibrate([5])
-                  router.push(`/contacts/new?edit=${contact.id}`)
-                }}
-                className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-teal-50 text-teal-700 transition active:scale-95 dark:bg-teal-950/30 dark:text-teal-400"
-                aria-label="Editar contato"
-              >
-                <Edit3 size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  vibrate([10])
-                  setShowDeleteSheet(true)
-                }}
-                className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-red-50 text-red-500 transition active:scale-95 dark:bg-red-950/30"
-                aria-label="Excluir contato"
-              >
-                <Trash2 size={18} />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                vibrate([10])
+                setShowDeleteSheet(true)
+              }}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-red-50 text-red-500 transition active:scale-95 dark:bg-red-950/30"
+              aria-label="Excluir contato"
+            >
+              <Trash2 size={18} />
+            </button>
           </div>
-
-          <ContextToggle />
-        </div>
-      </header>
+        }
+      />
+      <div className="mx-auto max-w-xl px-4 pt-3">
+        <ContextToggle />
+      </div>
 
       <main className="mx-auto max-w-xl px-4 pt-4">
         <div className="space-y-4">

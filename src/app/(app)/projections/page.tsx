@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
+import PageHeader from '@/components/PageHeader'
 import {
   ChevronLeft, RefreshCw, TrendingUp, TrendingDown, Wallet,
   Calendar, BarChart3, LineChart, AlertCircle, Info, Loader2
@@ -276,26 +277,27 @@ export default function ProjectionsPage() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-slate-800 px-4 pt-6 pb-4 shadow-sm border-b border-gray-50 dark:border-slate-700">
-        <div className="flex items-center justify-between mb-4">
-          <button onClick={() => router.back()} className="p-2 -ml-2 text-gray-800 dark:text-gray-200 hover:text-gray-500 transition-colors active:scale-[0.95]">
-            <ChevronLeft size={24} />
-          </button>
-          <h1 className="text-lg font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
-            <LineChart size={20} className="text-teal-500" />
-            Projeções
-          </h1>
+      <PageHeader
+        variant="internal"
+        title="Projeções"
+        subtitle="Estimativa baseada nos últimos 6 meses"
+        certimHref="/search"
+        rightSlot={
           <button
+            type="button"
             onClick={() => {
               vibrate([10])
               setLoadingPulse(true)
               setTimeout(() => setLoadingPulse(false), 500)
             }}
-            className="p-2 text-gray-400 hover:text-teal-600 transition-colors active:scale-[0.95]"
+            aria-label="Atualizar projeções"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
           >
-            <RefreshCw size={20} className={loadingPulse || isChangingScenario ? 'animate-spin' : ''} />
+            <RefreshCw size={18} className={loadingPulse || isChangingScenario ? 'animate-spin' : ''} />
           </button>
-        </div>
+        }
+      />
+      <div className="px-4 pt-3">
         <ContextToggle />
       </div>
 

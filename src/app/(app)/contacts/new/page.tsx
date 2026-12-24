@@ -3,6 +3,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import PageHeader from '@/components/PageHeader'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -309,48 +310,27 @@ function ContactForm() {
   ]
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-slate-50 dark:bg-slate-950">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              vibrate([5])
-              router.back()
-            }}
-            className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-slate-100 text-slate-700 transition active:scale-95 dark:bg-slate-800 dark:text-slate-200"
-            aria-label="Voltar"
-          >
-            <ArrowLeft size={20} />
-          </button>
-
-          <div className="min-w-0 flex-1 text-center">
-            <h1 className="text-[18px] font-bold text-slate-900 dark:text-slate-100">
-              {editId ? 'Editar contato' : 'Novo contato'}
-            </h1>
-            <p className="text-[11px] text-slate-400">
-              {recordContext === 'dfl' ? 'Empresa' : 'Pessoal'}
-              {editId ? ' · contexto preservado' : ''}
-            </p>
-          </div>
-
-          {editId ? (
+    <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] dark:bg-[#0E151B]">
+      <PageHeader
+        variant="form"
+        title={editId ? 'Editar contato' : 'Novo contato'}
+        subtitle={`${recordContext === 'dfl' ? 'Empresa' : 'Pessoal'}${editId ? ' · contexto preservado' : ''}`}
+        rightSlot={
+          editId ? (
             <button
               type="button"
               onClick={() => {
                 vibrate([10])
                 setShowDeleteSheet(true)
               }}
-              className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-red-50 text-red-500 transition active:scale-95 dark:bg-red-950/30"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-red-50 text-red-500 transition active:scale-95 dark:bg-red-950/30"
               aria-label="Excluir contato"
             >
               <Trash2 size={18} />
             </button>
-          ) : (
-            <div className="h-11 w-11" />
-          )}
-        </div>
-      </header>
+          ) : undefined
+        }
+      />
 
       <main className="flex-1 px-4 pb-32 pt-4">
         <div className="mx-auto max-w-xl space-y-3">

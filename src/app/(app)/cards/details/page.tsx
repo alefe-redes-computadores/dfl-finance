@@ -2,6 +2,7 @@
 'use client'
 
 import { toLocalCivilDate } from '@/lib/civilDate'
+import PageHeader from '@/components/PageHeader'
 
 import { useEffect, useState, useCallback, useRef, Suspense, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -460,31 +461,25 @@ function CardDetailContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
-        <button
-          onClick={() => {
-            vibrate([5])
-            router.push('/cards')
-          }}
-          className="rounded-full p-2 -ml-2 text-gray-700 transition-colors active:scale-95 dark:text-gray-200"
-        >
-          <ChevronLeft size={24} />
-        </button>
-
-        <h1 className="truncate px-3 text-[18px] font-bold tracking-tight text-gray-800 dark:text-gray-100">
-          {card.name}
-        </h1>
-
-        <button
-          onClick={() => {
-            vibrate([5])
-            router.push(`/cards/new?edit=${card.id}`)
-          }}
-          className="rounded-full p-2 -mr-2 text-teal-700 active:scale-95 dark:text-teal-400"
-        >
-          <Edit2 size={20} />
-        </button>
-      </div>
+      <PageHeader
+        variant="internal"
+        title={card.name}
+        subtitle="Detalhes do cartão"
+        onBack={() => router.push('/cards')}
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => {
+              vibrate([5])
+              router.push(`/cards/new?edit=${card.id}`)
+            }}
+            aria-label="Editar cartão"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-teal-700 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-teal-400"
+          >
+            <Edit2 size={18} />
+          </button>
+        }
+      />
 
       <div className="animate-in space-y-3 px-4 pt-4 fade-in duration-300">
         <div

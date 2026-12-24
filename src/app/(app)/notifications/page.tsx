@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 
 import { Suspense, useEffect, useState, useRef, useMemo, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import PageHeader from '@/components/PageHeader'
 import NotificationGroupPanel from '@/components/NotificationGroupPanel'
 import { readReminderGroup } from '@/lib/nativeNotificationScope'
 import { useAuth } from '@/lib/hooks/useAuth'
@@ -312,50 +313,38 @@ function NotificationsContent() {
       )}
 
       {/* HEADER UNIFICADO */}
-      <div className="relative z-10 bg-[#F7F6F2]/95 dark:bg-[#0E151B]/95 px-4 pt-4 pb-3 border-b border-gray-200/60 dark:border-slate-800">
-        <div className="rounded-[24px] border border-gray-200/70 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 shadow-sm px-4 py-4">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
+      <PageHeader
+        variant="internal"
+        title="Notificações"
+        subtitle="Compromissos, avisos e preferências"
+        onBack={() => router.push('/more')}
+        rightSlot={
+          <div className="flex items-center gap-2 shrink-0">
+            {tab === 'notices' && isAdmin && (
               <button
-                onClick={() => router.push('/more')}
-                className="h-10 w-10 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98] shrink-0"
+                onClick={handleClearAll}
+                disabled={processing}
+                aria-label="Limpar notificações"
+                className="h-10 w-10 rounded-[14px] border border-red-200/70 dark:border-red-900/40 bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors active:scale-[0.98]"
               >
-                <ChevronLeft size={20} />
+                <Trash2 size={16} />
               </button>
+            )}
 
-              <div className="min-w-0">
-                <h2 className="text-[22px] font-semibold text-gray-900 dark:text-gray-100 tracking-tight">
-                  Notificações
-                </h2>
-                <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                  Compromissos, avisos e preferências
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {tab === 'notices' && isAdmin && (
-                <button
-                  onClick={handleClearAll}
-                  disabled={processing}
-                  className="h-10 w-10 rounded-[16px] border border-red-200/70 dark:border-red-900/40 bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors active:scale-[0.98]"
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-
-              {tab === 'notices' && unreadCount > 0 && (
-                <button
-                  disabled={processing}
-                  onClick={markAllAsRead}
-                  className="h-10 px-3 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 text-[12px] font-semibold text-teal-700 dark:text-teal-400 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
-                >
-                  Marcar todas
-                </button>
-              )}
-            </div>
+            {tab === 'notices' && unreadCount > 0 && (
+              <button
+                disabled={processing}
+                onClick={markAllAsRead}
+                className="h-10 px-3 rounded-[14px] border border-black/5 dark:border-white/10 bg-white dark:bg-[#131C24] text-[12px] font-semibold text-teal-700 dark:text-teal-400 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
+              >
+                Marcar todas
+              </button>
+            )}
           </div>
-
+        }
+      />
+      <div className="relative z-10 bg-[#F7F6F2] dark:bg-[#0E151B] px-4 pt-3 pb-3 border-b border-black/5 dark:border-white/[0.07]">
+        <div>
           <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-900" role="group" aria-label="Seções de notificações">{([['commitments', 'Compromissos'], ['notices', 'Avisos'], ['preferences', 'Preferências']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)} className={`min-h-11 rounded-xl px-1 text-[11px] font-semibold ${tab === key ? 'bg-white shadow-sm text-slate-900 dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>{label}</button>)}</div>
           {tab === 'notices' && <div className="mt-3 flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
             {[

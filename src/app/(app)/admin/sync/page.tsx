@@ -8,8 +8,8 @@ import { AdminDataViewer } from '@/components/admin/AdminDataViewer'
 import { AdminStatus } from '@/components/admin/AdminStatus'
 import { AdminSyncDiagnostics } from '@/components/admin/AdminSyncDiagnostics'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
 import { useIsAdmin } from '@/hooks/useAdmin'
+import PageHeader from '@/components/PageHeader'
 
 export default function AdminSyncPage() {
   const router = useRouter()
@@ -48,24 +48,14 @@ export default function AdminSyncPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#F7F6F2] dark:bg-slate-900 px-4 pt-6 pb-24">
-      <div className="max-w-2xl mx-auto space-y-4">
-        <div className="rounded-[24px] border border-gray-200/70 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm p-5 flex items-center gap-4">
-          <button 
-            onClick={() => router.back()}
-            className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-full transition-colors"
-          >
-            <ChevronLeft size={20} className="text-gray-600 dark:text-gray-300" />
-          </button>
-          <div>
-            <h1 className="text-[22px] font-semibold text-gray-900 dark:text-gray-100 tracking-tight">
-              Painel do Administrador
-            </h1>
-            <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-1">
-              Acesso administrativo verificado
-            </p>
-          </div>
-        </div>
+    <main className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-24">
+      <PageHeader
+        variant="internal"
+        title="Painel do Administrador"
+        subtitle="Acesso administrativo verificado"
+        certimHref="/search"
+      />
+      <div className="max-w-2xl mx-auto px-4 pt-4 space-y-4">
 
         <div className="space-y-4">
           <AdminStatus />

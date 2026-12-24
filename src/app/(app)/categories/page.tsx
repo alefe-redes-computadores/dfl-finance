@@ -3,6 +3,7 @@
 
 import { useState, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import PageHeader from '@/components/PageHeader'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { ChevronLeft, Plus, EyeOff, RotateCcw, X, ChevronDown, Tag, Edit3, ArrowUp, ArrowDown, ListOrdered } from 'lucide-react'
@@ -342,29 +343,14 @@ export default function CategoriesPage() {
   const FormIconComp = getDynamicIcon(icon)
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 pb-28 font-sans px-4 pt-4 transition-colors duration-300">
-      
-      {/* HEADER */}
-      <div className="rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm px-4 py-4 mb-4">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              onClick={() => router.push('/more')}
-              className="h-10 w-10 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
-            >
-              <ChevronLeft size={20} />
-            </button>
-
-            <div className="min-w-0">
-              <h1 className="text-[20px] font-semibold text-gray-900 dark:text-gray-100 tracking-tight">
-                Categorias
-              </h1>
-              <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                Organize receitas e despesas
-              </p>
-            </div>
-          </div>
-
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans transition-colors duration-300">
+      <PageHeader
+        variant="internal"
+        title="Categorias"
+        subtitle="Organize receitas e despesas"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        rightSlot={
           <div className="flex items-center gap-2 shrink-0">
             {categories.length > 1 && (
               <button
@@ -378,10 +364,10 @@ export default function CategoriesPage() {
                     ? 'Encerrar reordenação'
                     : 'Reordenar categorias'
                 }
-                className={`h-10 w-10 rounded-[16px] border transition-all active:scale-[0.98] ${
+                className={`h-10 w-10 rounded-[14px] border transition-all active:scale-[0.98] ${
                   isReordering
                     ? 'bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-900/40 text-orange-600'
-                    : 'bg-gray-50 dark:bg-slate-900 border-gray-200/70 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50'
+                    : 'bg-white dark:bg-[#131C24] border-black/5 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50'
                 }`}
               >
                 <ListOrdered size={18} className="mx-auto" />
@@ -391,13 +377,15 @@ export default function CategoriesPage() {
             <button
               onClick={() => openNew()}
               aria-label="Nova categoria"
-              className="h-10 w-10 bg-teal-600 rounded-[16px] flex items-center justify-center transition-transform active:scale-[0.98] shadow-sm shadow-teal-600/15 hover:bg-teal-700"
+              className="h-10 w-10 bg-teal-600 rounded-[14px] flex items-center justify-center transition-transform active:scale-[0.98] shadow-sm shadow-teal-600/15 hover:bg-teal-700"
             >
               <Plus size={20} className="text-white" />
             </button>
           </div>
-        </div>
+        }
+      />
 
+      <div className="px-4 pt-3">
         <div className="mb-3">
           <ContextToggle />
         </div>

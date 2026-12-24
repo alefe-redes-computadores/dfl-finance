@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import PageHeader from '@/components/PageHeader'
 import {
   Bell,
   BrainCircuit,
@@ -216,26 +217,14 @@ function AssistantSettingsContent() {
 
   if (loading && !storedSettings) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900">
-        <div className="sticky top-0 z-30 bg-[#F7F6F2]/95 pb-3 backdrop-blur-xl dark:bg-[#0E151B]/95">
-          <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => router.back()}
-                className="flex h-10 w-10 items-center justify-center rounded-[16px] border border-gray-200/70 bg-gray-50 text-gray-600 dark:border-slate-700 dark:bg-slate-900/40 dark:text-gray-300"
-              >
-                <ChevronLeft size={20} />
-              </button>
-              <h2 className="text-[20px] font-semibold text-gray-800 dark:text-gray-100">
-                Inteligência financeira
-              </h2>
-              <div className="w-10" />
-            </div>
-          </div>
-        </div>
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-28 font-sans transition-colors duration-300 dark:bg-[#0E151B]">
+        <PageHeader
+          variant="internal"
+          title="Inteligência financeira"
+          subtitle="Assistentes e preferências da conta"
+        />
 
-        <div className="mt-3">
+        <div className="mt-3 px-4">
           <SettingsSkeleton />
         </div>
       </div>
@@ -258,52 +247,36 @@ function AssistantSettingsContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 bg-[#F7F6F2]/95 pb-3 backdrop-blur-xl dark:bg-[#0E151B]/95">
-        <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] border border-gray-200/70 bg-gray-50 text-gray-600 transition-colors active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/40 dark:text-gray-300"
-            >
-              <ChevronLeft size={20} />
+      <PageHeader
+        variant="internal"
+        title="Inteligência financeira"
+        subtitle="Assistentes e preferências da conta"
+        rightSlot={
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!dirty || saving}
+            aria-label="Salvar preferências"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-teal-600 shadow-sm shadow-teal-600/20 transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {saving ? (
+              <Loader2 size={18} className="animate-spin text-white" />
+            ) : (
+              <Save size={18} className="text-white" />
+            )}
+          </button>
+        }
+      />
+      <div className="px-4 pt-3 pb-1">
+        <nav aria-label="Seções do assistente" className="grid grid-cols-3 gap-1 rounded-[18px] bg-black/[0.04] p-1 dark:bg-[#131C24]">
+          {([{id:'whatsapp',label:'WhatsApp',Icon:MessageCircle},{id:'chat',label:'Chat IA',Icon:Sparkles},{id:'intelligence',label:'Inteligência',Icon:BrainCircuit}] as const).map(({id,label,Icon})=>(
+            <button key={id} type="button" aria-pressed={activeSection===id} aria-controls={'assistant-section-'+id}
+              onClick={()=>setActiveSection(id)}
+              className={'flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-[14px] px-1 py-2 text-[11px] font-semibold transition active:scale-[0.98] '+(activeSection===id?'bg-white text-teal-700 shadow-sm dark:bg-teal-500/15 dark:text-teal-300':'text-gray-500 dark:text-slate-400')}>
+              <Icon size={19} aria-hidden="true"/><span>{label}</span>
             </button>
-
-            <div className="min-w-0 flex-1 text-center">
-              <h2 className="flex items-center justify-center gap-2 text-[20px] font-semibold tracking-tight text-gray-800 dark:text-gray-100">
-                <Settings size={20} className="text-teal-600" />
-                Inteligência financeira
-              </h2>
-              <p className="mt-0.5 text-[12px] text-gray-400 dark:text-gray-500">
-                Assistentes e preferências da conta
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!dirty || saving}
-              aria-label="Salvar preferências"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] bg-teal-600 shadow-lg shadow-teal-600/20 transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {saving ? (
-                <Loader2 size={18} className="animate-spin text-white" />
-              ) : (
-                <Save size={18} className="text-white" />
-              )}
-            </button>
-          </div>
-
-          <nav aria-label="Seções do assistente" className="grid grid-cols-3 gap-1 rounded-[18px] bg-gray-100 p-1 dark:bg-slate-900">
-            {([{id:'whatsapp',label:'WhatsApp',Icon:MessageCircle},{id:'chat',label:'Chat IA',Icon:Sparkles},{id:'intelligence',label:'Inteligência',Icon:BrainCircuit}] as const).map(({id,label,Icon})=>(
-              <button key={id} type="button" aria-pressed={activeSection===id} aria-controls={'assistant-section-'+id}
-                onClick={()=>setActiveSection(id)}
-                className={'flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-[14px] px-1 py-2 text-[11px] font-semibold transition active:scale-[0.98] '+(activeSection===id?'bg-white text-teal-700 shadow-sm dark:bg-teal-500/15 dark:text-teal-300':'text-gray-500 dark:text-slate-400')}>
-                <Icon size={19} aria-hidden="true"/><span>{label}</span>
-              </button>
-            ))}
-          </nav>
-        </div>
+          ))}
+        </nav>
       </div>
 
       <div className="mb-3 rounded-[22px] border border-teal-100 bg-teal-50/80 px-4 py-3 dark:border-teal-900/40 dark:bg-teal-950/20">

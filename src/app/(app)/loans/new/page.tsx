@@ -2,6 +2,7 @@
 'use client'
 
 import { localISODate } from '@/lib/civilDate'
+import PageHeader from '@/components/PageHeader'
 
 import SelectField from '@/components/SelectField'
 import DatePickerSheet, { formatDateLabel } from '@/components/DatePickerSheet'
@@ -239,29 +240,12 @@ function NewLoanContent() {
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val)
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
-      <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#f6f7f8]/90 dark:bg-slate-950/85 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
-        <div className="flex items-center justify-between gap-3">
-          <button
-            onClick={() => { vibrate([5]); router.back(); }}
-            className="h-11 w-11 rounded-full flex items-center justify-center text-gray-800 dark:text-gray-200 active:scale-95 bg-white/80 dark:bg-slate-800/80 border border-black/5 dark:border-white/10"
-            aria-label="Voltar"
-          >
-            <ArrowLeft size={22} />
-          </button>
-
-          <div className="text-center min-w-0 flex-1">
-            <p className="text-xs font-medium text-gray-400 dark:text-gray-500">
-              {editId ? 'Editar' : 'Novo'} empréstimo
-            </p>
-            <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100 truncate">
-              {editId ? 'Atualizar dados' : 'Criar empréstimo'}
-            </h1>
-          </div>
-
-          <div className="w-11" />
-        </div>
-      </div>
+    <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-300">
+      <PageHeader
+        variant="form"
+        title={editId ? 'Editar empréstimo' : 'Novo empréstimo'}
+        subtitle={editId ? 'Atualizar dados' : 'Criar empréstimo'}
+      />
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-28 space-y-3 animate-in fade-in duration-300">
         <FieldCard>

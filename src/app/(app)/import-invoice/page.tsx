@@ -2,6 +2,7 @@
 'use client'
 
 import MoneyInput from '@/components/MoneyInput'
+import PageHeader from '@/components/PageHeader'
 import { resolveApiUrl } from '@/lib/runtime/apiUrl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -655,35 +656,18 @@ export default function ImportInvoicePage() {
   }
 
   return (
-    <div className="relative mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans dark:bg-slate-950">
-      <div className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#F7F6F2]/95 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0E151B]/95">
-        <div className="rounded-[20px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
-          <div className="mb-3 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex h-10 w-10 items-center justify-center rounded-[16px] border border-gray-200/70 bg-gray-50 text-gray-700 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-950/40 dark:text-gray-200"
-            >
-              <ChevronLeft size={20} />
-            </button>
-
-            <div className="text-center">
-              <h1 className="text-[20px] font-semibold tracking-tight text-gray-900 dark:text-gray-100">
-                Importar Fatura
-              </h1>
-              <p className="mt-0.5 text-[12px] text-gray-400 dark:text-gray-500">
-                OFX direto ou PDF analisado pelo Gemini
-              </p>
-            </div>
-
-            <div className="w-10" />
-          </div>
-
-          <ContextToggle />
-        </div>
-      </div>
+    <div className="relative mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Importar Fatura"
+        subtitle="OFX direto ou PDF com leitura assistida"
+        certimHref="/search"
+      />
 
       <div className="px-4 pt-3">
+        <div className="mb-3">
+          <ContextToggle />
+        </div>
         {step === 'upload' && (
           <div className="space-y-4 animate-in fade-in duration-300">
             <div className="rounded-[20px] border border-gray-200/70 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">

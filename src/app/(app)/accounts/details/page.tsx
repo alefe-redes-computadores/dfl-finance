@@ -2,6 +2,7 @@
 'use client'
 
 import { formatCivilDateBR } from '@/lib/civilDate'
+import PageHeader from '@/components/PageHeader'
 
 import { Suspense, useState, useRef, useMemo, useCallback, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -325,49 +326,36 @@ function AccountDetailContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 border-b border-black/5 bg-[#f6f7f8]/92 px-4 pb-3 pt-3 backdrop-blur-xl dark:border-white/10 dark:bg-[#0E151B]/95">
-        <div className="mx-auto flex w-full max-w-2xl items-center justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              onClick={() => {
-                vibrate([5])
-                router.push('/accounts')
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-600 shadow-sm transition-transform active:scale-95 dark:border-white/10 dark:bg-slate-900 dark:text-gray-300"
-            >
-              <ArrowLeft size={20} />
-            </button>
-
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500">
-                Detalhes da conta
-              </p>
-              <h1 className="truncate text-[18px] font-semibold tracking-tight text-gray-950 dark:text-white">
-                {account.name}
-              </h1>
-            </div>
-          </div>
-
+      <PageHeader
+        variant="internal"
+        title={account.name}
+        subtitle="Detalhes da conta"
+        onBack={() => router.push('/accounts')}
+        rightSlot={
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => {
                 vibrate([5])
                 router.push(`/accounts/new?edit=${accountId}`)
               }}
-              className="flex h-9 w-9 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-600 shadow-sm transition-all active:scale-95 dark:border-white/10 dark:bg-slate-900 dark:text-gray-300"
+              aria-label="Editar conta"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-600 shadow-sm transition-all active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-gray-300"
             >
               <Pencil size={17} />
             </button>
 
             <button
+              type="button"
               onClick={() => { vibrate([10]); setShowDeleteModal(true) }}
-              className="flex h-9 w-9 items-center justify-center rounded-[14px] border border-red-100 bg-white text-red-500 shadow-sm transition-all active:scale-95 dark:border-red-900/30 dark:bg-slate-900"
+              aria-label="Excluir conta"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-red-100 bg-white text-red-500 shadow-sm transition-all active:scale-95 dark:border-red-900/30 dark:bg-[#131C24]"
             >
               <Trash2 size={17} />
             </button>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       <div
         ref={scrollRef}

@@ -1,6 +1,7 @@
 'use client'
 
 import { toLocalCivilDate } from '@/lib/civilDate'
+import PageHeader from '@/components/PageHeader'
 
 import { useEffect, useState, useCallback, useMemo, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -387,47 +388,40 @@ const [showDeleteModal, setShowDeleteModal] = useState(false)
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-slate-950 px-4 pt-4 pb-28 font-sans transition-colors duration-300">
-      <div className="sticky top-0 z-20 -mx-4 bg-[#F7F6F2]/95 px-4 pb-3 pt-2 backdrop-blur-xl dark:bg-[#0E151B]/95">
-        <div className="mb-3 flex items-center justify-between">
-          <button
-            onClick={() => {
-              vibrate([5])
-              router.push('/budgets')
-            }}
-            className="h-10 w-10 rounded-[14px] bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 text-gray-800 dark:text-gray-200 flex items-center justify-center shadow-sm active:scale-95 transition-transform"
-          >
-            <ArrowLeft size={22} />
-          </button>
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] px-4 pb-28 font-sans transition-colors duration-300">
+      <div className="-mx-4">
+        <PageHeader
+          variant="internal"
+          title={budgetData.name}
+          subtitle="Detalhes do orçamento"
+          onBack={() => router.push('/budgets')}
+          rightSlot={
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(true)}
+                aria-label="Excluir orçamento"
+                className="h-10 w-10 rounded-[14px] bg-white dark:bg-[#131C24] border border-black/5 dark:border-white/10 text-red-500 flex items-center justify-center shadow-sm active:scale-95 transition-transform"
+              >
+                <Trash2 size={18} />
+              </button>
 
-          <div className="min-w-0 px-3 text-center">
-            <p className="text-[11px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-[0.16em]">
-              Detalhes do orçamento
-            </p>
-            <h1 className="truncate text-[17px] font-bold tracking-[-0.015em] text-gray-900 dark:text-gray-100">
-              {budgetData.name}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setShowDeleteModal(true)}
-              className="h-10 w-10 rounded-[14px] bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 text-red-500 flex items-center justify-center shadow-sm active:scale-95 transition-transform"
-            >
-              <Trash2 size={18} />
-            </button>
-
-            <button
-              onClick={() => {
-                vibrate([5])
-                router.push(`/budgets/new?edit=${budgetData.id}`)
-              }}
-              className="h-10 w-10 rounded-[14px] bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 text-teal-700 dark:text-teal-400 flex items-center justify-center shadow-sm active:scale-95 transition-transform"
-            >
-              <Edit2 size={18} />
-            </button>
-          </div>
-        </div>
+              <button
+                type="button"
+                onClick={() => {
+                  vibrate([5])
+                  router.push(`/budgets/new?edit=${budgetData.id}`)
+                }}
+                aria-label="Editar orçamento"
+                className="h-10 w-10 rounded-[14px] bg-white dark:bg-[#131C24] border border-black/5 dark:border-white/10 text-teal-700 dark:text-teal-400 flex items-center justify-center shadow-sm active:scale-95 transition-transform"
+              >
+                <Edit2 size={18} />
+              </button>
+            </div>
+          }
+        />
+      </div>
+      <div className="sticky top-[65px] z-20 -mx-4 bg-[#F7F6F2]/95 px-4 pb-3 pt-2 backdrop-blur-xl dark:bg-[#0E151B]/95">
 
         <div className="flex items-center justify-center">
           <div className="inline-flex items-center gap-1 rounded-[16px] border border-gray-100 bg-white p-1 shadow-sm dark:border-slate-800 dark:bg-slate-900">
