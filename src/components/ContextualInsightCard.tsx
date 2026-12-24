@@ -141,7 +141,7 @@ export default function ContextualInsightCard({ scope }: { scope: InsightScope }
             <button type="button" onClick={() => router.push(activeVisible.href)}
               className="group flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500">
               <span className="min-w-0 flex-1">
-                <span className="block text-[12.5px] font-extrabold text-slate-900 dark:text-slate-100">{activeVisible.title}</span>
+                <span className="block text-[12.5px] font-semibold text-slate-900 dark:text-slate-100">{activeVisible.title}</span>
                 <span className="mt-1 block text-[11.5px] leading-[1.6] text-slate-600 dark:text-slate-300">{activeVisible.detail}</span>
                 <span className="mt-1.5 block text-[10px] font-semibold text-amber-800 dark:text-amber-300">Baseado nos lançamentos locais · Abrir detalhes</span>
               </span>

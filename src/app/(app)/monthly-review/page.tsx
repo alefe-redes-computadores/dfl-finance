@@ -182,7 +182,7 @@ export default function MonthlyReviewPage() {
               <p className="text-[11px] text-slate-500">
                 Resultado econômico simplificado
               </p>
-              <p className={`mt-1 text-[24px] font-black tabular-nums ${
+              <p className={`mt-1 text-[24px] font-bold tabular-nums ${
                 data.result < 0
                   ? 'text-rose-600'
                   : 'text-teal-700 dark:text-teal-300'

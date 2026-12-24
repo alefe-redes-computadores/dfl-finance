@@ -419,7 +419,7 @@ function ContactDetailContent() {
                     {getContactEntityLabel(contact)}
                   </span>
                 </div>
-                <h2 className="truncate text-[22px] font-black leading-tight">
+                <h2 className="truncate text-[22px] font-bold leading-tight">
                   {contact.name}
                 </h2>
                 {contact.company && entityType === 'individual' && (
@@ -470,7 +470,7 @@ function ContactDetailContent() {
               <p className="text-[11px] font-semibold text-emerald-700/70 dark:text-emerald-400/70">
                 A receber
               </p>
-              <p className="mt-0.5 text-[18px] font-black text-emerald-700 dark:text-emerald-400">
+              <p className="mt-0.5 text-[18px] font-bold text-emerald-700 dark:text-emerald-400">
                 {formatCurrency(financial.receivable)}
               </p>
               {financial.debtReceivable > 0 && (
@@ -487,7 +487,7 @@ function ContactDetailContent() {
               <p className="text-[11px] font-semibold text-red-600/70 dark:text-red-400/70">
                 A pagar
               </p>
-              <p className="mt-0.5 text-[18px] font-black text-red-600 dark:text-red-400">
+              <p className="mt-0.5 text-[18px] font-bold text-red-600 dark:text-red-400">
                 {formatCurrency(financial.payable)}
               </p>
             </div>
@@ -496,7 +496,7 @@ function ContactDetailContent() {
               <p className="text-[11px] font-semibold text-slate-400">
                 Recebido
               </p>
-              <p className="mt-1 text-[16px] font-black text-slate-800 dark:text-slate-200">
+              <p className="mt-1 text-[16px] font-bold text-slate-800 dark:text-slate-200">
                 {formatCurrency(financial.received)}
               </p>
             </div>
@@ -505,7 +505,7 @@ function ContactDetailContent() {
               <p className="text-[11px] font-semibold text-slate-400">
                 Pago
               </p>
-              <p className="mt-1 text-[16px] font-black text-slate-800 dark:text-slate-200">
+              <p className="mt-1 text-[16px] font-bold text-slate-800 dark:text-slate-200">
                 {formatCurrency(financial.paid)}
               </p>
             </div>
@@ -516,7 +516,7 @@ function ContactDetailContent() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold text-sky-700/70 dark:text-sky-400/70">Crédito disponível</p>
-                  <p className="mt-0.5 text-[19px] font-black text-sky-700 dark:text-sky-400">{formatCurrency(financial.creditBalance)}</p>
+                  <p className="mt-0.5 text-[19px] font-bold text-sky-700 dark:text-sky-400">{formatCurrency(financial.creditBalance)}</p>
                 </div>
                 <p className="max-w-[210px] text-right text-[10px] leading-relaxed text-sky-700/60 dark:text-sky-400/60">Valor já recebido que pode abater uma nova cobrança deste contato.</p>
               </div>
@@ -657,7 +657,7 @@ function ContactDetailContent() {
                         </p>
                       </div>
                       <p
-                        className={`shrink-0 text-[13px] font-black ${
+                        className={`shrink-0 text-[13px] font-bold ${
                           isPaid ? 'text-slate-400' : 'text-emerald-600'
                         }`}
                       >
@@ -741,7 +741,7 @@ function ContactDetailContent() {
                       </div>
 
                       <p
-                        className={`shrink-0 text-[13px] font-black ${
+                        className={`shrink-0 text-[13px] font-bold ${
                           isIncome ? 'text-emerald-600' : 'text-red-500'
                         }`}
                       >
@@ -841,7 +841,7 @@ function ContactDetailContent() {
                       onChange={(event) => setReceivableAmount(event.target.value)}
                       inputMode="decimal"
                       placeholder="0,00"
-                      className="min-w-0 flex-1 bg-transparent py-3.5 text-[18px] font-black text-slate-900 outline-none dark:text-slate-100"
+                      className="min-w-0 flex-1 bg-transparent py-3.5 text-[18px] font-bold text-slate-900 outline-none dark:text-slate-100"
                       autoFocus
                     />
                   </div>

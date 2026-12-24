@@ -14,3 +14,12 @@ Este arquivo é a fonte única. `CLAUDE.md` apenas o referencia. Responder ao do
 - Este é o sistema FINANCEIRO: nunca misturar credenciais, sessões ou filas com o bot comercial do Site/Entregas. Não reformular o bot financeiro sem ordem.
 - Dados financeiros e de clientes são privados: não copiar, não expor, não enviar mensagens reais de teste.
 - Não enfraquecer testes; desenvolver na branch designada da sessão; PR, merge e deploy só quando o dono pedir.
+
+## Padrão permanente DFL Finance GOLD 360 (Caderno Mestre — 24/12/2026)
+- **Identidade e superfícies (FIN-C123 / C124):** tema escuro **grafite** (`#0E151B` / `#131C24` / `#1A252F`) e claro **marfim** (`#F7F6F2` / `#FFFFFF` / `#EFECE5`). A cor pertence ao significado (`src/lib/designTokens.ts`): esmeralda (`#50C9A0` / `#0F766E`) para Certim, receitas e confirmação; coral/vermelho para despesas e erros; âmbar (`#E9B65F` / `#B45309`) para Empresa; azul (`#79B4F8` / `#1D4ED8`) para Pessoal. Preservar ativos oficiais R06 em `assets/branding`.
+- **Tipografia (FIN-C125):** pesos **500, 600 e 700** como referência transversal; não reintroduzir `font-black` ou `font-extrabold` indiscriminadamente em telas e componentes.
+- **Contexto equilibrado (FIN-C30-R2):** `ContextToggle` mantém largura e altura iguais (`grid-cols-2`), ícones Lucide (`Store`/`User`) e cores semânticas âmbar/azul, respeitando `appMode === 'personal_only'`.
+- **Certim transversal:** toda superfície de comando, busca, ajuda e voz usa identidade **Certim** (esmeralda), preservando motores locais, isolamento WhatsApp e Gemini opcional sem inventar dados.
+- **Interação e integridade (FIN-C146 / C148 / C149):** `MoneyInput` e `SelectField` expõem contrato acessível (`required`, `invalid`, `error`, `aria-describedby`, `shake` 220 ms com `prefers-reduced-motion`). `src/lib/validation.ts` falha fechado em erros de leitura para impedir exclusões inseguras.
+- **Gráficos `ProjectionChart`:** `src/components/ProjectionChart.tsx` (diário na Home) e `src/components/dashboard/ProjectionChart.tsx` (cenários 12 meses em Análises) são intencionalmente distintos — não mesclar sem compatibilizar contratos.
+- **Testes legados:** quando uma evolução aprovada tornar uma expectativa antiga obsoleta, atualizar o teste com justificativa explícita — nunca silenciar falhas.

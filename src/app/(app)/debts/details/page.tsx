@@ -202,7 +202,7 @@ function PaymentHistoryItem({
   return (
     <div className="flex items-center justify-between gap-3 rounded-[20px] border border-gray-100 bg-gray-50 p-3.5 dark:border-slate-700/50 dark:bg-slate-700/40">
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-black text-emerald-600 dark:text-emerald-400">
+        <p className="text-[15px] font-bold text-emerald-600 dark:text-emerald-400">
           + {formatCurrency(
             payment.affects_balance === false
               ? Number(
@@ -952,7 +952,7 @@ function DebtDetailContent() {
             </div>
 
             <div className="min-w-0">
-              <p className="truncate text-[18px] font-black leading-tight text-gray-800 dark:text-gray-100">
+              <p className="truncate text-[18px] font-bold leading-tight text-gray-800 dark:text-gray-100">
                 {debt.person_name}
               </p>
               <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400 dark:text-gray-500">
@@ -965,7 +965,7 @@ function DebtDetailContent() {
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400 dark:text-gray-500">
               Valor total
             </p>
-            <p className="mt-1 text-[30px] font-black tracking-tight text-gray-900 dark:text-white">
+            <p className="mt-1 text-[30px] font-bold tracking-tight text-gray-900 dark:text-white">
               {formatCurrency(Number(debt.total_amount))}
             </p>
           </div>
@@ -1048,7 +1048,7 @@ function DebtDetailContent() {
                   </p>
                 </div>
 
-                <span className="shrink-0 text-[13px] font-black text-sky-700 dark:text-sky-400">
+                <span className="shrink-0 text-[13px] font-bold text-sky-700 dark:text-sky-400">
                   {formatCurrency(
                     Math.min(
                       availableContactCredit,
@@ -1111,7 +1111,7 @@ function DebtDetailContent() {
                     Use a ação na tela da cobrança para abatê-lo sem criar nova receita.
                   </p>
                 </div>
-                <span className="shrink-0 text-[13px] font-black text-sky-700 dark:text-sky-400">
+                <span className="shrink-0 text-[13px] font-bold text-sky-700 dark:text-sky-400">
                   {formatCurrency(
                     availableContactCredit
                   )}
@@ -1130,7 +1130,7 @@ function DebtDetailContent() {
               <MoneyInput
                 value={payAmountNum}
                 onChange={(numValue) => setPayAmountNum(numValue)}
-                className="w-full bg-transparent text-[24px] font-black text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
+                className="w-full bg-transparent text-[24px] font-bold text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
                 placeholder="0,00"
                 autoFocus
               />
@@ -1142,7 +1142,7 @@ function DebtDetailContent() {
                   <span className="font-semibold text-gray-500 dark:text-gray-400">
                     Recebimento
                   </span>
-                  <span className="font-black text-gray-800 dark:text-gray-100">
+                  <span className="font-bold text-gray-800 dark:text-gray-100">
                     {formatCurrency(payAmountCents / 100)}
                   </span>
                 </div>
@@ -1151,7 +1151,7 @@ function DebtDetailContent() {
                   <span className="font-semibold text-gray-500 dark:text-gray-400">
                     Aplicado à cobrança
                   </span>
-                  <span className="font-black text-emerald-600 dark:text-emerald-400">
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
                     {formatCurrency(previewAppliedCents / 100)}
                   </span>
                 </div>
@@ -1161,7 +1161,7 @@ function DebtDetailContent() {
                     <span className="font-semibold text-gray-500 dark:text-gray-400">
                       Crédito para o contato
                     </span>
-                    <span className="font-black text-sky-600 dark:text-sky-400">
+                    <span className="font-bold text-sky-600 dark:text-sky-400">
                       {formatCurrency(previewCreditCents / 100)}
                     </span>
                   </div>

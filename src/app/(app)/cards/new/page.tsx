@@ -437,7 +437,7 @@ function NewCardContent() {
                   type="text"
                   value={limitAmount}
                   onChange={handleLimitChange}
-                  className="bg-transparent w-full outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 font-black text-gray-900 dark:text-gray-100 text-[30px]"
+                  className="bg-transparent w-full outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 font-bold text-gray-900 dark:text-gray-100 text-[30px]"
                 />
               </div>
             </div>

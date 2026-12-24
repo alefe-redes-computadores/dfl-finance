@@ -160,7 +160,7 @@ export default function CommitmentCenterPage() {
           <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
             Inteligência financeira · V178
           </p>
-          <h1 className="text-[19px] font-black text-slate-950 dark:text-white">
+          <h1 className="text-[19px] font-bold text-slate-950 dark:text-white">
             Compromissos e Caixa
           </h1>
         </div>

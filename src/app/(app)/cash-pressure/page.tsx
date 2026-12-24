@@ -77,7 +77,7 @@ export default function CashPressurePage() {
   return <main className="mx-auto min-h-[100dvh] max-w-2xl space-y-4 bg-[#f7f8fa] px-4 pb-32 pt-3 dark:bg-slate-950">
     <header className="flex items-center gap-3">
       <button type="button" onClick={()=>router.push('/planning')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 dark:bg-slate-900 dark:text-white"><ArrowLeft size={19}/></button>
-      <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-widest text-teal-600 dark:text-teal-400">V174 · Inteligência explicável</p><h1 className="text-[20px] font-black text-slate-900 dark:text-white">Radar de Fôlego</h1></div>
+      <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-widest text-teal-600 dark:text-teal-400">V174 · Inteligência explicável</p><h1 className="text-[20px] font-bold text-slate-900 dark:text-white">Radar de Fôlego</h1></div>
       <Activity size={22} className="text-teal-600"/>
     </header>
     <ContextToggle />

@@ -76,7 +76,7 @@ export default function IntelligenceCenterPage() {
           <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
             DFL Finance · V179
           </p>
-          <h1 className="text-[20px] font-black tracking-tight text-slate-950 dark:text-white">
+          <h1 className="text-[20px] font-bold tracking-tight text-slate-950 dark:text-white">
             Inteligência Financeira
           </h1>
         </div>
@@ -88,7 +88,7 @@ export default function IntelligenceCenterPage() {
       <Link href="/intelligence-center/observations" prefetch={false}
         className="flex min-h-20 items-center gap-3 rounded-[23px] border border-teal-500/25 bg-teal-50 p-4 shadow-sm transition active:scale-[0.99] dark:bg-teal-950/30">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[15px] bg-teal-600 text-white"><BrainCircuit size={22}/></span>
-        <span className="min-w-0 flex-1"><span className="block text-[14px] font-black text-slate-900 dark:text-white">Observações do Finance</span>
+        <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold text-slate-900 dark:text-white">Observações do Finance</span>
           <span className="mt-1 block text-[11px] leading-4 text-slate-600 dark:text-slate-300">Fechamentos, tendências, riscos e sinais explicados. Você decide quando revisar.</span></span>
         <ArrowUpRight size={19} className="shrink-0 text-teal-700 dark:text-teal-300"/>
       </Link>
@@ -100,7 +100,7 @@ export default function IntelligenceCenterPage() {
             Seu centro de decisões
           </p>
         </div>
-        <h2 className="mt-3 text-[22px] font-black leading-tight">
+        <h2 className="mt-3 text-[22px] font-bold leading-tight">
           Entenda. Confira. Antecipe. Planeje.
         </h2>
         <p className="mt-3 text-[12px] leading-5 text-slate-300">

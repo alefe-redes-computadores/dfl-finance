@@ -404,7 +404,7 @@ export default function TagsPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-1.5 bg-gray-200 dark:bg-slate-700 rounded-full mx-auto mb-6" />
-            <h3 className="text-[20px] font-black text-gray-800 dark:text-gray-100 mb-2 text-center">
+            <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100 mb-2 text-center">
               Excluir Tag
             </h3>
             <p className="text-[14px] text-gray-500 dark:text-gray-400 mb-8 text-center px-4 font-medium">

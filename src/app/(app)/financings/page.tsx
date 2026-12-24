@@ -387,7 +387,7 @@ export default function FinancingsPage() {
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-100">Compromissos financiados</p>
-                <p className="mt-1 text-[23px] font-black tracking-tight">{formatCurrency(summary.open)}</p>
+                <p className="mt-1 text-[23px] font-bold tracking-tight">{formatCurrency(summary.open)}</p>
                 <p className="mt-0.5 text-[12px] font-medium text-teal-100/90">Saldo restante dos contratos</p>
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-white/15 ring-1 ring-white/15">
@@ -397,15 +397,15 @@ export default function FinancingsPage() {
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Ativos</p>
-                <p className="mt-1 text-[17px] font-black">{summary.active}</p>
+                <p className="mt-1 text-[17px] font-bold">{summary.active}</p>
               </div>
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Contratado</p>
-                <p className="mt-1 truncate text-[13px] font-black">{formatCurrency(summary.principal)}</p>
+                <p className="mt-1 truncate text-[13px] font-bold">{formatCurrency(summary.principal)}</p>
               </div>
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Pago</p>
-                <p className="mt-1 truncate text-[13px] font-black">{formatCurrency(summary.paid)}</p>
+                <p className="mt-1 truncate text-[13px] font-bold">{formatCurrency(summary.paid)}</p>
               </div>
             </div>
           </section>
@@ -618,7 +618,7 @@ export default function FinancingsPage() {
                 <Trash2 size={28} className="text-red-500" />
               </div>
 
-              <h3 className="mb-2 text-center text-[20px] font-black tracking-tight text-gray-800 dark:text-gray-100">
+              <h3 className="mb-2 text-center text-[20px] font-bold tracking-tight text-gray-800 dark:text-gray-100">
                 Excluir Financiamento
               </h3>
 

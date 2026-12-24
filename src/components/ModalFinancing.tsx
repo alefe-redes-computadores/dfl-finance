@@ -383,7 +383,7 @@ export default function ModalFinancing({ isOpen, onClose, onSave }: ModalFinanci
               <p className="mt-1 text-[13px] font-semibold text-gray-700 dark:text-gray-200">{Math.max(1, parseInt(totalInstallments || '1'))} parcela(s)</p>
             </div>
             <div className="text-right">
-              <p className="text-[20px] font-black text-teal-700 dark:text-teal-300">{installmentValueNum.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</p>
+              <p className="text-[20px] font-bold text-teal-700 dark:text-teal-300">{installmentValueNum.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</p>
               <p className="text-[11px] font-medium text-teal-700/70 dark:text-teal-300/70">por parcela</p>
             </div>
           </div>

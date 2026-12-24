@@ -395,7 +395,7 @@ function NewFinancingContent() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[12px] font-semibold text-teal-50/90">Resumo</p>
-              <h2 className="mt-1 text-[24px] font-black leading-none">
+              <h2 className="mt-1 text-[24px] font-bold leading-none">
                 {totalAmountNum > 0
                   ? totalAmountNum.toLocaleString("pt-BR", {
                       style: "currency",
@@ -535,7 +535,7 @@ function NewFinancingContent() {
                   value={totalAmountNum}
                   onChange={(num) => setTotalAmountNum(num)}
                   placeholder="0,00"
-                  className="w-full bg-transparent text-[22px] font-black text-gray-800 outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-500"
+                  className="w-full bg-transparent text-[22px] font-bold text-gray-800 outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-500"
                 />
               </div>
             </div>
@@ -551,7 +551,7 @@ function NewFinancingContent() {
                   placeholder="Ex: 36"
                   value={installmentsCount}
                   onChange={(e) => setInstallmentsCount(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                  className="w-full bg-transparent text-[22px] font-black text-gray-800 outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-500"
+                  className="w-full bg-transparent text-[22px] font-bold text-gray-800 outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-500"
                 />
               </div>
             </div>
@@ -569,7 +569,7 @@ function NewFinancingContent() {
               </div>
 
               <div className="shrink-0 text-right">
-                <p className="text-[22px] font-black text-teal-700 dark:text-teal-300">
+                <p className="text-[22px] font-bold text-teal-700 dark:text-teal-300">
                   {installmentAmountNum.toLocaleString("pt-BR", {
                     style: "currency",
                     currency: "BRL",

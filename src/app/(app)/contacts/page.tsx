@@ -296,7 +296,7 @@ export default function ContactsPage() {
             <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700/70 dark:text-emerald-400/70">
               A receber
             </p>
-            <p className="mt-0.5 text-[18px] font-black text-emerald-700 dark:text-emerald-400">
+            <p className="mt-0.5 text-[18px] font-bold text-emerald-700 dark:text-emerald-400">
               {formatCurrency(totals.receivable)}
             </p>
           </div>
@@ -308,7 +308,7 @@ export default function ContactsPage() {
             <p className="text-[11px] font-semibold uppercase tracking-wide text-red-600/70 dark:text-red-400/70">
               A pagar
             </p>
-            <p className="mt-0.5 text-[18px] font-black text-red-600 dark:text-red-400">
+            <p className="mt-0.5 text-[18px] font-bold text-red-600 dark:text-red-400">
               {formatCurrency(totals.payable)}
             </p>
           </div>
@@ -317,7 +317,7 @@ export default function ContactsPage() {
         {totals.credit > 0 && (
           <div className="mb-4 flex items-center justify-between rounded-[20px] border border-sky-100 bg-sky-50/80 px-4 py-3 dark:border-sky-900/40 dark:bg-sky-950/20">
             <span className="text-[11px] font-semibold text-sky-700/70 dark:text-sky-400/70">Créditos disponíveis em clientes</span>
-            <span className="text-[13px] font-black text-sky-700 dark:text-sky-400">{formatCurrency(totals.credit)}</span>
+            <span className="text-[13px] font-bold text-sky-700 dark:text-sky-400">{formatCurrency(totals.credit)}</span>
           </div>
         )}
 
@@ -409,7 +409,7 @@ export default function ContactsPage() {
                               {entityType === 'company' ? (
                                 <Building2 size={18} />
                               ) : (
-                                <span className="text-[12px] font-black">
+                                <span className="text-[12px] font-bold">
                                   {initials(contact.name)}
                                 </span>
                               )}

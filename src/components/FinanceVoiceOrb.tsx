@@ -67,11 +67,11 @@ export default function FinanceVoiceOrb({ pathname }: { pathname: string }) {
         </button>
       )}
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/70 p-3 pb-[calc(98px+var(--safe-area-bottom))] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="DFL Comando de voz">
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/70 p-3 pb-[calc(98px+var(--safe-area-bottom))] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Certim por voz">
           <button type="button" className="absolute inset-0 cursor-default" aria-label="Fechar comando de voz" onClick={() => { cancel(); setOpen(false) }} />
-          <section className="relative max-h-[80dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-[26px] border border-teal-500/20 bg-slate-900 p-5 text-white shadow-2xl">
+          <section className="relative max-h-[80dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-[26px] border border-[#50C9A0]/25 bg-[#131C24] p-5 text-white shadow-2xl">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-[14px] font-bold"><Sparkles size={18} className="text-teal-300" /> DFL Comando</div>
+              <div className="flex items-center gap-2 text-[14px] font-semibold"><Sparkles size={18} className="text-[#50C9A0]" /> Certim</div>
               <button type="button" aria-label="Fechar voz" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10" onClick={() => { cancel(); setOpen(false) }}><X size={18} /></button>
             </div>
             <div className="flex flex-col items-center py-5">

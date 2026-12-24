@@ -232,7 +232,7 @@ export default function LoansPage() {
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-100">Carteira de empréstimos</p>
-                <p className="mt-1 text-[23px] font-black tracking-tight">{formatCurrency(summary.open)}</p>
+                <p className="mt-1 text-[23px] font-bold tracking-tight">{formatCurrency(summary.open)}</p>
                 <p className="mt-0.5 text-[12px] font-medium text-teal-100/90">Saldo ainda em aberto</p>
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-white/15 ring-1 ring-white/15">
@@ -242,15 +242,15 @@ export default function LoansPage() {
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Ativos</p>
-                <p className="mt-1 text-[17px] font-black">{summary.active}</p>
+                <p className="mt-1 text-[17px] font-bold">{summary.active}</p>
               </div>
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Principal</p>
-                <p className="mt-1 truncate text-[13px] font-black">{formatCurrency(summary.principal)}</p>
+                <p className="mt-1 truncate text-[13px] font-bold">{formatCurrency(summary.principal)}</p>
               </div>
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Pago</p>
-                <p className="mt-1 truncate text-[13px] font-black">{formatCurrency(summary.paid)}</p>
+                <p className="mt-1 truncate text-[13px] font-bold">{formatCurrency(summary.paid)}</p>
               </div>
             </div>
           </section>
@@ -303,7 +303,7 @@ export default function LoansPage() {
                         </div>
                       </div>
                       <div className="text-right flex-shrink-0">
-                        <p className="font-black text-[18px] text-gray-800 dark:text-gray-100">{formatCurrency(loan.amount || 0)}</p>
+                        <p className="font-bold text-[18px] text-gray-800 dark:text-gray-100">{formatCurrency(loan.amount || 0)}</p>
                         {visualStatus !== "paid" && <p className="text-[11px] font-bold text-gray-400 dark:text-gray-500 mt-1">Resta: {formatCurrency(remaining)}</p>}
                       </div>
                     </div>
@@ -325,7 +325,7 @@ export default function LoansPage() {
                       <div className="mt-4 pt-4 border-t border-gray-50 dark:border-slate-700/50">
                         <div className="flex items-center justify-between mb-3">
                           <span className="text-[11px] font-bold uppercase tracking-widest text-gray-400">Pagamentos ({payments.length})</span>
-                          <span className="text-[13px] font-black text-teal-600 dark:text-teal-400">{formatCurrency(totalPaid)}</span>
+                          <span className="text-[13px] font-bold text-teal-600 dark:text-teal-400">{formatCurrency(totalPaid)}</span>
                         </div>
                         <div className="space-y-2 max-h-32 overflow-y-auto pr-1">
                           {payments.slice(0, isExpanded ? undefined : 2).map((p: Payment) => (
@@ -368,7 +368,7 @@ export default function LoansPage() {
             <div className="w-16 h-16 bg-red-50 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner">
               <Trash2 size={28} className="text-red-500" />
             </div>
-            <h3 className="text-[20px] font-black text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Excluir Empréstimo</h3>
+            <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Excluir Empréstimo</h3>
             <p className="text-[14px] text-gray-500 dark:text-gray-400 mb-8 text-center font-medium px-4">Tem certeza que deseja excluir este empréstimo e todos os seus pagamentos?</p>
             <div className="flex gap-3">
               <button type="button" onClick={() => setDeleteModal(null)} className="flex-1 py-4 rounded-[20px] bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 font-bold text-[15px] hover:bg-gray-200 dark:hover:bg-slate-600 transition-colors active:scale-[0.98]">

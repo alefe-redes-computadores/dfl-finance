@@ -211,18 +211,18 @@ function ScopedObservationsPage(){
         <button type="button" onClick={() => router.push('/intelligence-center')} aria-label="Voltar à Inteligência"
           className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 dark:bg-slate-900 dark:text-white"><ArrowLeft size={19}/></button>
         <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">ONE FINANCE BRAIN</p>
-          <h1 className="text-[19px] font-black text-slate-950 dark:text-white">Observações do Finance</h1></div>
+          <h1 className="text-[19px] font-bold text-slate-950 dark:text-white">Observações do Finance</h1></div>
         <BrainCircuit size={22} className="text-teal-600"/>
       </header>
       <ContextToggle/>
 
       <section className="rounded-[25px] border border-violet-500/20 bg-slate-950 p-5 text-white dark:bg-slate-900">
         <div className="flex items-center gap-2 text-violet-300"><Sparkles size={19}/><span className="text-[11px] font-bold">Plano de foco</span></div>
-        <h2 className="mt-3 text-[20px] font-black leading-tight">O que merece sua atenção?</h2>
+        <h2 className="mt-3 text-[20px] font-bold leading-tight">O que merece sua atenção?</h2>
         <p className="mt-2 text-[12px] leading-5 text-slate-300">Sinais reais dos seus registros {effectiveContext === 'dfl' ? 'da empresa' : 'pessoais'}, com período, evidências e próximo passo. Nada é alterado automaticamente.</p>
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <button type="button" onClick={()=>setView('new')} className="rounded-2xl bg-rose-500/10 p-3 text-left"><AlertTriangle size={17} className="text-rose-300"/><span className="mt-2 block text-xl font-black tabular-nums text-rose-200">{loading ? '—' : priorityCount}</span><span className="text-xs text-slate-300">Requerem atenção</span></button>
-          <button type="button" onClick={()=>setView('new')} className="rounded-2xl bg-violet-500/15 p-3 text-left"><BrainCircuit size={17} className="text-violet-300"/><span className="mt-2 block text-xl font-black tabular-nums text-violet-200">{loading ? '—' : visible.length-priorityCount}</span><span className="text-xs text-slate-300">Outras observações</span></button>
+          <button type="button" onClick={()=>setView('new')} className="rounded-2xl bg-rose-500/10 p-3 text-left"><AlertTriangle size={17} className="text-rose-300"/><span className="mt-2 block text-xl font-bold tabular-nums text-rose-200">{loading ? '—' : priorityCount}</span><span className="text-xs text-slate-300">Requerem atenção</span></button>
+          <button type="button" onClick={()=>setView('new')} className="rounded-2xl bg-violet-500/15 p-3 text-left"><BrainCircuit size={17} className="text-violet-300"/><span className="mt-2 block text-xl font-bold tabular-nums text-violet-200">{loading ? '—' : visible.length-priorityCount}</span><span className="text-xs text-slate-300">Outras observações</span></button>
         </div>
       </section>
 

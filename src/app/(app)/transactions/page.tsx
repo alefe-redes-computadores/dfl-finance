@@ -152,7 +152,7 @@ function ExportFeedbackOverlay({ status, onClose }: { status: 'idle' | 'exportin
             <div className="w-20 h-20 bg-emerald-50 dark:bg-emerald-900/30 rounded-full flex items-center justify-center mb-6 shadow-lg shadow-emerald-500/20">
               <CheckCircle size={40} className="text-emerald-500 animate-bounce" />
             </div>
-            <h3 className="font-black text-2xl text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Extrato Gerado!</h3>
+            <h3 className="font-bold text-2xl text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Extrato Gerado!</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 text-center max-w-[250px] mb-8 font-medium">
               Acesse a <strong className="text-emerald-600 dark:text-emerald-400">pasta de downloads</strong> do seu celular para abrir o arquivo.
             </p>
@@ -400,7 +400,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
             <p className="mt-1 truncate text-[11px] font-medium text-gray-400 dark:text-gray-500">Transferência · {transaction.description || 'Movimentação entre contas'}</p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-[14px] font-black tabular-nums text-gray-900 dark:text-gray-100">{hideValues?'••••':formatCurrency(amount)}</p>
+            <p className="text-[14px] font-bold tabular-nums text-gray-900 dark:text-gray-100">{hideValues?'••••':formatCurrency(amount)}</p>
             <div className="mt-1 flex items-center justify-end gap-2 text-[10px] font-bold"><span className="text-rose-500">− saída</span><ArrowLeftRight size={11} className="text-gray-400"/><span className="text-emerald-500">+ entrada</span></div>
           </div>
         </div>

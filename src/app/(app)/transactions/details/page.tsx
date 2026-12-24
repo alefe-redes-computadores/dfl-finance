@@ -1333,7 +1333,7 @@ function EditTransactionContent() {
               onChange={handleAmountChange}
               placeholder="0,00"
               autoFocus={isNew}
-              className={`bg-transparent outline-none text-center text-[44px] leading-none font-black tracking-tight w-full max-w-[220px] placeholder:text-gray-300 dark:placeholder:text-slate-700 ${colorClass}`}
+              className={`bg-transparent outline-none text-center text-[44px] leading-none font-bold tracking-tight w-full max-w-[220px] placeholder:text-gray-300 dark:placeholder:text-slate-700 ${colorClass}`}
             />
           </div>
         </section>

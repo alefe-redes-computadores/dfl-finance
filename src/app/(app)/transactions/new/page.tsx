@@ -1153,7 +1153,7 @@ function NewTransactionContent() {
                 value={amountNum}
                 onChange={(num) => setAmountNum(num)}
                 ariaLabel="Valor da transação em reais"
-                className={`min-w-0 w-full max-w-[16rem] text-[clamp(1.9rem,9vw,2.625rem)] font-black tracking-tight outline-none bg-transparent ${themeColor} text-center placeholder:text-gray-300 dark:placeholder:text-gray-700`}
+                className={`min-w-0 w-full max-w-[16rem] text-[clamp(1.9rem,9vw,2.625rem)] font-bold tracking-tight outline-none bg-transparent ${themeColor} text-center placeholder:text-gray-300 dark:placeholder:text-gray-700`}
                 placeholder="0,00"
                 // O teclado monetário abre somente ao tocar no valor.
               />
@@ -1557,7 +1557,7 @@ function NewTransactionContent() {
                             </div>
                             <div className="flex items-center gap-2">
                               <button type="button" onClick={() => { vibrate([5]); setInstallments((value) => Math.max(2, value - 1)) }} className="flex h-9 w-9 items-center justify-center rounded-[13px] bg-gray-100 text-gray-600 active:scale-[0.95] dark:bg-slate-700 dark:text-gray-300"><Minus size={16} /></button>
-                              <span className="min-w-[44px] text-center text-[15px] font-black text-gray-900 dark:text-gray-100">{installments}x</span>
+                              <span className="min-w-[44px] text-center text-[15px] font-bold text-gray-900 dark:text-gray-100">{installments}x</span>
                               <button type="button" onClick={() => { vibrate([5]); setInstallments((value) => Math.min(60, value + 1)) }} className="flex h-9 w-9 items-center justify-center rounded-[13px] bg-teal-50 text-teal-700 active:scale-[0.95] dark:bg-teal-900/25 dark:text-teal-400"><Plus size={16} /></button>
                             </div>
                           </div>
@@ -2033,7 +2033,7 @@ function NewTransactionContent() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" onClick={() => setCustomParcels((value) => Math.max(1, value - 1))} className="flex h-9 w-9 items-center justify-center rounded-[13px] bg-white text-gray-600 shadow-sm active:scale-[0.95] dark:bg-slate-800 dark:text-gray-300"><Minus size={16} /></button>
-                    <span className="min-w-[42px] text-center text-[15px] font-black text-gray-900 dark:text-gray-100">{customParcels}</span>
+                    <span className="min-w-[42px] text-center text-[15px] font-bold text-gray-900 dark:text-gray-100">{customParcels}</span>
                     <button type="button" onClick={() => setCustomParcels((value) => Math.min(120, value + 1))} className="flex h-9 w-9 items-center justify-center rounded-[13px] bg-teal-50 text-teal-700 active:scale-[0.95] dark:bg-teal-900/25 dark:text-teal-400"><Plus size={16} /></button>
                   </div>
                 </div>
@@ -2046,7 +2046,7 @@ function NewTransactionContent() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button type="button" onClick={() => setCustomInterval((value) => Math.max(1, value - 1))} className="flex h-9 w-9 items-center justify-center rounded-[13px] bg-white text-gray-600 shadow-sm active:scale-[0.95] dark:bg-slate-800 dark:text-gray-300"><Minus size={16} /></button>
-                    <span className="min-w-[42px] text-center text-[15px] font-black text-gray-900 dark:text-gray-100">{customInterval}</span>
+                    <span className="min-w-[42px] text-center text-[15px] font-bold text-gray-900 dark:text-gray-100">{customInterval}</span>
                     <button type="button" onClick={() => setCustomInterval((value) => Math.min(24, value + 1))} className="flex h-9 w-9 items-center justify-center rounded-[13px] bg-teal-50 text-teal-700 active:scale-[0.95] dark:bg-teal-900/25 dark:text-teal-400"><Plus size={16} /></button>
                   </div>
                 </div>

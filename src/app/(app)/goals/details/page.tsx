@@ -227,7 +227,7 @@ function StatBlock({
         {label}
       </p>
       <p
-        className={`text-[15px] font-black ${
+        className={`text-[15px] font-bold ${
           tone === 'success'
             ? 'text-emerald-600'
             : tone === 'warning'
@@ -309,7 +309,7 @@ function ContributionModal({
                 inputMode="numeric"
                 value={contribAmount}
                 onChange={onAmountChange}
-                className="w-full bg-transparent text-[24px] font-black text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
+                className="w-full bg-transparent text-[24px] font-bold text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
                 placeholder="0,00"
                 autoFocus
               />
@@ -598,7 +598,7 @@ const formatCurrency = (val: number) =>
               </div>
 
               <div className="min-w-0">
-                <p className="truncate text-[18px] font-black leading-tight text-gray-800 dark:text-gray-100">
+                <p className="truncate text-[18px] font-bold leading-tight text-gray-800 dark:text-gray-100">
                   {goal.name}
                 </p>
                 <p className="mt-1 text-[11px] font-medium text-gray-400 dark:text-gray-500">
@@ -736,7 +736,7 @@ const formatCurrency = (val: number) =>
                     </div>
 
                     <p
-                      className={`flex-shrink-0 text-[15px] font-black ${
+                      className={`flex-shrink-0 text-[15px] font-bold ${
                         isIncome ? 'text-emerald-600' : 'text-red-500'
                       }`}
                     >

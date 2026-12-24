@@ -703,7 +703,7 @@ function CardDetailContent() {
                       </div>
                     </div>
 
-                    <p className="ml-3 flex-shrink-0 text-[15px] font-black text-red-500">
+                    <p className="ml-3 flex-shrink-0 text-[15px] font-bold text-red-500">
                       - {formatCurrency(Number(tx.amount) || 0)}
                     </p>
                   </button>
@@ -768,7 +768,7 @@ function CardDetailContent() {
                 <span className="text-[13px] font-medium text-gray-500 dark:text-gray-400">
                   Valor da fatura
                 </span>
-                <span className="text-[22px] font-black tracking-tight text-red-500">
+                <span className="text-[22px] font-bold tracking-tight text-red-500">
                   {formatCurrency(openFatura)}
                 </span>
               </div>

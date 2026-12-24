@@ -368,7 +368,7 @@ function AssistantContent() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Saldo atual</p>
-                  <p className={'mt-1 break-words text-[28px] font-extrabold leading-tight tracking-tight tabular-nums ' + (snapshot.accountBalance < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-950 dark:text-white')}>{formatCurrency(snapshot.accountBalance)}</p>
+                  <p className={'mt-1 break-words text-[28px] font-semibold leading-tight tracking-tight tabular-nums ' + (snapshot.accountBalance < 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-950 dark:text-white')}>{formatCurrency(snapshot.accountBalance)}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
                     <span className={'font-semibold ' + netTone}>{monthState}</span>
                     <span className="text-slate-500 dark:text-slate-400">· confiança {snapshot.confidence === 'high' ? 'alta' : snapshot.confidence === 'medium' ? 'média' : 'baixa'}</span>

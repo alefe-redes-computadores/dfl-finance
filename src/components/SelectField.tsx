@@ -24,6 +24,12 @@ type SelectFieldProps = {
   className?: string
   managementAction?: { label: string; onClick: () => void }
   emptyDescription?: string
+  id?: string
+  required?: boolean
+  invalid?: boolean
+  error?: string
+  describedBy?: string
+  shake?: boolean
 }
 
 export default function SelectField({
@@ -36,12 +42,21 @@ export default function SelectField({
   className = '',
   managementAction,
   emptyDescription = 'Cadastre ou habilite uma opção antes de continuar.',
+  id,
+  required = false,
+  invalid = false,
+  error,
+  describedBy,
+  shake = false,
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const { vibrate } = useHapticFeedback()
   const titleId = useId()
   const dialogId = `${titleId}-dialog`
+  const isInvalid = Boolean(invalid || error)
+  const errorId = error ? `${titleId}-error` : undefined
+  const ariaDescribedBy = [describedBy, errorId].filter(Boolean).join(' ') || undefined
   const triggerRef = useRef<HTMLButtonElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
   // DFL_V160_R3_SELECT_FOCUS
@@ -228,6 +243,7 @@ export default function SelectField({
   return (
     <>
       <button
+        id={id}
         ref={triggerRef}
         type="button"
         disabled={disabled}
@@ -236,10 +252,13 @@ export default function SelectField({
           setQuery('')
           setOpen(true)
         }}
-        className={`app-select flex w-full items-center justify-between gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+        data-required={required ? 'true' : undefined}
+        data-invalid={isInvalid ? 'true' : undefined}
+        className={`app-select flex w-full items-center justify-between gap-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${shake ? 'dfl-field-shake' : ''} ${className}`}
         aria-haspopup="dialog"
         aria-expanded={open && !disabled}
         aria-controls={open ? dialogId : undefined}
+        aria-describedby={ariaDescribedBy}
       >
         <span className="flex min-w-0 items-center gap-2.5">
           {selected?.icon && (
@@ -253,6 +272,12 @@ export default function SelectField({
         </span>
         <ChevronDown size={17} className="shrink-0 text-gray-400" />
       </button>
+
+      {error && (
+        <p id={errorId} role="alert" className="app-field-error">
+          {error}
+        </p>
+      )}
 
       {sheet}
     </>

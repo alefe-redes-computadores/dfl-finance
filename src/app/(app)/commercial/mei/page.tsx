@@ -165,7 +165,7 @@ function CommercialMeiContent() {
           className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800"><ArrowLeft size={19}/></button>
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-bold uppercase tracking-widest text-teal-600 dark:text-teal-300">DFL Finance · Gestão comercial</p>
-          <h1 className="text-[19px] font-black tracking-tight">Obrigações do negócio</h1>
+          <h1 className="text-[19px] font-bold tracking-tight">Obrigações do negócio</h1>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">Enquadramento e obrigações aplicáveis</p>
         </div>
         <Landmark size={23} className="text-teal-600" />

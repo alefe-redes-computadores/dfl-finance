@@ -150,7 +150,7 @@ function SubscriptionDetailsContent() {
             <div>
               <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold ${statusTone}`}>{SUBSCRIPTION_STATUS_LABELS[status as keyof typeof SUBSCRIPTION_STATUS_LABELS] || status}</span>
               <p className="mt-5 text-[12px] font-medium text-white/60">Valor por cobrança</p>
-              <p className="mt-1 text-[34px] leading-none font-black tracking-tight">{formatCurrency(subscription.amount)}</p>
+              <p className="mt-1 text-[34px] leading-none font-bold tracking-tight">{formatCurrency(subscription.amount)}</p>
               <p className="mt-3 text-[13px] text-white/65">{subscriptionCycleLabel(subscription.billing_cycle)}</p>
             </div>
             <div className="w-14 h-14 rounded-[20px] bg-white/10 border border-white/10 flex items-center justify-center shrink-0">
@@ -238,7 +238,7 @@ function SubscriptionDetailsContent() {
             <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center mx-auto mb-4">
               <Trash2 size={27} className="text-red-500" />
             </div>
-            <h2 className="text-[20px] font-black text-center text-gray-900 dark:text-white">Excluir assinatura?</h2>
+            <h2 className="text-[20px] font-bold text-center text-gray-900 dark:text-white">Excluir assinatura?</h2>
             <p className="mt-2 text-[14px] text-center text-gray-500 dark:text-gray-400">O histórico financeiro existente não será apagado por esta ação.</p>
             <div className="mt-6 flex gap-3">
               <button onClick={() => setShowDelete(false)} className="flex-1 h-12 rounded-[18px] bg-gray-100 dark:bg-slate-800 font-bold text-gray-700 dark:text-gray-300">Cancelar</button>

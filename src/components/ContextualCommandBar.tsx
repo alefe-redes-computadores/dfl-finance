@@ -102,14 +102,14 @@ export default function ContextualCommandBar({ scope }: { scope: ContextualComma
       <div className={`dfl-command-frame ${pageActive ? '' : 'dfl-command-frame-paused'}`}>
         <div className="dfl-command-shell">
           <div className="mb-1 flex items-center gap-1.5 px-0.5">
-            <Sparkles size={13} className="text-amber-500" aria-hidden="true" />
-            <span className="text-[10px] font-extrabold uppercase tracking-[0.10em] text-amber-700 dark:text-amber-300">{config.eyebrow}</span>
+            <Sparkles size={13} className="text-emerald-600 dark:text-[#50C9A0]" aria-hidden="true" />
+            <span className="text-[10px] font-semibold uppercase tracking-[0.10em] text-emerald-700 dark:text-[#50C9A0]">{config.eyebrow}</span>
             <span className="ml-auto text-[10px] font-medium text-slate-400 dark:text-slate-500">Buscar · agir · navegar</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <button type="button" onClick={openSearch} aria-label="Abrir Busca Inteligente do DFL Finance"
+            <button type="button" onClick={openSearch} aria-label="Abrir Busca Inteligente do Certim"
               className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left transition-colors hover:bg-slate-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500 active:scale-[0.99] dark:hover:bg-slate-800/90">
-              <Search size={18} className="shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
+              <Search size={18} className="shrink-0 text-emerald-600 dark:text-[#50C9A0]" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-slate-600 dark:text-slate-300" aria-hidden="true">
                 {animate && shown ? (config.examples[position] || config.examples[0] || '').slice(0, letters) || '\u00a0' : (config.examples[0] || 'Buscar nas finanças')}
                 {animate && shown && <span className="dfl-command-caret" aria-hidden="true">|</span>}
@@ -120,14 +120,14 @@ export default function ContextualCommandBar({ scope }: { scope: ContextualComma
               vibrate([4])
               setLetters(0)
               setPosition(current => config.examples.length ? (current + 1) % config.examples.length : 0)
-            }} disabled={config.examples.length < 2} aria-label="Mostrar outro exemplo do DFL Comando"
+            }} disabled={config.examples.length < 2} aria-label="Mostrar outro exemplo do Certim"
               className="flex h-9 w-8 shrink-0 items-center justify-center rounded-xl text-slate-400 transition active:scale-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:text-slate-500">
               <RefreshCcw size={14} aria-hidden="true" />
             </button>
             <button type="button" onClick={openVoice}
-              aria-label={voiceStatus === 'listening' ? 'Parar comando de voz' : 'Falar com DFL Comando'}
+              aria-label={voiceStatus === 'listening' ? 'Parar comando de voz' : 'Falar com o Certim'}
               aria-pressed={voiceStatus === 'listening'}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 ${voiceStatus === 'listening' ? 'bg-rose-500 text-white motion-safe:animate-pulse' : 'bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-300'}`}>
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 ${voiceStatus === 'listening' ? 'bg-rose-500 text-white motion-safe:animate-pulse' : 'bg-emerald-50 text-emerald-700 dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]'}`}>
               {voiceStatus === 'listening' ? <MicOff size={17} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
             </button>
           </div>

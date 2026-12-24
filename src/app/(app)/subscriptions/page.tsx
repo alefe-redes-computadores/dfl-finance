@@ -493,7 +493,7 @@ export default function SubscriptionsPage() {
             <div className="w-16 h-16 bg-red-50 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner">
               <Trash2 size={28} className="text-red-500" />
             </div>
-            <h3 className="text-[20px] font-black text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">
+            <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">
               Excluir Assinatura
             </h3>
             <p className="text-[14px] text-gray-500 dark:text-gray-400 mb-8 text-center font-medium px-4">

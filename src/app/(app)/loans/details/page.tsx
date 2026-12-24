@@ -133,7 +133,7 @@ function ConfirmModal({
           <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner ${destructive ? 'bg-red-50 dark:bg-red-900/30' : 'bg-teal-50 dark:bg-teal-900/30'}`}>
             {destructive ? <Trash2 size={28} className="text-red-500" /> : <HandCoins size={28} className="text-teal-500" />}
           </div>
-          <h3 className="text-[20px] font-black text-gray-800 dark:text-gray-100 tracking-tight">{title}</h3>
+          <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100 tracking-tight">{title}</h3>
           <p className="text-[14px] text-gray-500 dark:text-gray-400 mt-2 font-medium">{description}</p>
         </div>
         <div className="flex gap-3">

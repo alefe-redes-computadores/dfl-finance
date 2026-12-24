@@ -24,8 +24,8 @@ const ThemeContext = createContext<ThemeContextType>({
 })
 
 const THEME_COLORS: Record<Theme, string> = {
-  light: '#f8f9fa',
-  dark: '#0f172a',
+  light: '#f7f6f2',
+  dark: '#0e151b',
 }
 
 function applyTheme(theme: Theme) {

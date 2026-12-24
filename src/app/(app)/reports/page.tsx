@@ -60,7 +60,7 @@ function ExportModal({ isOpen, onClose, onExport, exportStatus }: {
             <div className="w-20 h-20 bg-emerald-50 dark:bg-emerald-900/30 rounded-full flex items-center justify-center mb-5 shadow-lg shadow-emerald-500/20">
               <CheckCircle size={40} className="text-emerald-500 animate-bounce" />
             </div>
-            <h3 className="font-black text-xl text-gray-800 dark:text-gray-100 mb-2 text-center">Relatório Gerado!</h3>
+            <h3 className="font-bold text-xl text-gray-800 dark:text-gray-100 mb-2 text-center">Relatório Gerado!</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 text-center max-w-[280px] mb-8 font-medium">
               O download foi iniciado. Acesse a <strong className="text-emerald-600 dark:text-emerald-400">pasta de downloads</strong> do seu dispositivo para abrir o arquivo.
             </p>

@@ -1,3 +1,6 @@
+// src/components/dashboard/ProjectionChart.tsx
+// Projeção de cenários (12 meses: otimista/realista/pessimista) usada em Análises.
+// Distinto de `src/components/ProjectionChart.tsx`, que exibe projeção diária de caixa na Home.
 'use client'
 
 import React, { useMemo } from 'react'

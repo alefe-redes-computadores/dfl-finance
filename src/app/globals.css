@@ -3,7 +3,12 @@
 @tailwind utilities;
 
 :root {
-  --app-background: #f8f9fa;
+  --app-background: #f7f6f2;
+  --app-surface: #ffffff;
+  --app-surface-elevated: #efece5;
+  --dfl-certim: #0f766e;
+  --dfl-company: #b45309;
+  --dfl-personal: #1d4ed8;
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
@@ -11,7 +16,12 @@
 }
 
 html.dark {
-  --app-background: #0f172a;
+  --app-background: #0e151b;
+  --app-surface: #131c24;
+  --app-surface-elevated: #1a252f;
+  --dfl-certim: #50c9a0;
+  --dfl-company: #e9b65f;
+  --dfl-personal: #79b4f8;
   color-scheme: dark;
   background: var(--app-background);
 }
@@ -526,7 +536,7 @@ html[data-native-shell='true'] .app-header {
     @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-[16px] border border-white bg-white text-slate-800 shadow-sm shadow-slate-200/50 transition active:scale-95 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:shadow-none;
   }
   .app-premium-title {
-    @apply text-[22px] font-black tracking-[-0.035em] text-slate-950 dark:text-white;
+    @apply text-[22px] font-semibold tracking-[-0.025em] text-slate-950 dark:text-white;
   }
   .app-premium-subtitle {
     @apply mt-0.5 text-[12px] font-medium text-slate-500 dark:text-slate-400;
@@ -750,3 +760,32 @@ html.dark .app-page[data-r470-surface="premium"] > .page-transition > :where(mai
 /* FIN-P01: scoped density, touch targets preserved; reduced motion also covers portals. */
 html[data-finance-density="compact"] [data-finance-list-row] { padding-block: .5rem; min-height: 44px; }
 html[data-finance-motion="reduced"] *, html[data-finance-motion="reduced"] *::before, html[data-finance-motion="reduced"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+
+/* DFL_FINANCE_GOLD_INTERACTION_C146_C148 */
+@keyframes dfl-field-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(2px); }
+}
+
+.dfl-field-shake {
+  animation: dfl-field-shake 220ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.app-field-required-mark {
+  color: #dc2626;
+  margin-left: 2px;
+}
+
+.dark .app-field-required-mark {
+  color: #f08087;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dfl-field-shake {
+    animation: none !important;
+  }
+}
+/* DFL_FINANCE_GOLD_INTERACTION_C146_C148_END */

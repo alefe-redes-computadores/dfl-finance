@@ -73,7 +73,7 @@ function SectionHeader({
       </div>
 
       <div className="min-w-0 flex-1">
-        <h2 className="text-[15px] font-black tracking-[-0.02em] text-slate-900 dark:text-slate-100">
+        <h2 className="text-[15px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">
           {title}
         </h2>
         {description && (
@@ -97,7 +97,7 @@ function FieldShell({
 }) {
   return (
     <div className="space-y-2.5">
-      <label className="block text-[12px] font-extrabold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+      <label className="block text-[12px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
         {label}
       </label>
       {children}
@@ -227,7 +227,7 @@ function NewBudgetContent() {
           <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50 text-red-500 dark:bg-red-900/20 dark:text-red-400">
             <Icons.Tag size={32} />
           </div>
-          <h2 className="text-[24px] font-black tracking-[-0.03em] text-slate-900 dark:text-slate-100">
+          <h2 className="text-[24px] font-bold tracking-[-0.03em] text-slate-900 dark:text-slate-100">
             Orçamento não encontrado
           </h2>
           <p className="mt-2 max-w-xs text-[14px] leading-6 text-slate-500 dark:text-slate-400">
@@ -324,10 +324,10 @@ function NewBudgetContent() {
           </button>
 
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-extrabold uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">
               Orçamentos
             </p>
-            <h1 className="mt-0.5 text-[27px] font-black tracking-[-0.04em] text-slate-900 dark:text-slate-100">
+            <h1 className="mt-0.5 text-[27px] font-bold tracking-[-0.04em] text-slate-900 dark:text-slate-100">
               {isEditing ? 'Editar orçamento' : 'Novo orçamento'}
             </h1>
             <p className="mt-1 text-[13px] leading-5 text-slate-500 dark:text-slate-400">
@@ -341,7 +341,7 @@ function NewBudgetContent() {
         <Card className="mb-3 overflow-hidden border-teal-200/60 dark:border-teal-900/40">
           <div className="bg-gradient-to-br from-teal-50/80 via-white/60 to-white/40 px-4 py-3 dark:from-teal-950/30 dark:via-slate-900/80 dark:to-slate-900">
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-teal-700 dark:text-teal-400">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-700 dark:text-teal-400">
                 Resumo
               </p>
               <span
@@ -361,7 +361,7 @@ function NewBudgetContent() {
                 <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-teal-600/70 dark:text-teal-400/70">
                   Valor
                 </p>
-                <p className="mt-1 text-[16px] font-black tracking-[-0.02em] text-slate-900 dark:text-slate-100">
+                <p className="mt-1 text-[16px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">
                   R$ {amountNum.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
               </div>
@@ -370,7 +370,7 @@ function NewBudgetContent() {
                 <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-teal-600/70 dark:text-teal-400/70">
                   Período
                 </p>
-                <p className="mt-1 text-[14px] font-black tracking-[-0.02em] text-slate-900 dark:text-slate-100">
+                <p className="mt-1 text-[14px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">
                   {previewPeriodLabel}
                 </p>
               </div>
@@ -379,7 +379,7 @@ function NewBudgetContent() {
                 <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-teal-600/70 dark:text-teal-400/70">
                   Acumula
                 </p>
-                <p className="mt-1 text-[14px] font-black tracking-[-0.02em] text-slate-900 dark:text-slate-100">
+                <p className="mt-1 text-[14px] font-bold tracking-[-0.02em] text-slate-900 dark:text-slate-100">
                   {accumulate ? 'Sim' : 'Não'}
                 </p>
               </div>
@@ -441,14 +441,14 @@ function NewBudgetContent() {
                 helper="Informe o valor total previsto para este orçamento."
               >
                 <div className="flex h-12 items-center gap-3 rounded-[16px] border border-slate-200 bg-slate-50 px-4 transition focus-within:border-teal-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-teal-500/10 dark:border-slate-800 dark:bg-slate-950">
-                  <span className="text-[15px] font-black text-slate-400 dark:text-slate-500">R$</span>
+                  <span className="text-[15px] font-bold text-slate-400 dark:text-slate-500">R$</span>
                   <MoneyInput
                     value={amountNum}
                     onChange={(num) => {
                       setAmountNum(num)
                     }}
                     placeholder="0,00"
-                    className="w-full bg-transparent text-[18px] font-black tracking-[-0.02em] text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
+                    className="w-full bg-transparent text-[18px] font-bold tracking-[-0.02em] text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
                   />
                 </div>
               </FieldShell>
@@ -542,7 +542,7 @@ function NewBudgetContent() {
                         setPeriod(p.key)
                       }}
                       className={cn(
-                        'h-10 rounded-[14px] px-2 text-[12px] font-black tracking-[-0.01em] transition-all active:scale-[0.98]',
+                        'h-10 rounded-[14px] px-2 text-[12px] font-bold tracking-[-0.01em] transition-all active:scale-[0.98]',
                         period === p.key
                           ? 'bg-white text-teal-700 shadow-sm dark:bg-slate-900 dark:text-teal-400'
                           : 'text-slate-500 dark:text-slate-400'
@@ -614,7 +614,7 @@ function NewBudgetContent() {
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="flex h-12 flex-[1.3] items-center justify-center gap-2 rounded-[17px] bg-teal-600 px-5 text-[14px] font-black text-white shadow-[0_12px_30px_rgba(20,184,166,0.28)] transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-12 flex-[1.3] items-center justify-center gap-2 rounded-[17px] bg-teal-600 px-5 text-[14px] font-bold text-white shadow-[0_12px_30px_rgba(20,184,166,0.28)] transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
             {saving ? 'Salvando...' : isEditing ? 'Salvar alterações' : 'Criar orçamento'}
@@ -638,10 +638,10 @@ function NewBudgetContent() {
 
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
                       Seleção
                     </p>
-                    <h3 className="mt-1 text-[20px] font-black tracking-[-0.03em] text-slate-900 dark:text-slate-100">
+                    <h3 className="mt-1 text-[20px] font-bold tracking-[-0.03em] text-slate-900 dark:text-slate-100">
                       Categoria
                     </h3>
                   </div>

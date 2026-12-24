@@ -93,7 +93,7 @@ export default function FinancialHealthPage() {
           <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
             Inteligência financeira · V176
           </p>
-          <h1 className="text-[19px] font-black text-slate-950 dark:text-white">
+          <h1 className="text-[19px] font-bold text-slate-950 dark:text-white">
             Saúde Financeira
           </h1>
         </div>
@@ -185,7 +185,7 @@ export default function FinancialHealthPage() {
                       <h3 className="mt-0.5 text-[13px] font-bold text-slate-900 dark:text-white">
                         {signal.title}
                       </h3>
-                      <p className="mt-1 break-words text-[21px] font-black tabular-nums text-slate-900 dark:text-white">
+                      <p className="mt-1 break-words text-[21px] font-bold tabular-nums text-slate-900 dark:text-white">
                         {signal.value}
                       </p>
                       <p className="mt-2 text-[11px] leading-5 text-slate-600 dark:text-slate-300">

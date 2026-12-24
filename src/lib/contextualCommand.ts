@@ -12,7 +12,7 @@ export type ContextualCommandConfig = {
 }
 export const CONTEXTUAL_COMMAND: Record<ContextualCommandScope, ContextualCommandConfig> = {
   home: {
-    eyebrow: 'DFL Comando',
+    eyebrow: 'Certim',
     examples: ['Nova despesa', 'Novo cartão', 'Criar meta', 'Cadastrar conta', 'Nova receita', 'Nova assinatura', 'Novo orçamento', 'Adicionar contato', 'Ver pendências', 'Abrir planejamento', 'Novo empréstimo', 'Ver cartões'],
     shortcuts: [
       { label: 'Nova despesa', kind: 'route', value: '/transactions/new?type=expense' },

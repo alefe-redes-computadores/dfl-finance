@@ -102,7 +102,7 @@ export default function FinancialTrendsPage() {
           <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
             Inteligência financeira · V177
           </p>
-          <h1 className="text-[19px] font-black text-slate-950 dark:text-white">
+          <h1 className="text-[19px] font-bold text-slate-950 dark:text-white">
             Tendências Financeiras
           </h1>
         </div>
@@ -126,7 +126,7 @@ export default function FinancialTrendsPage() {
                 Confiança do histórico
               </h2>
             </div>
-            <p className="mt-3 text-[26px] font-black text-slate-900 dark:text-white">
+            <p className="mt-3 text-[26px] font-bold text-slate-900 dark:text-white">
               {result.monthsWithRecords}/6
             </p>
             <p className="text-[12px] leading-5 text-slate-500">
@@ -228,7 +228,7 @@ export default function FinancialTrendsPage() {
                   <h3 className="mt-2 text-[13px] font-bold text-slate-900 dark:text-white">
                     {signal.title}
                   </h3>
-                  <p className="mt-1 break-words text-[20px] font-black text-slate-900 dark:text-white">
+                  <p className="mt-1 break-words text-[20px] font-bold text-slate-900 dark:text-white">
                     {signal.value}
                   </p>
                   <p className="mt-2 text-[11px] leading-5 text-slate-600 dark:text-slate-300">

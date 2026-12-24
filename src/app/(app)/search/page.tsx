@@ -209,7 +209,7 @@ function SearchCommandRow({
         <Icon size={18} />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-extrabold text-slate-800 dark:text-slate-100">
+        <p className="truncate text-[13px] font-semibold text-slate-800 dark:text-slate-100">
           {command.title}
         </p>
         <p className="mt-0.5 truncate text-[10.5px] font-medium text-slate-400">
@@ -298,13 +298,13 @@ function SearchResultRow({
 
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 truncate text-[14px] font-extrabold tracking-[-0.01em] text-slate-900 dark:text-slate-50">
+          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-50">
             {item.title}
           </p>
 
           {typeof item.amount === 'number' && (
             <span
-              className={`shrink-0 text-[13px] font-black tabular-nums tracking-[-0.02em] ${amountClass}`}
+              className={`shrink-0 text-[13px] font-bold tabular-nums tracking-[-0.02em] ${amountClass}`}
             >
               {amountPrefix}
               {money.format(Math.abs(item.amount))}
@@ -763,7 +763,7 @@ export default function Page() {
             >
               <SlidersHorizontal size={16} />
               {activeFilters.length > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-slate-950 px-1 text-[9px] font-black text-white dark:border-slate-900 dark:bg-white dark:text-slate-950">
+                <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-slate-950 px-1 text-[9px] font-bold text-white dark:border-slate-900 dark:bg-white dark:text-slate-950">
                   {activeFilters.length}
                 </span>
               )}
@@ -775,7 +775,7 @@ export default function Page() {
               <button
                 type="button"
                 onClick={() => setFiltersOpen(true)}
-                className="shrink-0 rounded-full bg-teal-50 px-3 py-1.5 text-[11px] font-extrabold text-teal-700 active:scale-[0.98] dark:bg-teal-950/40 dark:text-teal-300"
+                className="shrink-0 rounded-full bg-teal-50 px-3 py-1.5 text-[11px] font-semibold text-teal-700 active:scale-[0.98] dark:bg-teal-950/40 dark:text-teal-300"
               >
                 {activeFilterLabels.length === 1
                   ? activeFilterLabels[0]
@@ -801,7 +801,7 @@ export default function Page() {
         {!smartDraft && navigationIntent && (
           <section aria-label="Navegacao financeira reconhecida" className="mb-4 rounded-[22px] border border-amber-400/25 bg-white p-3.5 shadow-sm dark:border-amber-400/20 dark:bg-slate-900/90">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <span className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Comando de navegação entendido</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-700 dark:text-amber-300">Comando de navegação entendido</span>
               <span className="text-[10px] font-semibold text-slate-400">Sem alterações financeiras</span>
             </div>
             <p className="text-[13px] leading-5 text-slate-500 dark:text-slate-400">{navigationIntent.description}</p>
@@ -815,19 +815,19 @@ export default function Page() {
         {smartDraft && (
           <section aria-label="Previa de lancamento inteligente" className="mb-4 rounded-[23px] border border-teal-500/25 bg-white p-4 shadow-sm dark:bg-slate-800/90">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-teal-700 dark:text-teal-300">
+              <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
                 <CircleDollarSign size={15} /> Lancamento entendido
               </span>
               <span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">Nao salvo</span>
             </div>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-[15px] font-extrabold text-slate-900 dark:text-slate-100">{smartDraft.description}</p>
+                <p className="truncate text-[15px] font-semibold text-slate-900 dark:text-slate-100">{smartDraft.description}</p>
                 <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {smartDraft.type === 'income' ? 'Receita' : 'Despesa'} • {smartDraft.paid ? 'Realizada' : 'Pendente'} • {formatDate(smartDraft.date)}
                 </p>
               </div>
-              <span className={`shrink-0 text-[17px] font-black tabular-nums ${smartDraft.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+              <span className={`shrink-0 text-[17px] font-bold tabular-nums ${smartDraft.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                 {money.format(smartDraft.amount)}
               </span>
             </div>
@@ -839,7 +839,7 @@ export default function Page() {
             <button
               type="button"
               onClick={() => { vibrate([10]); router.push(smartDraftUrl(smartDraft)) }}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[15px] bg-teal-700 px-4 text-[12px] font-extrabold text-white transition active:scale-[0.98] dark:bg-teal-600"
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[15px] bg-teal-700 px-4 text-[12px] font-semibold text-white transition active:scale-[0.98] dark:bg-teal-600"
             >
               Revisar no cadastro completo <ChevronRight size={16} />
             </button>
@@ -869,7 +869,7 @@ export default function Page() {
         {!trimmedQuery && (
           <section aria-label="Ideias para experimentar" className="mb-4 rounded-[23px] border border-teal-500/15 bg-white/90 p-3.5 shadow-[0_8px_28px_rgba(13,148,136,0.06)] dark:border-teal-400/15 dark:bg-slate-900/90">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-[11px] font-extrabold text-slate-800 dark:text-slate-200">Experimente um comando de verdade</p>
+              <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">Experimente um comando de verdade</p>
               <button type="button" onClick={() => { vibrate([4]); setStarterOffset(value => (value + 3) % 12) }}
                 className="min-h-8 rounded-lg px-2 text-[10px] font-bold text-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:text-teal-300">
                 Outras ideias
@@ -890,7 +890,7 @@ export default function Page() {
         {commands.length > 0 && (
           <section className="mt-1 mb-4">
             <div className="mb-2 flex items-center justify-between px-1">
-              <p className="text-[10px] font-black uppercase tracking-[0.12em] text-teal-600 dark:text-teal-400">
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-teal-600 dark:text-teal-400">
                 {trimmedQuery ? 'Ações entendidas' : 'Ações rápidas'}
               </p>
               <p className="text-[9.5px] font-semibold text-slate-400">
@@ -965,7 +965,7 @@ export default function Page() {
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-[20px] bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400">
               <Search size={24} />
             </div>
-            <p className="text-[15px] font-extrabold text-slate-800 dark:text-slate-200">
+            <p className="text-[15px] font-semibold text-slate-800 dark:text-slate-200">
               Seu Command Center financeiro
             </p>
             <p className="mt-1.5 max-w-xs text-[12px] leading-5 text-slate-500 dark:text-slate-500">
@@ -978,7 +978,7 @@ export default function Page() {
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-[20px] bg-amber-500/10 text-amber-500">
               <Search size={24} />
             </div>
-            <p className="text-[15px] font-extrabold text-slate-800 dark:text-slate-200">
+            <p className="text-[15px] font-semibold text-slate-800 dark:text-slate-200">
               A busca não respondeu
             </p>
             <p className="mt-1.5 text-[12px] text-slate-500">
@@ -987,7 +987,7 @@ export default function Page() {
             <button
               type="button"
               onClick={() => setSearchAttempt((current) => current + 1)}
-              className="mt-4 rounded-full bg-teal-600 px-5 py-2.5 text-[12px] font-extrabold text-white active:scale-95"
+              className="mt-4 rounded-full bg-teal-600 px-5 py-2.5 text-[12px] font-semibold text-white active:scale-95"
             >
               Tentar novamente
             </button>
@@ -1004,7 +1004,7 @@ export default function Page() {
                 <Search size={20} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <h2 className="text-[14px] font-extrabold text-slate-900 dark:text-slate-100">
+                <h2 className="text-[14px] font-semibold text-slate-900 dark:text-slate-100">
                   {items.length > 0 && activeFilters.length > 0 ? 'Vamos ajustar os filtros' : 'Não encontrei registros para esta frase'}
                 </h2>
                 <p className="mt-1 text-[11.5px] leading-[1.6] text-slate-500 dark:text-slate-400">
@@ -1021,13 +1021,13 @@ export default function Page() {
               </button>
             ) : (
               <div className="mt-4">
-                <p className="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">Caminhos que podem ajudar</p>
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">Caminhos que podem ajudar</p>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {recoveryActions.map(action => (
                     <button key={action.id} type="button" onClick={() => { vibrate([8]); router.push(action.href) }}
                       className="flex min-h-[55px] items-center gap-2.5 rounded-[14px] border border-slate-200/70 bg-slate-50/70 px-3 text-left transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-slate-700/70 dark:bg-slate-800/60">
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[12px] font-extrabold text-slate-800 dark:text-slate-100">{action.title}</span>
+                        <span className="block text-[12px] font-semibold text-slate-800 dark:text-slate-100">{action.title}</span>
                         <span className="mt-0.5 block truncate text-[10px] text-slate-500 dark:text-slate-400">{action.detail}</span>
                       </span>
                       <ChevronRight size={15} className="shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
@@ -1045,7 +1045,7 @@ export default function Page() {
         ) : (
           <section className="mt-1">
             <div className="mb-2.5 flex items-center justify-between px-1">
-              <p className="text-[11px] font-black uppercase tracking-[0.12em] text-slate-400 dark:text-slate-600">
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-600">
                 Resultados
                 {searchElapsedMs !== null && <span className="ml-1 font-medium normal-case tracking-normal text-teal-600 dark:text-teal-400">· busca local em {searchElapsedMs} ms</span>}
               </p>
@@ -1068,7 +1068,7 @@ export default function Page() {
 
         <div className="mt-auto flex items-center justify-center gap-2 pt-8 text-[10px] font-semibold text-slate-400 dark:text-slate-700">
           <PiggyBank size={13} />
-          DFL Comando · dados locais · ações sempre revisadas
+          Certim · dados locais · ações sempre revisadas
         </div>
       </div>
 
@@ -1086,7 +1086,7 @@ export default function Page() {
 
             <div className="mb-4 flex items-start justify-between gap-3 px-1">
               <div>
-                <h2 className="text-[18px] font-black tracking-[-0.025em] text-slate-950 dark:text-white">
+                <h2 className="text-[18px] font-bold tracking-[-0.025em] text-slate-950 dark:text-white">
                   Onde buscar?
                 </h2>
                 <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
@@ -1098,7 +1098,7 @@ export default function Page() {
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-extrabold text-slate-600 active:scale-95 dark:bg-slate-800 dark:text-slate-300"
+                  className="rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-600 active:scale-95 dark:bg-slate-800 dark:text-slate-300"
                 >
                   Limpar
                 </button>
@@ -1131,7 +1131,7 @@ export default function Page() {
                     >
                       <FilterIcon size={17} />
                     </span>
-                    <span className="min-w-0 flex-1 text-[12px] font-extrabold leading-tight">
+                    <span className="min-w-0 flex-1 text-[12px] font-semibold leading-tight">
                       {option.label}
                     </span>
                     {selected && <Check size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />}
@@ -1146,7 +1146,7 @@ export default function Page() {
                 vibrate([8])
                 setFiltersOpen(false)
               }}
-              className="mt-4 flex h-12 w-full items-center justify-center rounded-[17px] bg-slate-950 text-[13px] font-black text-white transition active:scale-[0.99] dark:bg-white dark:text-slate-950"
+              className="mt-4 flex h-12 w-full items-center justify-center rounded-[17px] bg-slate-950 text-[13px] font-bold text-white transition active:scale-[0.99] dark:bg-white dark:text-slate-950"
             >
               Ver {visibleItems.length} {visibleItems.length === 1 ? 'resultado' : 'resultados'}
             </button>

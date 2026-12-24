@@ -126,7 +126,7 @@ function StatMiniCard({
         {icon}
         <span className="text-[11px] font-semibold">{label}</span>
       </div>
-      <div className="text-gray-800 dark:text-gray-100 font-black">
+      <div className="text-gray-800 dark:text-gray-100 font-bold">
         {value}
       </div>
     </div>
@@ -207,7 +207,7 @@ function FinancingHeroCard({
           <p className="text-[12px] font-semibold text-teal-50/90">
             Valor restante
           </p>
-          <p className="text-[36px] font-black tracking-tight leading-none mt-1">
+          <p className="text-[36px] font-bold tracking-tight leading-none mt-1">
             {formatCurrency(Math.max(0, remaining))}
           </p>
         </div>
@@ -299,7 +299,7 @@ function InstallmentItem({
 
         <div className="flex flex-col items-end gap-1.5 shrink-0">
           <span
-            className={`font-black text-[14px] ${
+            className={`font-bold text-[14px] ${
               isPaid
                 ? "text-teal-700 dark:text-teal-300"
                 : "text-gray-700 dark:text-gray-200"
@@ -516,7 +516,7 @@ function FinancingDetailContent() {
           >
             <ArrowLeft size={20} />
           </button>
-          <h1 className="text-lg font-black mt-4 text-gray-900 dark:text-gray-100">
+          <h1 className="text-lg font-bold mt-4 text-gray-900 dark:text-gray-100">
             Financiamento não encontrado
           </h1>
         </div>

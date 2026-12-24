@@ -76,7 +76,7 @@ export default function SpendingPulsePage() {
     <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#f7f8fa] px-4 pb-28 pt-3 dark:bg-slate-950">
       <header className="flex items-center gap-3">
         <button type="button" onClick={()=>router.push('/more')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 shadow-sm dark:bg-slate-800 dark:text-slate-200"><ArrowLeft size={19}/></button>
-        <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-teal-600 dark:text-teal-400">Planejamento inteligente</p><h1 className="text-[20px] font-black text-slate-900 dark:text-white">Ritmo Financeiro</h1></div>
+        <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-teal-600 dark:text-teal-400">Planejamento inteligente</p><h1 className="text-[20px] font-bold text-slate-900 dark:text-white">Ritmo Financeiro</h1></div>
         <span className="rounded-full bg-teal-50 px-2.5 py-1 text-[10px] font-semibold text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">V172</span>
       </header>
       <ContextToggle />

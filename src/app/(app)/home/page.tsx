@@ -1622,10 +1622,10 @@ function HomeContent() {
                     : `Ver contas. Disponível operacional: ${formatCurrency(operationalAvailable)}`}
                   className="min-w-0 rounded-[17px] bg-teal-50/70 p-3 text-left transition active:scale-[0.985] dark:bg-teal-500/10"
                 >
-                  <p className="text-[9px] font-black uppercase tracking-[0.1em] text-teal-700/70 dark:text-teal-400/70">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-teal-700/70 dark:text-teal-400/70">
                     Disponível operacional
                   </p>
-                  <p className={`mt-1 break-words text-[clamp(0.82rem,3.5vw,0.94rem)] font-black leading-tight tabular-nums ${
+                  <p className={`mt-1 break-words text-[clamp(0.82rem,3.5vw,0.94rem)] font-bold leading-tight tabular-nums ${
                     operationalAvailable < 0
                       ? 'text-red-600 dark:text-red-400'
                       : 'text-teal-800 dark:text-teal-300'
@@ -1645,10 +1645,10 @@ function HomeContent() {
                   aria-label={inboxSummary.accessible}
                   className="min-w-0 rounded-[17px] bg-violet-50/70 p-3 text-left transition active:scale-[0.985] dark:bg-violet-500/10"
                 >
-                  <p className="text-[9px] font-black uppercase tracking-[0.1em] text-violet-700/70 dark:text-violet-400/70">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-violet-700/70 dark:text-violet-400/70">
                     Inbox financeira
                   </p>
-                  <p className="mt-1 truncate text-[15px] font-black text-violet-800 dark:text-violet-300">
+                  <p className="mt-1 truncate text-[15px] font-bold text-violet-800 dark:text-violet-300">
                     {inboxSummary.title}
                   </p>
                   <p className="mt-1 text-[9.5px] leading-4 text-violet-700/60 dark:text-violet-400/60">
@@ -2552,13 +2552,13 @@ function HomeContent() {
         )}
       </header>
 
-      <section aria-label="DFL Comando financeiro" className="mb-3.5">
+      <section aria-label="Certim financeiro" className="mb-3.5">
         <ContextualCommandBar scope="home" />
       </section>
 
       <div className="mb-2.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase tracking-[0.12em] text-teal-700 dark:text-teal-400">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-teal-700 dark:text-teal-400">
             {isCurrentMonth ? 'Seu financeiro, agora' : 'Seu financeiro, no período'}
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">

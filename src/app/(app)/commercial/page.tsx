@@ -83,7 +83,7 @@ function StoreIdentity({ store }: { store: CommercialStore }) {
   const [failed, setFailed] = useState(false)
 
   return (
-    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-teal-500/10 text-xs font-black text-teal-600 dark:text-teal-300">
+    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-teal-500/10 text-xs font-bold text-teal-600 dark:text-teal-300">
       {store.logo_url && validLogo(store.logo_url) && !failed ? (
                 <img
           src={store.logo_url}
@@ -790,7 +790,7 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
           {platforms.map(platform => (
             <article key={platform.id} className="space-y-2 rounded-[20px] border border-slate-200/70 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/10 font-black text-teal-600 dark:text-teal-400">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/10 font-bold text-teal-600 dark:text-teal-400">
                   {platform.provider_key === 'ifood' ? 'iF' : platform.provider_key === '99food' ? '99' : <Layers3 size={18} />}
                 </div>
                 <div className="min-w-0 flex-1">

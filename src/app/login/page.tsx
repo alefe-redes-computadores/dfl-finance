@@ -111,7 +111,7 @@ export default function LoginPage() {
               className="h-[72px] w-[72px] object-contain drop-shadow-xl"
             />
           </div>
-          <h1 className="text-[26px] font-black text-gray-900 dark:text-white tracking-tight">DFL Finance</h1>
+          <h1 className="text-[26px] font-bold text-gray-900 dark:text-white tracking-tight">DFL Finance</h1>
           <p className="text-gray-500 dark:text-gray-400 text-[13px] font-medium mt-1 uppercase tracking-widest">Gestão Inteligente</p>
         </div>
 

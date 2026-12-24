@@ -10,7 +10,7 @@ import { NativeAuthProvider } from '@/contexts/NativeAuthContext'
 
 const poppins = Poppins({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-poppins',
   display: 'swap',
 })
@@ -95,7 +95,7 @@ export default function RootLayout({
                 var isDark = storedTheme === 'dark' ||
                   (!storedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches);
                 var root = document.documentElement;
-                var themeColor = isDark ? '#0f172a' : '#f8f9fa';
+                var themeColor = isDark ? '#0e151b' : '#f7f6f2';
 
                 root.classList.toggle('dark', isDark);
                 root.style.colorScheme = isDark ? 'dark' : 'light';

@@ -184,7 +184,7 @@ export default function AppUpdatesPage() {
         <div className="mb-3 flex items-center gap-2 text-teal-700 dark:text-teal-300">
           <Smartphone size={19}/><h2 className="text-[14px] font-bold">Versão instalada</h2>
         </div>
-        <p className="text-[23px] font-black tabular-nums text-slate-900 dark:text-slate-50">
+        <p className="text-[23px] font-bold tabular-nums text-slate-900 dark:text-slate-50">
           {android === null ? 'Verificando…' : android ? (installedBuild !== null ? `APK #${installedBuild}` : 'APK não identificado') : 'PWA / navegador'}
         </p>
         <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
@@ -208,7 +208,7 @@ export default function AppUpdatesPage() {
         {state === 'ready' && !latest && <p className="text-[12px] text-slate-500">Nenhum APK válido disponível no momento. Não oferecemos Actions que falharam ou artefatos expirados.</p>}
         {latest && (
           <>
-            <p className="text-[21px] font-black tabular-nums text-slate-900 dark:text-white">Build #{latest.build}</p>
+            <p className="text-[21px] font-bold tabular-nums text-slate-900 dark:text-white">Build #{latest.build}</p>
             <p className="text-[12px] leading-5 text-slate-500 dark:text-slate-400">
               {latest.expiresAt ? <>Download disponível até <strong className="text-slate-700 dark:text-slate-200">{formatApkExpiry(latest.expiresAt)}</strong> (Brasília).</> : 'APK direto publicado no canal de versões, sem expiração de artefato temporário.'}
             </p>
@@ -284,13 +284,13 @@ export default function AppUpdatesPage() {
 
       <section aria-label="Novidades recentes do Finance" className="space-y-3 rounded-[23px] border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
         <div>
-          <h2 className="text-[14px] font-black text-slate-900 dark:text-white">O que mudou no Finance</h2>
+          <h2 className="text-[14px] font-bold text-slate-900 dark:text-white">O que mudou no Finance</h2>
           <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">Histórico das melhorias recentes. O build instalado e o último APK disponível são exibidos acima.</p>
         </div>
         {FINANCE_RELEASE_NOTES.map((entry, index) => (
           <details key={entry.version} open={index === 0} className="rounded-[16px] border border-slate-200/80 bg-slate-50/60 px-3 py-3 dark:border-slate-700 dark:bg-slate-900/60">
             <summary className="cursor-pointer list-none text-[12px] font-bold text-slate-900 dark:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500">
-              <span className="font-black text-teal-700 dark:text-teal-300">{entry.version}</span> · {entry.title}
+              <span className="font-bold text-teal-700 dark:text-teal-300">{entry.version}</span> · {entry.title}
             </summary>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-[11px] leading-5 text-slate-600 dark:text-slate-300">
               {entry.changes.map(change => <li key={change}>{change}</li>)}
