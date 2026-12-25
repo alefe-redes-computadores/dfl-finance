@@ -114,7 +114,7 @@ export function answerFinancialReadOnlyQuestion(
   const chosen = categoryName ? categories.find(item => fold(item.name) === categoryName) : null
   if (categoryName && !chosen) return {
     ...zero, state: 'missing-category', title: 'Categoria não identificada',
-    detail: 'Não encontrei uma categoria com esse nome neste contexto. Confira o nome ou converse com o Gemini.',
+    detail: 'Não encontrei uma categoria com esse nome neste contexto. Confira o nome em Categorias.',
   }
   const selected = chosen ? realized.filter(tx => tx.category_id === chosen.id && isExpenseTransaction(tx))
     : question.kind === 'income' ? realized.filter(tx => tx.type === 'income')

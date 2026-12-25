@@ -230,7 +230,7 @@ export default function SubscriptionsPage() {
             <CertimContextualCard
               className="mb-3"
               form="compact"
-              title={`${pendingCount} ${pendingCount === 1 ? 'assinatura aguardando sincronização' : 'assinaturas aguardando sincronização'}`}
+              title={`${pendingCount} ${pendingCount === 1 ? 'alteração aguardando sincronização' : 'alterações aguardando sincronização'}`}
             />
           ) : statusCounts.active > 0 ? (
             <CertimContextualCard

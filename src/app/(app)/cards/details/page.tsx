@@ -710,87 +710,122 @@ function CardDetailContent() {
       </div>
 
       {showPayModal && createPortal(
-        <div
-          className="fixed inset-0 z-[600] flex items-end justify-center"
-          onClick={() => setShowPayModal(false)}
-        >
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity" />
+        (() => {
+          const payerAccount = ((localAccounts || []) as any[]).find(
+            (account) => account.id === card?.payment_account_id
+          )
+          const payerBalanceCents = Math.round((Number(payerAccount?.balance) || 0) * 100)
+          const invoiceCents = Math.round((Number(openFatura) || 0) * 100)
+          const remainingAfterCents = payerBalanceCents - invoiceCents
 
-          <div
-            className="relative w-full max-w-lg rounded-t-[32px] bg-white p-6 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] animate-in slide-in-from-bottom-8 duration-300 dark:bg-slate-800"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto mb-6 h-1.5 w-12 rounded-full bg-gray-200 dark:bg-slate-700" />
-
-            <div className="mb-6 flex items-center justify-between">
-              <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100">
-                Pagar fatura
-              </h3>
-
-              <button
-                onClick={() => {
-                  vibrate([5])
-                  setShowPayModal(false)
-                }}
-                className="rounded-full bg-gray-100 p-2 text-gray-400 active:scale-95 dark:bg-slate-700"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="mb-4 rounded-[24px] border border-gray-100 bg-gray-50 p-5 dark:border-slate-700/50 dark:bg-slate-700/40">
-              <div className="mb-3 flex items-center justify-between gap-4">
-                <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
-                  Cartão
-                </span>
-                <span className="text-[14px] font-semibold text-gray-800 dark:text-gray-200">
-                  {card.name}
-                </span>
-              </div>
-
-              <div className="mb-3 flex items-center justify-between gap-4">
-                <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
-                  Vencimento
-                </span>
-                <span className="text-[14px] font-semibold text-gray-800 dark:text-gray-200">
-                  Dia {card.due_day}
-                </span>
-              </div>
-
-              <div className="my-3 h-px w-full bg-gray-200 dark:bg-slate-600" />
-
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-[13px] font-medium text-gray-500 dark:text-gray-400">
-                  Valor da fatura
-                </span>
-                <span className="text-[22px] font-bold tracking-tight text-red-500">
-                  {formatCurrency(openFatura)}
-                </span>
-              </div>
-            </div>
-
-            <p className="mb-6 px-2 text-center text-[13px] font-medium leading-relaxed text-gray-500 dark:text-gray-400">
-              O valor será debitado da conta selecionada. As compras originais passam
-              a compor suas despesas realizadas sem duplicar o pagamento da fatura.
-            </p>
-
-            <button
-              onClick={() => {
-                vibrate([10, 50])
-                handlePayFatura()
-              }}
-              disabled={paying}
-              className="flex w-full items-center justify-center gap-2 rounded-[24px] bg-teal-600 py-4 text-[16px] font-bold text-white shadow-lg shadow-teal-600/30 transition-all active:scale-[0.98] disabled:opacity-50 hover:bg-teal-700"
+          return (
+            <div
+              className="fixed inset-0 z-[600] flex items-end justify-center"
+              onClick={() => setShowPayModal(false)}
             >
-              {paying ? (
-                <Loader2 size={22} className="animate-spin" />
-              ) : (
-                <CheckCircle2 size={22} />
-              )}
-              {paying ? 'Processando...' : 'Confirmar pagamento'}
-            </button>
-          </div>
-        </div>,
+              <div className="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity" />
+
+              <div
+                className="relative w-full max-w-lg rounded-t-[32px] bg-white p-6 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] animate-in slide-in-from-bottom-8 duration-300 dark:bg-slate-800"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mx-auto mb-6 h-1.5 w-12 rounded-full bg-gray-200 dark:bg-slate-700" />
+
+                <div className="mb-6 flex items-center justify-between">
+                  <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100">
+                    Pagar fatura
+                  </h3>
+
+                  <button
+                    type="button"
+                    aria-label="Fechar pagamento de fatura"
+                    onClick={() => {
+                      vibrate([5])
+                      setShowPayModal(false)
+                    }}
+                    className="rounded-full bg-gray-100 p-2 text-gray-400 active:scale-95 dark:bg-slate-700"
+                  >
+                    <X size={20} />
+                  </button>
+                </div>
+
+                <div className="mb-4 rounded-[24px] border border-gray-100 bg-gray-50 p-5 dark:border-slate-700/50 dark:bg-slate-700/40">
+                  <div className="mb-3 flex items-center justify-between gap-4">
+                    <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
+                      Cartão
+                    </span>
+                    <span className="text-[14px] font-semibold text-gray-800 dark:text-gray-200">
+                      {card.name}
+                    </span>
+                  </div>
+
+                  <div className="mb-3 flex items-center justify-between gap-4">
+                    <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
+                      Vencimento
+                    </span>
+                    <span className="text-[14px] font-semibold text-gray-800 dark:text-gray-200">
+                      Dia {card.due_day}
+                    </span>
+                  </div>
+
+                  <div className="mb-3 flex items-center justify-between gap-4">
+                    <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
+                      Conta pagadora
+                    </span>
+                    <span className={`text-[14px] font-semibold ${payerAccount ? 'text-gray-800 dark:text-gray-200' : 'text-amber-600 dark:text-amber-400'}`}>
+                      {payerAccount ? payerAccount.name : 'Não definida'}
+                    </span>
+                  </div>
+
+                  {payerAccount && (
+                    <div className="mb-3 flex items-center justify-between gap-4">
+                      <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
+                        Saldo previsto após pago
+                      </span>
+                      <span className={`text-[14px] font-semibold ${remainingAfterCents < 0 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                        {formatCurrency(remainingAfterCents / 100)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="my-3 h-px w-full bg-gray-200 dark:bg-slate-600" />
+
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-[13px] font-medium text-gray-500 dark:text-gray-400">
+                      Valor integral da fatura
+                    </span>
+                    <span className="text-[22px] font-bold tracking-tight text-red-500">
+                      {formatCurrency(openFatura)}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="mb-6 px-2 text-center text-[13px] font-medium leading-relaxed text-gray-500 dark:text-gray-400">
+                  {payerAccount
+                    ? 'Pagamento integral debitado da conta acima. As compras originais não são duplicadas como despesa.'
+                    : 'Vincule uma conta pagadora nas configurações deste cartão para concluir o pagamento.'}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    vibrate([10, 50])
+                    handlePayFatura()
+                  }}
+                  disabled={paying || !payerAccount}
+                  className="flex w-full items-center justify-center gap-2 rounded-[24px] bg-teal-600 py-4 text-[16px] font-bold text-white shadow-lg shadow-teal-600/30 transition-all active:scale-[0.98] disabled:opacity-50 hover:bg-teal-700"
+                >
+                  {paying ? (
+                    <Loader2 size={22} className="animate-spin" />
+                  ) : (
+                    <CheckCircle2 size={22} />
+                  )}
+                  {paying ? 'Processando...' : 'Confirmar pagamento'}
+                </button>
+              </div>
+            </div>
+          )
+        })(),
         document.body
       )}
     </div>

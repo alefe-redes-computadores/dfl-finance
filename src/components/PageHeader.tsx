@@ -4,6 +4,7 @@ import React from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronLeft, Search, Sparkles, X } from 'lucide-react'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
+import { HmlEnvironmentBadge } from '@/components/HmlEnvironmentBadge'
 
 export type PageHeaderVariant = 'home' | 'destination' | 'internal' | 'form' | 'selector'
 
@@ -95,6 +96,11 @@ export default function PageHeader({
         borderless ? '' : 'border-b border-black/5 dark:border-white/[0.07]'
       } ${className}`}
     >
+      {(variant === 'home' || variant === 'destination') && (
+        <div className="mx-auto mb-1 flex w-full max-w-2xl">
+          <HmlEnvironmentBadge className="px-2 py-0.5 text-[10px]" />
+        </div>
+      )}
       <div className="mx-auto flex min-h-10 w-full max-w-2xl items-center justify-between gap-2 min-[360px]:gap-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2 min-[360px]:gap-2.5">
           {showBack && (

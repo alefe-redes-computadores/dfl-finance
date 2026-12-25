@@ -1270,11 +1270,11 @@ function EditTransactionContent() {
           <div className="w-10 flex justify-end">
             {!isNew && (
               <button
+                type="button"
+                aria-label="Excluir movimentação"
                 onClick={() => {
                   vibrate([10])
-                  hasSeries
-                    ? setShowDeleteModal(true)
-                    : confirmDelete('single')
+                  setShowDeleteModal(true)
                 }}
                 className="h-10 w-10 rounded-full flex items-center justify-center text-red-500 active:scale-95 transition-transform"
               >
@@ -2013,11 +2013,15 @@ function EditTransactionContent() {
           <div className="relative w-full max-w-lg bg-white dark:bg-slate-800 rounded-t-[24px] p-6 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] animate-in slide-in-from-bottom-8 duration-300" onClick={(e) => e.stopPropagation()}>
             <div className="app-sheet-handle" />
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-[20px] text-gray-800 dark:text-gray-100">Excluir transação</h3>
-              <button onClick={() => setShowDeleteModal(false)} className="text-gray-400 bg-gray-100 dark:bg-slate-700 p-2.5 rounded-full active:scale-95"><X size={20} /></button>
+              <h3 className="font-bold text-[20px] text-gray-800 dark:text-gray-100">
+                {hasSeries ? 'Excluir série' : 'Excluir movimentação'}
+              </h3>
+              <button type="button" aria-label="Fechar" onClick={() => setShowDeleteModal(false)} className="text-gray-400 bg-gray-100 dark:bg-slate-700 p-2.5 rounded-full active:scale-95"><X size={20} /></button>
             </div>
             <p className="text-[14px] font-medium text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
-              {seriesKind === 'installments' ? (
+              {!hasSeries ? (
+                <>Deseja excluir esta movimentação? O saldo e os vínculos serão recalculados imediatamente.</>
+              ) : seriesKind === 'installments' ? (
                 <>
                   Esta transação faz parte de um parcelamento de <strong>{tx?.total_installments}</strong> parcelas. Como deseja prosseguir?
                 </>
@@ -2027,20 +2031,31 @@ function EditTransactionContent() {
                 </>
               )}
             </p>
-            <div className="space-y-3 pb-6">
-              <button onClick={() => { vibrate([10]); confirmDelete('single'); }} className="w-full p-4 bg-gray-50 dark:bg-slate-700/50 rounded-[20px] text-left hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors active:scale-[0.98]">
-                <p className="font-bold text-[15px] text-gray-800 dark:text-gray-200">Apenas esta ocorrência</p>
-                <p className="text-[12px] font-medium text-gray-500 mt-0.5">As demais ocorrências continuam existindo.</p>
-              </button>
-              <button onClick={() => { vibrate([10]); confirmDelete('future'); }} className="w-full p-4 bg-orange-50 dark:bg-orange-900/20 rounded-[20px] text-left hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-colors active:scale-[0.98]">
-                <p className="font-bold text-[15px] text-orange-600 dark:text-orange-400">Esta e as próximas</p>
-                <p className="text-[12px] font-medium text-orange-600/70 dark:text-orange-400/70 mt-0.5">Exclui esta ocorrência e as seguintes da série.</p>
-              </button>
-              <button onClick={() => { vibrate([10, 50]); confirmDelete('all'); }} className="w-full p-4 bg-red-50 dark:bg-red-900/20 rounded-[20px] text-left hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors active:scale-[0.98]">
-                <p className="font-bold text-[15px] text-red-600 dark:text-red-400">Toda a série</p>
-                <p className="text-[12px] font-medium text-red-600/70 dark:text-red-400/70 mt-0.5">Exclui todas as ocorrências desta série.</p>
-              </button>
-            </div>
+            {!hasSeries ? (
+              <div className="flex gap-3 pb-6">
+                <button type="button" onClick={() => setShowDeleteModal(false)} className="flex-1 min-h-12 px-4 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200 rounded-[18px] font-semibold text-[15px] active:scale-[0.98]">
+                  Cancelar
+                </button>
+                <button type="button" onClick={() => { vibrate([10, 40]); confirmDelete('single'); }} className="flex-1 min-h-12 px-4 bg-red-600 text-white rounded-[18px] font-semibold text-[15px] active:scale-[0.98]">
+                  Confirmar exclusão
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3 pb-6">
+                <button type="button" onClick={() => { vibrate([10]); confirmDelete('single'); }} className="w-full p-4 bg-gray-50 dark:bg-slate-700/50 rounded-[20px] text-left hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors active:scale-[0.98]">
+                  <p className="font-bold text-[15px] text-gray-800 dark:text-gray-200">Apenas esta ocorrência</p>
+                  <p className="text-[12px] font-medium text-gray-500 mt-0.5">As demais ocorrências continuam existindo.</p>
+                </button>
+                <button type="button" onClick={() => { vibrate([10]); confirmDelete('future'); }} className="w-full p-4 bg-orange-50 dark:bg-orange-900/20 rounded-[20px] text-left hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-colors active:scale-[0.98]">
+                  <p className="font-bold text-[15px] text-orange-600 dark:text-orange-400">Esta e as próximas</p>
+                  <p className="text-[12px] font-medium text-orange-600/70 dark:text-orange-400/70 mt-0.5">Exclui esta ocorrência e as seguintes da série.</p>
+                </button>
+                <button type="button" onClick={() => { vibrate([10, 50]); confirmDelete('all'); }} className="w-full p-4 bg-red-50 dark:bg-red-900/20 rounded-[20px] text-left hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors active:scale-[0.98]">
+                  <p className="font-bold text-[15px] text-red-600 dark:text-red-400">Toda a série</p>
+                  <p className="text-[12px] font-medium text-red-600/70 dark:text-red-400/70 mt-0.5">Exclui todas as ocorrências desta série.</p>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

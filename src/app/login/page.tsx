@@ -8,6 +8,7 @@ import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { useNativeAuth } from '@/contexts/NativeAuthContext'
+import { HmlEnvironmentBadge } from '@/components/HmlEnvironmentBadge'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -94,9 +95,9 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center p-4 relative overflow-hidden transition-colors duration-300">
+    <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] flex items-center justify-center p-4 relative overflow-hidden transition-colors duration-300">
       
-      <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-teal-500/20 blur-[100px] rounded-full pointer-events-none" />
+      <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-emerald-500/15 blur-[100px] rounded-full pointer-events-none" />
       <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-blue-500/10 blur-[100px] rounded-full pointer-events-none" />
 
       <div className="w-full max-w-sm relative z-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -113,9 +114,12 @@ export default function LoginPage() {
           </div>
           <h1 className="text-[26px] font-bold text-gray-900 dark:text-white tracking-tight">DFL Finance</h1>
           <p className="text-gray-500 dark:text-gray-400 text-[13px] font-medium mt-1 uppercase tracking-widest">Gestão Inteligente</p>
+          <div className="mt-3 flex justify-center">
+            <HmlEnvironmentBadge />
+          </div>
         </div>
 
-        <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl rounded-[32px] p-6 shadow-[0_8px_30px_rgba(0,0,0,0.08)] border border-white/40 dark:border-slate-700/50">
+        <div className="bg-white/95 dark:bg-[#131C24]/95 backdrop-blur-xl rounded-[32px] p-6 shadow-[0_8px_30px_rgba(0,0,0,0.06)] border border-black/5 dark:border-white/10">
           <div className="space-y-4">
             
             <div className="relative">

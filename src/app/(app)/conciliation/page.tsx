@@ -272,7 +272,7 @@ export default function ConciliationPage() {
       <PageHeader
         variant="internal"
         title="Inbox financeira"
-        subtitle="Revise o que precisa da sua decisão"
+        subtitle="Revise pendências e confirmações · extrato bancário em Importar"
         onBack={() => router.push('/more')}
         backLabel="Voltar para Mais opções"
         certimHref="/search"

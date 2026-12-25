@@ -8,7 +8,7 @@ import {
   type FinancialTransactionLike,
 } from '@/lib/financialMetrics'
 
-export type Financial360Kind = 'comparison' | 'pending-expenses' | 'receivables' | 'open-invoices' | 'due'
+export type Financial360Kind = 'comparison' | 'pending-expenses' | 'receivables' | 'open-invoices' | 'due' | 'account-balance'
 export type Financial360Metric = 'expense' | 'income' | 'net'
 export type Financial360Context = 'dfl' | 'personal'
 export type Financial360Month = { start: string; end: string; label: string; key: string }
@@ -36,6 +36,7 @@ export type Financial360Answer = {
   items?: Financial360Item[]
 }
 export type Financial360Inputs = {
+  accounts?: readonly { id: string; context?: Financial360Context; name: string; balance: number; is_archived?: boolean }[]
   transactions?: readonly (FinancialTransactionLike & { id?: string; description?: string; due_date?: string | null; credit_card_id?: string | null; invoice_id?: string | null })[]
   invoices?: readonly { id: string; context?: Financial360Context; credit_card_id: string; due_date: string; total_amount: number; paid_amount: number; status: string }[]
   cards?: readonly { id: string; context?: Financial360Context; name: string }[]
@@ -113,6 +114,8 @@ export function interpretFinancialQuestion360(input: string, reference=new Date(
   }
   if(/^(?:(?:minhas? )?faturas? (?:em aberto|abertas?|pendentes?)|quais? (?:sao )?(?:as )?faturas? (?:em aberto|abertas|pendentes)|quanto (?:eu )?devo (?:de|em|nas?) faturas?|total (?:das? )?faturas? (?:abertas|em aberto))$/.test(q))
     return {kind:'open-invoices',title:'Faturas em aberto',description:'Valores restantes nas faturas cadastradas'}
+  if(/^(?:qual (?:e )?(?:o )?meu saldo(?: atual| total| em conta| disponivel)?|meu saldo(?: atual| total| em conta)?|saldo atual|saldo total|quanto (?:eu )?tenho(?: em conta| no banco| disponivel| agora)?)$/.test(q))
+    return {kind:'account-balance',title:'Saldo atual das contas',description:'Soma das contas ativas neste contexto'}
   if(/^(?:quanto (?:eu )?(?:tenho|falta) (?:para|pra|a) receber|quanto tenho (?:de )?valores? a receber|quem (?:me )?deve|valores? a receber|meus valores? a receber)$/.test(q))
     return {kind:'receivables',title:'Valores a receber',description:'Valores ainda não quitados no controle de devedores'}
   const pending=/^(?:quais? (?:sao )?(?:as )?)?(?:despesas?|pagamentos?|gastos?) pendentes?(?: (?:de|em|no|do) .+)?$|^quanto (?:tenho|ha|existe) (?:de )?(?:despesas?|pagamentos?|gastos?) pendentes?(?: (?:de|em|no|do) .+)?$/.test(q)
@@ -152,6 +155,16 @@ export function answerFinancialQuestion360(q:Financial360Question,input:Financia
     const items=list(valid.map(tx=>({id:tx.id??'',label:tx.description||'Despesa pendente',source:'Despesa',date:tx.due_date||tx.date||undefined,amount:moneyValue(tx.amount),href:tx.id?`/transactions/details?id=${encodeURIComponent(tx.id)}`:'/transactions'})))
     return {state:'ready',title:q.title,detail:`${q.description} · sem incluir compras de cartão já representadas por fatura.`,count:valid.length,total,items}
   }
+  if(q.kind==='account-balance') {
+    const active=(input.accounts??[]).filter(x=>(!x.context||x.context===context)&&!x.is_archived)
+    if(!active.length)return no('Nenhuma conta ativa encontrada neste contexto neste dispositivo.')
+    const totalCents=active.reduce((sum,acc)=>sum+Math.round((Number(acc.balance)||0)*100),0)
+    const items:Financial360Item[]=active
+      .map(acc=>({id:acc.id,label:acc.name||'Conta',source:'Conta ativa',amount:Math.round((Number(acc.balance)||0)*100)/100,href:`/accounts/details?id=${encodeURIComponent(acc.id)}`}))
+      .sort((a,b)=>(b.amount??0)-(a.amount??0))
+      .slice(0,6)
+    return {state:'ready',title:q.title,detail:`Saldo consolidado de ${active.length} ${active.length===1?'conta ativa':'contas ativas'} neste contexto (dados locais).`,count:active.length,total:totalCents/100,items}
+  }
   if(q.kind==='receivables') {
     const valid=(input.debts??[]).filter(x=>(!x.context||x.context===context)&&(x.status==='pending'||x.status==='partial')&&moneyValue(x.total_amount)-moneyValue(x.paid_amount)>0)
     if(!valid.length)return no('Nenhum valor a receber em aberto encontrado neste dispositivo.')
@@ -183,5 +196,5 @@ export function answerFinancialQuestion360(q:Financial360Question,input:Financia
 
 /** Rota de aprofundamento explícito; nunca grava valores ou altera contexto. */
 export function financial360Destination(q:Financial360Question):string {
-  switch(q.kind){case 'comparison':return '/analysis';case 'pending-expenses':return '/transactions';case 'receivables':return '/debts';case 'open-invoices':return '/cards';case 'due':return q.dueSource==='invoices'?'/cards':'/agenda'}
+  switch(q.kind){case 'comparison':return '/analysis';case 'pending-expenses':return '/transactions';case 'receivables':return '/debts';case 'open-invoices':return '/cards';case 'account-balance':return '/accounts';case 'due':return q.dueSource==='invoices'?'/cards':'/agenda'}
 }

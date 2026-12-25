@@ -47,8 +47,10 @@ const monthDays = (ym: string) => {
 /** O cartão entra na despesa econômica na COMPRA, nunca no pagamento da fatura. */
 export const isPaceExpense = (row: PaceTransaction, context: PaceContext): boolean => {
   if (row.context !== context || !validISO(row.date) || !amountOf(row.amount)) return false
-  if (row.goal_id || row.transfer_group_id || row.invoice_id || row.loan_id || row.financing_id || row.debt_id) return false
+  if (row.goal_id || row.transfer_group_id || row.loan_id || row.financing_id || row.debt_id) return false
+  // Purchase on credit card is linked to invoice_id, so check credit_card_id before excluding invoice settlements.
   if (row.credit_card_id) return row.type === 'expense' && (row.status === 'done' || row.status === 'pending')
+  if (row.invoice_id) return false
   return (row.type === 'expense' || row.type === 'sangria') && row.status === 'done' && row.affects_balance !== false
 }
 export function buildFinancePace(

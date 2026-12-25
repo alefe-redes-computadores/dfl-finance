@@ -42,6 +42,8 @@ export default function FinancialQuestion360Answer({ question, userId, context, 
         : await db.transactions.where('[user_id+context]').equals([userId, context]).toArray()
     } else if (question.kind === 'receivables') {
       data.debts = await db.debts.where('[user_id+context]').equals([userId, context]).toArray()
+    } else if (question.kind === 'account-balance') {
+      data.accounts = await db.accounts.where('[user_id+context]').equals([userId, context]).toArray()
     } else if (question.kind === 'open-invoices' || question.kind === 'due') {
       // credit_invoices não tem índice [user_id+context]; usa índice user_id
       // e isola o contexto com filtro explícito antes de renderizar.

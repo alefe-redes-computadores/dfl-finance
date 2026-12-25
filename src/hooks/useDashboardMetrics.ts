@@ -225,12 +225,14 @@ export function useDashboardMetrics(
         )
 
       const burnRate =
-        history.averageExpense
+        history.averageExpense > 0
+          ? history.averageExpense
+          : currentFlow.expense
 
       const runway =
         burnRate > 0
-          ? totalBalance / burnRate
-          : Infinity
+          ? Math.round((totalBalance / burnRate) * 10) / 10
+          : 0
 
       const savingsRate =
         currentFlow.income > 0

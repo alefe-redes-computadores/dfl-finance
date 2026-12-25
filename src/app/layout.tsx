@@ -61,6 +61,19 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
     title: 'DFL Finance',
   },
+  openGraph: {
+    type: 'website',
+    locale: 'pt_BR',
+    title: 'DFL Finance',
+    description: 'Controle financeiro pessoal e empresarial com inteligência Certim.',
+    images: [{ url: '/icon-512x512.png', width: 512, height: 512, alt: 'DFL Finance' }],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'DFL Finance',
+    description: 'Controle financeiro pessoal e empresarial com inteligência Certim.',
+    images: ['/icon-512x512.png'],
+  },
   formatDetection: {
     telephone: false,
   },
@@ -72,7 +85,7 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#0f172a',
+  themeColor: '#0E151B',
 }
 
 export default function RootLayout({

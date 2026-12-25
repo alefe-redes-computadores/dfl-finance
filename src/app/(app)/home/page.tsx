@@ -625,8 +625,8 @@ function HomeContent() {
   }, [localTransactions, cards, debtsList, todayIso])
 
   const inboxSummary = useMemo(
-    () => homeInboxSummary(pendings.actionableCount, pendings.reviewCount),
-    [pendings.actionableCount, pendings.reviewCount]
+    () => homeInboxSummary(pendings.actionableCount, pendings.reviewCount, typeof pendingCount === 'number' ? pendingCount : 0),
+    [pendings.actionableCount, pendings.reviewCount, pendingCount]
   )
 
   const homePriorityAlerts = useMemo(() => {

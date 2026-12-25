@@ -437,18 +437,24 @@ function NotificationsContent() {
                           <div className="flex items-center gap-1.5 shrink-0">
                             {isUnread && (
                               <button
+                                type="button"
+                                aria-label="Marcar notificação como lida"
                                 disabled={processing}
                                 onClick={() => markAsRead(notif.id)}
-                                className="h-8 w-8 rounded-full flex items-center justify-center text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors active:scale-[0.95]"
+                                className="inline-flex h-8 items-center gap-1 rounded-full bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-700 transition-colors hover:bg-teal-100 active:scale-[0.95] disabled:opacity-50 dark:bg-teal-900/25 dark:text-teal-300 dark:hover:bg-teal-900/40"
                               >
-                                <Check size={14} />
+                                <Check size={13} aria-hidden="true" />
+                                <span>Ler</span>
                               </button>
                             )}
                             <button
+                              type="button"
+                              aria-label="Dispensar notificação"
                               onClick={() => deleteNotification(notif.id)}
-                              className="h-8 w-8 rounded-full flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors active:scale-[0.95]"
+                              className="inline-flex h-8 items-center gap-1 rounded-full bg-gray-100 px-2.5 text-[11px] font-semibold text-gray-600 transition-colors hover:bg-red-50 hover:text-red-600 active:scale-[0.95] dark:bg-slate-700/70 dark:text-gray-300 dark:hover:bg-red-900/25 dark:hover:text-red-400"
                             >
-                              <X size={14} />
+                              <X size={13} aria-hidden="true" />
+                              <span>Dispensar</span>
                             </button>
                           </div>
                         </div>

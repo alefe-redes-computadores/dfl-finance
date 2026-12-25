@@ -87,7 +87,7 @@ function AssistantChatContent() {
   } = useUserSettings()
 
   const aiEnabled =
-    assistantSettings?.preferences.ai_enabled ?? true
+    assistantSettings?.preferences.ai_enabled ?? false
 
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
