@@ -1,6 +1,6 @@
 import type { UserSettingsSnapshot } from '@/lib/userSettings'
 
-type DefaultAccountCandidate = { id?: string; context?: string; is_archived?: boolean | null }
+type DefaultAccountCandidate = { id?: string; context?: string; is_archived?: boolean | null; sync_status?: string | null }
 export type AccountContext = 'dfl' | 'personal'
 
 export function validDefaultAccountId(
@@ -10,7 +10,13 @@ export function validDefaultAccountId(
 ): string {
   const configured = settings?.preferences?.default_accounts?.[context]
   if (typeof configured !== 'string' || !configured.trim() || !Array.isArray(accounts)) return ''
-  return accounts.some((a) => a?.id === configured && a.context === context && a.is_archived !== true)
+  return accounts.some((a) =>
+    a?.id === configured &&
+    a.context === context &&
+    a.is_archived !== true &&
+    a.sync_status !== 'pending' &&
+    a.sync_status !== 'error'
+  )
     ? configured : ''
 }
 

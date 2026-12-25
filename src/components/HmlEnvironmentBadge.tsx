@@ -8,12 +8,15 @@ const CANDIDATE_SHA = (process.env.NEXT_PUBLIC_COMMIT_SHA || process.env.NEXT_PU
 export function isHmlRuntime(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
   const env = process.env.NEXT_PUBLIC_APP_ENV || ''
-  return env.toLowerCase() === 'hml' || url.includes(HML_REF)
+  const hostMatch = typeof window !== 'undefined' && window.location.hostname.includes('dfl-finance-hml')
+  return env.toLowerCase() === 'hml' || url.includes(HML_REF) || hostMatch
 }
 
 export function HmlEnvironmentBadge({ className = '' }: { className?: string }) {
   if (!isHmlRuntime()) return null
-  const label = CANDIDATE_SHA ? `HML · ${CANDIDATE_SHA}` : 'HML · Dados sintéticos'
+  const label = CANDIDATE_SHA
+    ? `HML · ${CANDIDATE_SHA} · PR #11 · ${HML_REF.slice(0, 8)}`
+    : `HML · Dados sintéticos · PR #11 · ${HML_REF.slice(0, 8)}`
   return (
     <div
       role="status"

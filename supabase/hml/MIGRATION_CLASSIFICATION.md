@@ -11,10 +11,16 @@ Este registro separa explicitamente o que pertence **exclusivamente ao ambiente 
   - `public.dfl_commit_financial_batch(uuid, jsonb)` + `dfl_transaction_cash_effect`, `dfl_account_metadata`, `dfl_transaction_cash_identity`
   - RLS e policies em `public.finance_sync_batches`
   - Trigger `dfl_server_sync_version` (`dfl_stamp_sync_version()`) nas 16 tabelas atômicas.
+- `11_hml_schema_column_parity_delta.sql` (causa raiz `FIN-01 P0` comprovada em logs Postgres do HML: `DFL_UNKNOWN_COLUMN:categories/is_archived`; aditiva e idempotente, aplicada em `lsjlbssmasghzrbfnlkl` com prova `ROLLBACK` 4/4 tabelas + replay idêntico):
+  - `public.categories`: adiciona `is_archived boolean NOT NULL DEFAULT false`
+  - `public.goals`: adiciona `saved_amount numeric NOT NULL DEFAULT 0`, `category_id uuid`, `description text`
+  - `public.credit_cards`: adiciona `brand text`
+  - `public.notifications`: adiciona `is_read boolean NOT NULL DEFAULT false`
 - **Pendente de exportação somente leitura do banco de referência (fora do repositório):**
   - `public.dfl_commercial_import_batch`
   - `public.dfl_commercial_allocate_idempotent`
   - `public.dfl_commercial_reverse_allocation`
+  - `public.dfl_commercial_allocate`
 
 ## 3. Novas migrações funcionais destinadas à produção
-- **Nenhuma** nesta rodada. Todas as evoluções deste lote (`FIN-03`, `FIN-04`, `FIN-05`, `FIN-08`, `FIN-09`, `FIN-11`, `FIN-12`, `FIN-14`, `FIN-17`, `FIN-18`, `FIN-19`, `FIN-20`, `R06` e `HmlEnvironmentBadge`) são puramente de código cliente/web e preservam o schema existente.
+- **Nenhuma** nesta rodada. Todas as evoluções deste lote (`FIN-01` diagnóstico, `FIN-22`, `FIN-25`, `FIN-27`, `defaultAccount` e demais correções web) preservam o schema existente; auditar equivalência das colunas do Delta 11 em produção somente após reconexão autorizada.

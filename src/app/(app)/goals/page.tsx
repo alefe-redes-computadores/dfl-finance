@@ -57,6 +57,13 @@ function GoalsContent() {
     return map
   }, [localTransactions])
 
+  function parseGoalCivilDate(value?: string | null) {
+    if (!value) return null
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+    if (!match) return null
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
+  }
+
   const goalsWithProgress = useMemo(() => {
     return (localGoals || []).map((goal: any) => {
       const saved = (localTransactions || [])
@@ -77,13 +84,6 @@ function GoalsContent() {
       }
     })
   }, [localGoals, localTransactions])
-
-  const parseGoalCivilDate = (value?: string | null) => {
-  if (!value) return null
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
-  if (!match) return null
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12, 0, 0)
-}
 
 const formatCurrency = (val: number) => `R$ ${(val || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
