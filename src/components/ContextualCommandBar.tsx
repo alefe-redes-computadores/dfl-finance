@@ -16,7 +16,7 @@ export default function ContextualCommandBar({ scope }: { scope: ContextualComma
   const { vibrate } = useHapticFeedback()
   const { status: voiceStatus, notice: voiceNotice, transcript: voiceTranscript, start: startVoice, cancel: cancelVoice } = useFinancialSpeech()
   const config = CONTEXTUAL_COMMAND[scope]
-  const [shown, setShown] = useState(false)
+  const [shown, setShown] = useState(true)
   const [animate, setAnimate] = useState(false)
   const [position, setPosition] = useState(0)
   const [letters, setLetters] = useState(0)
@@ -46,10 +46,6 @@ export default function ContextualCommandBar({ scope }: { scope: ContextualComma
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
-  useEffect(() => {
-    const handle = window.setTimeout(() => setShown(true), 300)
-    return () => window.clearTimeout(handle)
-  }, [])
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') { setAnimate(false); return }
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')

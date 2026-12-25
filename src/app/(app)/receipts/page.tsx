@@ -411,7 +411,15 @@ export default function ReceiptsPage() {
 
       setReceipts(hydrated)
     } catch (loadError) {
-      console.warn('Erro ao carregar comprovantes:', loadError)
+      const msg = loadError instanceof Error ? `${loadError.name}: ${loadError.message}` : String(loadError)
+      const isExpectedOffline =
+        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        /StorageUnknownError|Failed to fetch|NetworkError|AbortError|ERR_BLOCKED_BY_CLIENT/i.test(msg)
+      if (isExpectedOffline) {
+        console.warn('Comprovantes indisponíveis (conectividade/offline):', loadError)
+      } else {
+        console.error('Erro inesperado ao carregar comprovantes:', loadError)
+      }
       setError('Não foi possível carregar seus comprovantes.')
     } finally {
       setLoading(false)
