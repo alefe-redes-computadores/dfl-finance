@@ -39,6 +39,7 @@ import Skeleton from '@/components/Skeleton'
 import { belongsInFinancialInbox, inboxState, pendingDueDate, needsFinancialReview, financialReviewReason } from '@/lib/inboxPolicy'
 import { filterConciliationView, type InboxDirection } from '@/lib/conciliationViewPolicy'
 import { sortConciliationView, type InboxSort } from '@/lib/conciliationViewSort'
+import { StatementConciliationPanel } from '@/components/StatementConciliationPanel'
 
 function safeNum(value: unknown) {
   const parsed = Number(value)
@@ -92,6 +93,7 @@ export default function ConciliationPage() {
   const { user } = useAuth()
   const { context, appMode } = useContext_()
   const effectiveContext = appMode === 'personal_only' ? 'personal' : context
+  const [activeTab, setActiveTab] = useState<'inbox' | 'statement'>('inbox')
   const { showToast } = useToast()
   const { light, success, error: errorHaptic } = useHapticFeedback()
   const [processingId, setProcessingId] = useState<string | null>(null)
@@ -284,6 +286,39 @@ export default function ConciliationPage() {
       />
 
       <main className="space-y-4 px-4 pt-3">
+        <div role="tablist" aria-label="Modo de conciliação" className="grid grid-cols-2 gap-1.5 rounded-[16px] bg-black/5 p-1 dark:bg-white/5">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'inbox'}
+            onClick={() => setActiveTab('inbox')}
+            className={`min-h-10 rounded-[12px] text-[12px] font-semibold transition ${
+              activeTab === 'inbox'
+                ? 'bg-white text-slate-900 shadow-sm dark:bg-[#131C24] dark:text-[#F3F5F7]'
+                : 'text-slate-500 dark:text-[#9DB4CA]'
+            }`}
+          >
+            Inbox ({transactions.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'statement'}
+            onClick={() => setActiveTab('statement')}
+            className={`min-h-10 rounded-[12px] text-[12px] font-semibold transition ${
+              activeTab === 'statement'
+                ? 'bg-white text-emerald-700 shadow-sm dark:bg-[#131C24] dark:text-[#50C9A0]'
+                : 'text-slate-500 dark:text-[#9DB4CA]'
+            }`}
+          >
+            Extrato × Lançamentos
+          </button>
+        </div>
+
+        {activeTab === 'statement' ? (
+          <StatementConciliationPanel />
+        ) : (
+        <>
         <CertimContextualCard
           form={transactions.length > 0 ? 'contextual' : 'silent'}
           title={transactions.length > 0 ? `${transactions.length} lançamento(s) aguardando revisão` : undefined}
@@ -556,6 +591,8 @@ export default function ConciliationPage() {
               </div>
             )}
           </section>
+        )}
+        </>
         )}
       </main>
 

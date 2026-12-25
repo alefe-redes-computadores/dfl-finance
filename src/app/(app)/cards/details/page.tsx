@@ -153,6 +153,9 @@ function CardDetailContent() {
   const [refreshing, setRefreshing] = useState(false)
   const [showPayModal, setShowPayModal] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [selectedPayerAccountId, setSelectedPayerAccountId] = useState('')
+  const [paymentMode, setPaymentMode] = useState<'full' | 'partial'>('full')
+  const [partialAmountInput, setPartialAmountInput] = useState('')
 
   const { data: cardData, loading: cardLoading, notFound } = useCardById(id)
   const { data: allTransactions, loading: txLoading } = useCardTransactions(id)
@@ -358,31 +361,50 @@ function CardDetailContent() {
 
     try {
       const accounts = (localAccounts || []) as any[]
+      const resolvedAccountId = selectedPayerAccountId || card.payment_account_id
       const targetAccount =
         accounts.find(
           (account) =>
-            account.id ===
-            card.payment_account_id
+            account.id === resolvedAccountId && !account.is_archived
         )
 
       if (!targetAccount) {
         showToast(
-          'Defina a conta de pagamento deste cartão antes de pagar a fatura.',
+          'Selecione uma conta pagadora antes de pagar a fatura.',
           'warning'
         )
         hapticError()
         return
       }
 
-      await payCardInvoice({
+      const parsedPartial =
+        paymentMode === 'partial'
+          ? Number(partialAmountInput.replace(/\./g, '').replace(',', '.'))
+          : undefined
+
+      if (paymentMode === 'partial' && (!Number.isFinite(parsedPartial) || (parsedPartial ?? 0) <= 0)) {
+        showToast('Informe um valor parcial válido maior que zero.', 'warning')
+        hapticError()
+        return
+      }
+
+      const payResult = await payCardInvoice({
         userId: user.id,
         cardId: card.id,
         accountId: targetAccount.id,
         transactionIds: openTransactions.map((transaction: any) => transaction.id),
+        paymentAmount: parsedPartial,
       })
 
       success()
-      showToast('Fatura paga com sucesso!', 'success')
+      showToast(
+        payResult.isPartial
+          ? `Pagamento parcial registrado! Resta ${formatCurrency(payResult.remainingAmount)}.`
+          : 'Fatura paga com sucesso!',
+        'success'
+      )
+      setPaymentMode('full')
+      setPartialAmountInput('')
       setShowPayModal(false)
     } catch (err: any) {
       hapticError()
@@ -711,12 +733,24 @@ function CardDetailContent() {
 
       {showPayModal && createPortal(
         (() => {
-          const payerAccount = ((localAccounts || []) as any[]).find(
-            (account) => account.id === card?.payment_account_id
+          const activeAccounts = ((localAccounts || []) as any[]).filter(
+            (account) => !account.is_archived
           )
-          const payerBalanceCents = Math.round((Number(payerAccount?.balance) || 0) * 100)
+          const resolvedAccountId = selectedPayerAccountId || card?.payment_account_id || activeAccounts[0]?.id || ''
+          const payerAccount = activeAccounts.find((account) => account.id === resolvedAccountId) || null
           const invoiceCents = Math.round((Number(openFatura) || 0) * 100)
-          const remainingAfterCents = payerBalanceCents - invoiceCents
+          const parsedPartial =
+            paymentMode === 'partial'
+              ? Number(partialAmountInput.replace(/\./g, '').replace(',', '.'))
+              : openFatura
+          const payCents =
+            paymentMode === 'partial'
+              ? (Number.isFinite(parsedPartial) && parsedPartial > 0 ? Math.round(parsedPartial * 100) : 0)
+              : invoiceCents
+          const validAmount = payCents > 0 && payCents <= invoiceCents
+          const payerBalanceCents = Math.round((Number(payerAccount?.balance) || 0) * 100)
+          const remainingAfterCents = payerBalanceCents - payCents
+          const remainingInvoiceCents = Math.max(0, invoiceCents - payCents)
 
           return (
             <div
@@ -726,12 +760,12 @@ function CardDetailContent() {
               <div className="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity" />
 
               <div
-                className="relative w-full max-w-lg rounded-t-[32px] bg-white p-6 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] animate-in slide-in-from-bottom-8 duration-300 dark:bg-slate-800"
+                className="relative w-full max-w-lg rounded-t-[32px] bg-white p-6 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] animate-in slide-in-from-bottom-8 duration-300 dark:bg-[#131C24]"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="mx-auto mb-6 h-1.5 w-12 rounded-full bg-gray-200 dark:bg-slate-700" />
+                <div className="mx-auto mb-5 h-1.5 w-12 rounded-full bg-gray-200 dark:bg-slate-700" />
 
-                <div className="mb-6 flex items-center justify-between">
+                <div className="mb-5 flex items-center justify-between">
                   <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100">
                     Pagar fatura
                   </h3>
@@ -749,61 +783,117 @@ function CardDetailContent() {
                   </button>
                 </div>
 
-                <div className="mb-4 rounded-[24px] border border-gray-100 bg-gray-50 p-5 dark:border-slate-700/50 dark:bg-slate-700/40">
-                  <div className="mb-3 flex items-center justify-between gap-4">
-                    <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
-                      Cartão
-                    </span>
-                    <span className="text-[14px] font-semibold text-gray-800 dark:text-gray-200">
-                      {card.name}
-                    </span>
-                  </div>
+                {/* Seletor de conta pagadora */}
+                <div className="mb-3">
+                  <label htmlFor="invoice-payer-account" className="mb-1.5 block text-[12px] font-semibold text-gray-600 dark:text-slate-300">
+                    Conta pagadora
+                  </label>
+                  <select
+                    id="invoice-payer-account"
+                    value={resolvedAccountId}
+                    onChange={(e) => setSelectedPayerAccountId(e.target.value)}
+                    className="min-h-12 w-full rounded-[16px] border border-black/10 bg-gray-50 px-3 text-[14px] font-medium text-gray-900 outline-none focus:border-emerald-500 dark:border-white/10 dark:bg-[#0E151B] dark:text-white"
+                  >
+                    {activeAccounts.length === 0 ? (
+                      <option value="">Nenhuma conta ativa disponível</option>
+                    ) : (
+                      activeAccounts.map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name} · {formatCurrency(Number(acc.balance) || 0)}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
 
-                  <div className="mb-3 flex items-center justify-between gap-4">
-                    <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
-                      Vencimento
-                    </span>
-                    <span className="text-[14px] font-semibold text-gray-800 dark:text-gray-200">
-                      Dia {card.due_day}
-                    </span>
-                  </div>
+                {/* Integral vs Parcial */}
+                <div className="mb-3 grid grid-cols-2 gap-2 rounded-[16px] bg-gray-100 p-1 dark:bg-[#0E151B]">
+                  <button
+                    type="button"
+                    aria-pressed={paymentMode === 'full'}
+                    onClick={() => setPaymentMode('full')}
+                    className={`min-h-10 rounded-[12px] text-[13px] font-semibold transition ${
+                      paymentMode === 'full'
+                        ? 'bg-white text-emerald-700 shadow-sm dark:bg-[#1A252F] dark:text-[#50C9A0]'
+                        : 'text-gray-500 dark:text-slate-400'
+                    }`}
+                  >
+                    Valor integral
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={paymentMode === 'partial'}
+                    onClick={() => setPaymentMode('partial')}
+                    className={`min-h-10 rounded-[12px] text-[13px] font-semibold transition ${
+                      paymentMode === 'partial'
+                        ? 'bg-white text-emerald-700 shadow-sm dark:bg-[#1A252F] dark:text-[#50C9A0]'
+                        : 'text-gray-500 dark:text-slate-400'
+                    }`}
+                  >
+                    Pagamento parcial
+                  </button>
+                </div>
 
-                  <div className="mb-3 flex items-center justify-between gap-4">
-                    <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
-                      Conta pagadora
-                    </span>
-                    <span className={`text-[14px] font-semibold ${payerAccount ? 'text-gray-800 dark:text-gray-200' : 'text-amber-600 dark:text-amber-400'}`}>
-                      {payerAccount ? payerAccount.name : 'Não definida'}
-                    </span>
+                {paymentMode === 'partial' && (
+                  <div className="mb-3">
+                    <label htmlFor="invoice-partial-amount" className="mb-1.5 block text-[12px] font-semibold text-gray-600 dark:text-slate-300">
+                      Valor a pagar agora (R$)
+                    </label>
+                    <input
+                      id="invoice-partial-amount"
+                      type="text"
+                      inputMode="decimal"
+                      value={partialAmountInput}
+                      onChange={(e) => setPartialAmountInput(e.target.value)}
+                      placeholder="Ex.: 50,00"
+                      className={`min-h-12 w-full rounded-[16px] border bg-gray-50 px-3 text-[15px] font-semibold tabular-nums text-gray-900 outline-none dark:bg-[#0E151B] dark:text-white ${
+                        partialAmountInput && !validAmount
+                          ? 'border-red-500'
+                          : 'border-black/10 focus:border-emerald-500 dark:border-white/10'
+                      }`}
+                    />
+                    {partialAmountInput && !validAmount && (
+                      <p className="mt-1 text-[11px] font-medium text-red-500">
+                        Informe um valor entre R$ 0,01 e {formatCurrency(openFatura)}.
+                      </p>
+                    )}
                   </div>
+                )}
 
+                <div className="mb-4 rounded-[20px] border border-black/5 bg-gray-50 p-4 dark:border-white/10 dark:bg-[#0E151B]">
+                  <div className="mb-2 flex items-center justify-between gap-4 text-[13px]">
+                    <span className="text-gray-500 dark:text-slate-400">Cartão · vencimento</span>
+                    <span className="font-semibold text-gray-800 dark:text-gray-200">{card.name} · dia {card.due_day}</span>
+                  </div>
                   {payerAccount && (
-                    <div className="mb-3 flex items-center justify-between gap-4">
-                      <span className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
-                        Saldo previsto após pago
-                      </span>
-                      <span className={`text-[14px] font-semibold ${remainingAfterCents < 0 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                    <div className="mb-2 flex items-center justify-between gap-4 text-[13px]">
+                      <span className="text-gray-500 dark:text-slate-400">Saldo da conta após pago</span>
+                      <span className={`font-semibold tabular-nums ${remainingAfterCents < 0 ? 'text-red-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
                         {formatCurrency(remainingAfterCents / 100)}
                       </span>
                     </div>
                   )}
-
-                  <div className="my-3 h-px w-full bg-gray-200 dark:bg-slate-600" />
-
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-[13px] font-medium text-gray-500 dark:text-gray-400">
-                      Valor integral da fatura
+                  <div className="mb-2 flex items-center justify-between gap-4 text-[13px]">
+                    <span className="text-gray-500 dark:text-slate-400">Saldo restante da fatura</span>
+                    <span className="font-semibold tabular-nums text-gray-800 dark:text-gray-200">
+                      {formatCurrency(remainingInvoiceCents / 100)}
                     </span>
-                    <span className="text-[22px] font-bold tracking-tight text-red-500">
-                      {formatCurrency(openFatura)}
+                  </div>
+                  <div className="my-2.5 h-px w-full bg-gray-200 dark:bg-slate-700" />
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-[13px] font-medium text-gray-500 dark:text-slate-400">
+                      {paymentMode === 'partial' ? 'Pagamento parcial agora' : 'Valor integral da fatura'}
+                    </span>
+                    <span className="text-[22px] font-bold tracking-tight tabular-nums text-red-500">
+                      {formatCurrency(payCents / 100)}
                     </span>
                   </div>
                 </div>
 
-                <p className="mb-6 px-2 text-center text-[13px] font-medium leading-relaxed text-gray-500 dark:text-gray-400">
+                <p className="mb-5 px-2 text-center text-[12px] font-medium leading-relaxed text-gray-500 dark:text-slate-400">
                   {payerAccount
-                    ? 'Pagamento integral debitado da conta acima. As compras originais não são duplicadas como despesa.'
-                    : 'Vincule uma conta pagadora nas configurações deste cartão para concluir o pagamento.'}
+                    ? 'O pagamento debita somente a conta selecionada e não duplica as compras originais como despesa.'
+                    : 'Cadastre ou reative uma conta neste contexto para pagar a fatura.'}
                 </p>
 
                 <button
@@ -812,15 +902,15 @@ function CardDetailContent() {
                     vibrate([10, 50])
                     handlePayFatura()
                   }}
-                  disabled={paying || !payerAccount}
-                  className="flex w-full items-center justify-center gap-2 rounded-[24px] bg-teal-600 py-4 text-[16px] font-bold text-white shadow-lg shadow-teal-600/30 transition-all active:scale-[0.98] disabled:opacity-50 hover:bg-teal-700"
+                  disabled={paying || !payerAccount || !validAmount}
+                  className="flex w-full items-center justify-center gap-2 rounded-[20px] bg-teal-600 py-4 text-[16px] font-bold text-white shadow-lg shadow-teal-600/20 transition-all active:scale-[0.98] disabled:opacity-50 hover:bg-teal-700"
                 >
                   {paying ? (
                     <Loader2 size={22} className="animate-spin" />
                   ) : (
                     <CheckCircle2 size={22} />
                   )}
-                  {paying ? 'Processando...' : 'Confirmar pagamento'}
+                  {paying ? 'Processando...' : paymentMode === 'partial' ? 'Confirmar pagamento parcial' : 'Confirmar pagamento integral'}
                 </button>
               </div>
             </div>

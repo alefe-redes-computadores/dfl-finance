@@ -9,7 +9,7 @@ import { readReminderGroup } from '@/lib/nativeNotificationScope'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
   ChevronLeft, Bell, Check, X, RefreshCw,
-  AlertTriangle, Info, CheckCircle, Trash2
+  AlertTriangle, Info, CheckCircle, Trash2, Clock3, CheckCheck, RotateCcw
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -23,6 +23,15 @@ import {
   isNotificationRead,
   normalizeNotificationReadState,
 } from '@/lib/notificationUtils'
+import {
+  loadNotificationLifecycle,
+  saveNotificationLifecycle,
+  resolveLifecycleState,
+  snoozeNotificationEntry,
+  resolveNotificationEntry,
+  reopenNotificationEntry,
+  type NotificationLifecycleMap,
+} from '@/lib/notificationLifecycle'
 import { useIsAdmin } from '@/hooks/useAdmin'
 import NotificationPreferencesCard from '@/components/NotificationPreferencesCard'
 import NotificationCommitmentsPanel from '@/components/NotificationCommitmentsPanel'
@@ -67,10 +76,35 @@ function NotificationsContent() {
   const [refreshing, setRefreshing] = useState(false)
   const [showClearAllSheet, setShowClearAllSheet] = useState(false)
   const [tab, setTab] = useState<'commitments' | 'notices' | 'preferences'>('commitments')
-  const [filter, setFilter] = useState<'all' | 'unread' | 'critical'>('all')
+  const [filter, setFilter] = useState<'all' | 'unread' | 'critical' | 'snoozed' | 'resolved'>('all')
+  const [lifecycleMap, setLifecycleMap] = useState<NotificationLifecycleMap>(() => loadNotificationLifecycle(user?.id))
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [processing, setProcessing] = useState(false)
+
+  const handleSnooze = useCallback((id: string) => {
+    const next = snoozeNotificationEntry(lifecycleMap, id, 24)
+    setLifecycleMap(next)
+    saveNotificationLifecycle(user?.id, next)
+    vibrate([8])
+    showToast('Notificação adiada por 24 horas.', 'info')
+  }, [lifecycleMap, user?.id, vibrate, showToast])
+
+  const handleResolve = useCallback((id: string) => {
+    const next = resolveNotificationEntry(lifecycleMap, id)
+    setLifecycleMap(next)
+    saveNotificationLifecycle(user?.id, next)
+    vibrate([10])
+    showToast('Notificação marcada como resolvida.', 'success')
+  }, [lifecycleMap, user?.id, vibrate, showToast])
+
+  const handleReopen = useCallback((id: string) => {
+    const next = reopenNotificationEntry(lifecycleMap, id)
+    setLifecycleMap(next)
+    saveNotificationLifecycle(user?.id, next)
+    vibrate([8])
+    showToast('Notificação reaberta.', 'info')
+  }, [lifecycleMap, user?.id, vibrate, showToast])
   const readFlight = useRef(false)
   const readOwner = useRef(user?.id)
   readOwner.current = user?.id
@@ -284,13 +318,18 @@ function NotificationsContent() {
   }
 
   const filteredNotifications = useMemo(() => {
+    const nowMs = Date.now()
     const filtered = notifications.filter((n: any) => {
+      const state = resolveLifecycleState(lifecycleMap[n.id], nowMs)
+      if (filter === 'snoozed') return state === 'snoozed'
+      if (filter === 'resolved') return state === 'resolved'
+      if (state !== 'active') return false
       if (filter === 'unread') return !isNotificationRead(n)
       if (filter === 'critical') return n.severity === 'critical'
       return true
     })
     return filtered.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-  }, [notifications, filter])
+  }, [notifications, filter, lifecycleMap])
 
   return (
     <div
@@ -429,22 +468,54 @@ function NotificationsContent() {
                           </p>
                         )}
 
-                        <div className="flex items-center justify-between gap-3 mt-2">
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[11px] text-gray-400 dark:text-gray-500">
                             {format(new Date(notif.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                           </span>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {isUnread && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {resolveLifecycleState(lifecycleMap[notif.id]) === 'active' ? (
+                              <>
+                                {isUnread && (
+                                  <button
+                                    type="button"
+                                    aria-label="Marcar notificação como lida"
+                                    disabled={processing}
+                                    onClick={() => markAsRead(notif.id)}
+                                    className="inline-flex h-8 items-center gap-1 rounded-full bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-700 transition-colors hover:bg-teal-100 active:scale-[0.95] disabled:opacity-50 dark:bg-teal-900/25 dark:text-teal-300 dark:hover:bg-teal-900/40"
+                                  >
+                                    <Check size={13} aria-hidden="true" />
+                                    <span>Ler</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  aria-label="Adiar notificação por 24 horas"
+                                  onClick={() => handleSnooze(notif.id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 active:scale-[0.95] dark:bg-amber-900/25 dark:text-amber-300 dark:hover:bg-amber-900/40"
+                                >
+                                  <Clock3 size={13} aria-hidden="true" />
+                                  <span>Adiar 24h</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Marcar notificação como resolvida"
+                                  onClick={() => handleResolve(notif.id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 active:scale-[0.95] dark:bg-emerald-900/25 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+                                >
+                                  <CheckCheck size={13} aria-hidden="true" />
+                                  <span>Resolver</span>
+                                </button>
+                              </>
+                            ) : (
                               <button
                                 type="button"
-                                aria-label="Marcar notificação como lida"
-                                disabled={processing}
-                                onClick={() => markAsRead(notif.id)}
-                                className="inline-flex h-8 items-center gap-1 rounded-full bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-700 transition-colors hover:bg-teal-100 active:scale-[0.95] disabled:opacity-50 dark:bg-teal-900/25 dark:text-teal-300 dark:hover:bg-teal-900/40"
+                                aria-label="Reabrir notificação"
+                                onClick={() => handleReopen(notif.id)}
+                                className="inline-flex h-8 items-center gap-1 rounded-full bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 transition-colors hover:bg-sky-100 active:scale-[0.95] dark:bg-sky-900/25 dark:text-sky-300 dark:hover:bg-sky-900/40"
                               >
-                                <Check size={13} aria-hidden="true" />
-                                <span>Ler</span>
+                                <RotateCcw size={13} aria-hidden="true" />
+                                <span>Reabrir</span>
                               </button>
                             )}
                             <button

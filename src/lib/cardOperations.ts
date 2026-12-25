@@ -568,10 +568,14 @@ interface PayCardInvoiceInput {
   cardId: string
   accountId: string
   transactionIds: string[]
+  /** Optional partial payment amount in BRL; defaults to full remaining invoice balance. */
+  paymentAmount?: number
 }
 
 interface PayCardInvoiceResult {
   totalPaid: number
+  remainingAmount: number
+  isPartial: boolean
   paymentTransactionId: string
   affectedTransactions: number
   newAccountBalance: number
@@ -583,6 +587,7 @@ export async function payCardInvoice({
   cardId,
   accountId,
   transactionIds,
+  paymentAmount,
 }: PayCardInvoiceInput): Promise<PayCardInvoiceResult> {
   if (!userId) {
     throw new Error('Usuário não identificado')
@@ -747,25 +752,63 @@ export async function payCardInvoice({
         )
       }
 
-      const totalPaid = freshTransactions.reduce(
+      const invoiceTotalCents = freshTransactions.reduce(
         (sum: number, tx: any) =>
-          sum + safeNum(tx.amount),
+          sum + Math.round(safeNum(tx.amount) * 100),
         0
       )
 
       if (
-        !Number.isFinite(totalPaid) ||
-        totalPaid <= 0
+        !Number.isFinite(invoiceTotalCents) ||
+        invoiceTotalCents <= 0
       ) {
         throw new Error(
           'O valor da fatura é inválido'
         )
       }
 
+      const alreadyPaidCents = Math.max(
+        0,
+        Math.round(safeNum(invoice?.paid_amount) * 100)
+      )
+      const remainingBeforeCents = Math.max(
+        0,
+        invoiceTotalCents - alreadyPaidCents
+      )
+
+      if (remainingBeforeCents <= 0) {
+        throw new Error(
+          'Esta fatura já foi totalmente paga'
+        )
+      }
+
+      const requestedCents =
+        paymentAmount !== undefined && Number.isFinite(Number(paymentAmount))
+          ? Math.round(Number(paymentAmount) * 100)
+          : remainingBeforeCents
+
+      if (requestedCents <= 0) {
+        throw new Error(
+          'Informe um valor de pagamento maior que zero'
+        )
+      }
+
+      if (requestedCents > remainingBeforeCents) {
+        throw new Error(
+          'O valor informado é maior que o saldo restante da fatura'
+        )
+      }
+
+      const payCents = requestedCents
+      const totalPaid = payCents / 100
+      const newPaidTotalCents = alreadyPaidCents + payCents
+      const remainingAfterCents = Math.max(0, invoiceTotalCents - newPaidTotalCents)
+      const isPartial = remainingAfterCents > 0
+
       const now = new Date().toISOString()
 
       const newAccountBalance =
-        safeNum(freshAccount.balance) - totalPaid
+        (Math.round(safeNum(freshAccount.balance) * 100) - payCents) / 100
 
       const updatedAccount = {
         ...freshAccount,
@@ -795,8 +838,9 @@ export async function payCardInvoice({
         type: 'expense',
         amount: totalPaid,
 
-        description:
-          `Pagamento fatura ${freshCard.name}`,
+        description: isPartial
+          ? `Pagamento parcial fatura ${freshCard.name}`
+          : `Pagamento fatura ${freshCard.name}`,
 
         account_id: accountId,
         credit_card_id: null,
@@ -808,9 +852,14 @@ export async function payCardInvoice({
          */
         invoice_id:
           invoice?.id ?? null,
+
         idempotency_key:
           invoice?.id
-            ? financialOperationId(`${userId}:card_invoice_payment:${invoice.id}`)
+            ? financialOperationId(
+                isPartial
+                  ? `${userId}:card_invoice_payment:${invoice.id}:${alreadyPaidCents}:${payCents}`
+                  : `${userId}:card_invoice_payment:${invoice.id}`
+              )
             : null,
 
         date: format(new Date(), 'yyyy-MM-dd'),
@@ -821,9 +870,7 @@ export async function payCardInvoice({
           freshCard.context,
 
         /*
-         * A compra original é a despesa econômica e passa a ser
-         * realizada quando a fatura é paga.
-         *
+         * A compra original é a despesa econômica.
          * Esta movimentação registra somente a liquidação da fatura.
          * O saldo da conta já foi debitado acima, portanto ela não
          * pode entrar novamente nas métricas de despesas.
@@ -849,58 +896,56 @@ export async function payCardInvoice({
         paymentTransaction
       )
 
-      for (const tx of freshTransactions) {
-        const updatedTx = {
-          ...tx,
+      let affectedTransactions = 0
+      if (!isPartial) {
+        for (const tx of freshTransactions) {
+          const updatedTx = {
+            ...tx,
 
-          invoice_id:
-            invoice?.id ??
-            tx.invoice_id ??
-            null,
+            invoice_id:
+              invoice?.id ??
+              tx.invoice_id ??
+              null,
 
-          /*
-           * A compra deixa de ser uma obrigação aberta da fatura
-           * e passa a integrar o fluxo financeiro realizado.
-           */
-          status: 'done',
-          affects_balance: true,
+            status: 'done',
+            affects_balance: true,
 
-          updated_at: now,
-          sync_status: 'pending',
+            updated_at: now,
+            sync_status: 'pending',
+          }
+
+          await db.transactions.put(updatedTx)
+
+          await addToSyncQueue(
+            userId,
+            'transactions',
+            'update',
+            tx.id,
+            updatedTx
+          )
+          affectedTransactions++
         }
-
-        await db.transactions.put(updatedTx)
-
-        await addToSyncQueue(
-          userId,
-          'transactions',
-          'update',
-          tx.id,
-          updatedTx
-        )
       }
 
-      /*
-       * Agora a entidade credit_invoice também acompanha
-       * o pagamento real.
-       */
       if (invoice) {
-        const paidInvoice = {
+        const updatedInvoice = {
           ...invoice,
 
-          total_amount:
-            Number(invoice.total_amount || totalPaid),
-          paid_amount: totalPaid,
+          total_amount: Math.max(
+            Number(invoice.total_amount || 0),
+            invoiceTotalCents / 100
+          ),
+          paid_amount: newPaidTotalCents / 100,
 
-          status: 'paid',
-          paid_at: now,
+          status: isPartial ? (invoice.status === 'closed' ? 'closed' : 'open') : 'paid',
+          paid_at: isPartial ? invoice.paid_at ?? null : now,
 
           updated_at: now,
           sync_status: 'pending',
         }
 
         await db.credit_invoices.put(
-          paidInvoice
+          updatedInvoice
         )
 
         await addToSyncQueue(
@@ -908,16 +953,17 @@ export async function payCardInvoice({
           'credit_invoices',
           'update',
           invoice.id,
-          paidInvoice
+          updatedInvoice
         )
       }
 
       return {
         totalPaid,
+        remainingAmount: remainingAfterCents / 100,
+        isPartial,
         paymentTransactionId,
 
-        affectedTransactions:
-          freshTransactions.length,
+        affectedTransactions,
 
         newAccountBalance,
 

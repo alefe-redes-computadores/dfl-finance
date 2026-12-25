@@ -50,6 +50,12 @@ import { interpretFinancialQuestion360 } from '@/lib/financialQuestion360'
 import { interpretScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
 import FinancialScopedAnswer from '@/components/FinancialScopedAnswer'
 import FinancialQuestion360Answer from '@/components/FinancialQuestion360Answer'
+import {
+  initialCertimMemory,
+  rememberCertimTurn,
+  resolveCertimFollowUp,
+  type CertimConversationMemory,
+} from '@/lib/certimConversation'
 import FinancialReadOnlyAnswer from '@/components/FinancialReadOnlyAnswer'
 import { stageAssistantQuestionHandoff } from '@/lib/assistantChatHandoff'
 import { resolveFinancialHelp } from '@/lib/financialCommandHelp'
@@ -439,22 +445,34 @@ export default function Page() {
   }
 
   const trimmedQuery = query.trim()
-  const requestKey = financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', trimmedQuery, searchAttempt)
+  const certimMemoryRef = useRef<CertimConversationMemory>(initialCertimMemory(context as 'dfl' | 'personal'))
+  const followUp = useMemo(
+    () => trimmedQuery ? resolveCertimFollowUp(certimMemoryRef.current, trimmedQuery, context as 'dfl' | 'personal') : null,
+    [trimmedQuery, context]
+  )
+  const effectiveQuery = followUp ? followUp.rewrittenQuery : trimmedQuery
+  const requestKey = financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', effectiveQuery, searchAttempt)
   const searchPhase = financialSearchPhase(requestKey, resolvedSearchKey, failedSearchKey, loading)
   const smartDraft = useMemo(() => interpretFinancialInput(trimmedQuery), [trimmedQuery])
   const navigationIntent = useMemo(() => resolveFinancialNavigationIntent(trimmedQuery), [trimmedQuery])
   // R433: entidades nomeadas e janelas especificas sem consultar IA.
-  const scopedIntent = useMemo(() => smartDraft || navigationIntent || !trimmedQuery ? null
-    : interpretScopedFinancialQuestion(trimmedQuery), [trimmedQuery, smartDraft, navigationIntent])
+  const scopedIntent = useMemo(() => smartDraft || navigationIntent || !effectiveQuery ? null
+    : interpretScopedFinancialQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent])
   // R430: consultas mensais simples mantidas, R433 evita confundir conta com categoria.
-  const readOnlyIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || !trimmedQuery ? null
-    : interpretFinancialReadOnlyQuestion(trimmedQuery), [trimmedQuery, smartDraft, navigationIntent, scopedIntent])
+  const readOnlyIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || !effectiveQuery ? null
+    : interpretFinancialReadOnlyQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent, scopedIntent])
 
   // R432: consultas financeiras verificaveis sem competir com o Gemini.
   // O motor R430 tem prioridade; consultas abertas nunca produzem totais presumidos.
-  const question360 = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || !trimmedQuery
-    ? null : interpretFinancialQuestion360(trimmedQuery),
-    [trimmedQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent])
+  const question360 = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || !effectiveQuery
+    ? null : interpretFinancialQuestion360(effectiveQuery),
+    [effectiveQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent])
+
+  useEffect(() => {
+    if (scopedIntent || readOnlyIntent || question360) {
+      certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')
+    }
+  }, [scopedIntent, readOnlyIntent, question360, effectiveQuery, context])
 
   const extendedCommands = useMemo(() => navigationIntent || !trimmedQuery
     ? [] : resolveExtendedFinancialCommands(trimmedQuery), [trimmedQuery, navigationIntent])

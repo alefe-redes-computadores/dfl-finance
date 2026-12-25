@@ -10,6 +10,7 @@ import {
   PiggyBank, Search, ShieldCheck
 } from 'lucide-react'
 import ContextToggle from '@/components/ContextToggle'
+import { UnifiedSignalsBanner } from '@/components/UnifiedSignalsBanner'
 import { searchIntelligenceGroups } from '@/lib/intelligenceSearchPolicy'
 import {
   intelligenceGroups,
@@ -75,6 +76,8 @@ export default function IntelligenceCenterPage() {
       />
 
       <ContextToggle/>
+
+      <UnifiedSignalsBanner />
 
       <Link href="/intelligence-center/observations" prefetch={false}
         className="flex min-h-20 items-center gap-3 rounded-[23px] border border-teal-500/25 bg-teal-50 p-4 shadow-sm transition active:scale-[0.99] dark:bg-teal-950/30">
