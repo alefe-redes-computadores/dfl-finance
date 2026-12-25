@@ -26,6 +26,7 @@ import {
 import {
   loadNotificationLifecycle,
   saveNotificationLifecycle,
+  mergeNotificationLifecycle,
   resolveLifecycleState,
   snoozeNotificationEntry,
   resolveNotificationEntry,
@@ -82,8 +83,23 @@ function NotificationsContent() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [processing, setProcessing] = useState(false)
 
+  useEffect(() => {
+    setLifecycleMap(loadNotificationLifecycle(user?.id))
+    if (!user?.id || typeof window === 'undefined') return
+    const storageKey = `dfl_notif_lifecycle_v1_${user.id}`
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== storageKey) return
+      setLifecycleMap((prev) =>
+        mergeNotificationLifecycle(prev, loadNotificationLifecycle(user.id))
+      )
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [user?.id])
+
   const handleSnooze = useCallback((id: string) => {
-    const next = snoozeNotificationEntry(lifecycleMap, id, 24)
+    const latest = mergeNotificationLifecycle(lifecycleMap, loadNotificationLifecycle(user?.id))
+    const next = snoozeNotificationEntry(latest, id, 24)
     setLifecycleMap(next)
     saveNotificationLifecycle(user?.id, next)
     vibrate([8])
@@ -91,7 +107,8 @@ function NotificationsContent() {
   }, [lifecycleMap, user?.id, vibrate, showToast])
 
   const handleResolve = useCallback((id: string) => {
-    const next = resolveNotificationEntry(lifecycleMap, id)
+    const latest = mergeNotificationLifecycle(lifecycleMap, loadNotificationLifecycle(user?.id))
+    const next = resolveNotificationEntry(latest, id)
     setLifecycleMap(next)
     saveNotificationLifecycle(user?.id, next)
     vibrate([10])
@@ -99,7 +116,8 @@ function NotificationsContent() {
   }, [lifecycleMap, user?.id, vibrate, showToast])
 
   const handleReopen = useCallback((id: string) => {
-    const next = reopenNotificationEntry(lifecycleMap, id)
+    const latest = mergeNotificationLifecycle(lifecycleMap, loadNotificationLifecycle(user?.id))
+    const next = reopenNotificationEntry(latest, id)
     setLifecycleMap(next)
     saveNotificationLifecycle(user?.id, next)
     vibrate([8])
