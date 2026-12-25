@@ -1193,7 +1193,15 @@ function HomeContent() {
                   <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-300">
                     Saldo total
                   </span>
-                  {isOnline && (isBalanceReconciling || !balanceVerifiedAt) ? (
+                  {hasSyncFailure ? (
+                    <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-rose-600 dark:text-rose-400">
+                      Falha na confirmação remota · saldo local ({pendingCount || 0} na fila)
+                    </p>
+                  ) : (typeof pendingCount === 'number' && pendingCount > 0) ? (
+                    <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-amber-700 dark:text-amber-300">
+                      Inclui {pendingCount} {pendingCount === 1 ? 'alteração pendente' : 'alterações pendentes'} de confirmação
+                    </p>
+                  ) : isOnline && (isBalanceReconciling || !balanceVerifiedAt) ? (
                     <p className="mt-1 text-[10px] font-medium normal-case tracking-normal text-teal-600 dark:text-teal-400">
                       Atualizando saldo…
                     </p>
@@ -1203,7 +1211,7 @@ function HomeContent() {
                     </p>
                   ) : showBalanceUpdated ? (
                     <p className="mt-1 text-[10px] font-medium normal-case tracking-normal text-emerald-600 dark:text-emerald-400">
-                      Saldo atualizado
+                      Saldo confirmado
                     </p>
                   ) : null}
                 </div>

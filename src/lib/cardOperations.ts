@@ -264,15 +264,31 @@ export const getCardCycleFinancialSnapshot = (
   const persistedTotal =
     safeNum(invoice?.total_amount)
 
+  const persistedRemaining =
+    invoice && invoice.status !== 'paid'
+      ? Math.max(
+          0,
+          Math.round(persistedTotal * 100) -
+            Math.round(paidAmount * 100)
+        ) / 100
+      : 0
+
+  const effectiveOpenAmount =
+    Math.max(
+      open.amount,
+      persistedRemaining
+    )
+
   let status:
     CardCycleFinancialSnapshot['status'] =
       'empty'
 
   if (invoice?.status === 'paid') {
     status = 'paid'
-  } else if (open.amount > 0) {
+  } else if (effectiveOpenAmount > 0) {
     const due =
       toCivilDate(
+        invoice?.due_date ||
         open.billingCycle.dueDate
       )
 
@@ -295,7 +311,7 @@ export const getCardCycleFinancialSnapshot = (
           persistedTotal,
           paidAmount
         )
-      : open.amount
+      : effectiveOpenAmount
 
   return {
     billingCycle:
@@ -304,7 +320,7 @@ export const getCardCycleFinancialSnapshot = (
       invoice?.id || null,
     status,
     openAmount:
-      open.amount,
+      effectiveOpenAmount,
     paidAmount,
     displayAmount,
     transactionIds:
