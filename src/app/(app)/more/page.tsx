@@ -172,20 +172,20 @@ function QuickSettingsModal({
           </div>
 
           {/* Notificações */}
-          <div className="bg-gray-50 dark:bg-slate-700/50 rounded-[20px] p-4 border border-gray-100 dark:border-slate-700">
+          <div className="bg-[#F7F6F2] dark:bg-[#0E151B]/65 rounded-[20px] p-4 border border-black/[0.05] dark:border-white/[0.07]">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 shrink-0 rounded-xl bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm">
+              <div className="w-10 h-10 shrink-0 rounded-xl bg-white dark:bg-[#131C24] flex items-center justify-center shadow-sm">
                 {notificationsEnabled ? <Bell size={20} className="text-rose-500" /> : <BellOff size={20} className="text-gray-400" />}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-[14px] text-gray-800 dark:text-gray-200">Notificações</p>
-                <p className="text-[11px] text-gray-500 dark:text-gray-400 font-medium leading-4">{notificationsEnabled ? notificationPermissionLabel : 'Desativadas no DFL Finance'}</p>
+                <p className="font-semibold text-[14px] text-gray-800 dark:text-[#F3F5F7]">Notificações</p>
+                <p className="text-[11px] text-gray-500 dark:text-[#9DB4CA] font-medium leading-4">{notificationsEnabled ? notificationPermissionLabel : 'Desativadas no DFL Finance'}</p>
               </div>
-              <button type="button" aria-label={notificationsEnabled ? 'Desativar notificações' : 'Ativar notificações'} onClick={toggleNotifications} className={`w-12 h-7 shrink-0 rounded-full relative transition-colors shadow-inner ${notificationsEnabled ? 'bg-teal-500' : 'bg-gray-300 dark:bg-gray-600'}`}>
+              <button type="button" aria-label={notificationsEnabled ? 'Desativar notificações' : 'Ativar notificações'} onClick={toggleNotifications} className={`w-12 h-7 shrink-0 rounded-full relative transition-colors shadow-inner ${notificationsEnabled ? 'bg-teal-500' : 'bg-gray-300 dark:bg-white/15'}`}>
                 <div className={`absolute top-1 w-5 h-5 bg-white rounded-full transition-all shadow-sm ${notificationsEnabled ? 'right-1' : 'left-1'}`} />
               </button>
             </div>
-            <button type="button" onClick={testNativeNotification} disabled={testingNotification || nativeNotificationPermission === 'denied'} className="mt-3 w-full rounded-[14px] border border-gray-200 bg-white px-4 py-2.5 text-[12px] font-bold text-gray-700 transition-all active:scale-[0.98] disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-200">
+            <button type="button" onClick={testNativeNotification} disabled={testingNotification || nativeNotificationPermission === 'denied'} className="mt-3 w-full rounded-[14px] border border-black/[0.06] bg-white px-4 py-2.5 text-[12px] font-semibold text-gray-700 transition-all active:scale-[0.98] disabled:opacity-50 dark:border-white/[0.08] dark:bg-[#131C24] dark:text-[#F3F5F7]">
               {testingNotification ? 'Testando…' : 'Enviar notificação de teste'}
             </button>
           </div>
@@ -202,27 +202,27 @@ function ExportModal({ isOpen, onClose, exporting, exportRange, setExportRange, 
   if (!isOpen) return null
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/50 backdrop-blur-sm" onClick={() => !exporting && onClose()}>
-      <div className="bg-white dark:bg-slate-800 p-6 rounded-t-[32px] sm:rounded-3xl w-full max-w-sm shadow-2xl animate-in slide-in-from-bottom-10 duration-300" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white dark:bg-[#131C24] p-6 rounded-t-[32px] sm:rounded-3xl w-full max-w-sm border border-black/[0.06] dark:border-white/[0.08] shadow-2xl animate-in slide-in-from-bottom-10 duration-300" onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-between items-center mb-6">
-          <h3 className="font-bold text-xl text-gray-800 dark:text-gray-100">Exportar Dados</h3>
-          <button type="button" onClick={onClose} className="p-2 text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-full"><X size={20} /></button>
+          <h3 className="font-semibold text-xl text-gray-800 dark:text-[#F3F5F7]">Exportar Dados</h3>
+          <button type="button" onClick={onClose} className="p-2 text-gray-400 hover:bg-black/5 dark:hover:bg-white/[0.06] rounded-full"><X size={20} /></button>
         </div>
         {appMode === 'full' && (
           <>
-            <p className="text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase mb-2 tracking-widest ml-1">Contexto</p>
+            <p className="text-[11px] font-semibold text-gray-400 dark:text-[#9DB4CA] uppercase mb-2 tracking-widest ml-1">Contexto</p>
             <div className="flex gap-2 mb-6">
               {(['dfl', 'personal'] as const).map((c) => (
-                <button key={c} type="button" onClick={() => setExportContext(c)} className={`flex-1 py-3 rounded-2xl text-[13px] font-bold transition-all active:scale-95 ${exportContext === c ? 'bg-teal-600 text-white shadow-md' : 'bg-gray-50 dark:bg-slate-700 text-gray-500 dark:text-gray-400 border border-gray-100 dark:border-slate-600'}`}>
+                <button key={c} type="button" onClick={() => setExportContext(c)} className={`flex-1 py-3 rounded-2xl text-[13px] font-semibold transition-all active:scale-95 ${exportContext === c ? 'bg-teal-600 text-white shadow-md' : 'bg-[#F7F6F2] dark:bg-[#0E151B]/65 text-gray-600 dark:text-[#9DB4CA] border border-transparent'}`}>
                   {c === 'dfl' ? 'Empresa (PJ)' : 'Pessoal (PF)'}
                 </button>
               ))}
             </div>
           </>
         )}
-        <p className="text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase mb-2 tracking-widest ml-1">Período</p>
+        <p className="text-[11px] font-semibold text-gray-400 dark:text-[#9DB4CA] uppercase mb-2 tracking-widest ml-1">Período</p>
         <div className="flex gap-2 mb-6">
           {[{ key: '7', label: '7d' }, { key: '14', label: '14d' }, { key: '30', label: '30d' }, { key: 'total', label: 'Tudo' }].map((opt) => (
-            <button key={opt.key} type="button" onClick={() => setExportRange(opt.key)} className={`flex-1 py-3 rounded-2xl text-[13px] font-bold transition-all active:scale-95 ${exportRange === opt.key ? 'bg-teal-600 text-white shadow-md' : 'bg-gray-50 dark:bg-slate-700 text-gray-500 dark:text-gray-400 border border-gray-100 dark:border-slate-600'}`}>
+            <button key={opt.key} type="button" onClick={() => setExportRange(opt.key)} className={`flex-1 py-3 rounded-2xl text-[13px] font-semibold transition-all active:scale-95 ${exportRange === opt.key ? 'bg-teal-600 text-white shadow-md' : 'bg-[#F7F6F2] dark:bg-[#0E151B]/65 text-gray-600 dark:text-[#9DB4CA] border border-transparent'}`}>
               {opt.label}
             </button>
           ))}

@@ -2558,10 +2558,10 @@ function HomeContent() {
 
       <div className="mb-2.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-teal-700 dark:text-teal-400">
-            {isCurrentMonth ? 'Seu financeiro, agora' : 'Seu financeiro, no período'}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700 dark:text-[#50C9A0]">
+            {isCurrentMonth ? 'Pulso do mês' : 'Resumo do período'}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#9DB4CA]">
             {isCurrentMonth ? 'Primeiro as decisões, depois os detalhes.' : 'Histórico completo durante a navegação mensal.'}
           </p>
         </div>
