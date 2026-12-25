@@ -93,3 +93,25 @@ export function reopenNotificationEntry(
   delete next[id]
   return next
 }
+
+/**
+ * Mescla estado de ciclo de vida entre abas ou dispositivos usando updatedAt mais recente,
+ * evitando perder adiamentos ou resoluções feitas em outra sessão.
+ */
+export function mergeNotificationLifecycle(
+  local: NotificationLifecycleMap,
+  remote: NotificationLifecycleMap
+): NotificationLifecycleMap {
+  const merged: NotificationLifecycleMap = { ...local }
+  for (const [id, remoteEntry] of Object.entries(remote)) {
+    const localEntry = merged[id]
+    if (!localEntry) {
+      merged[id] = remoteEntry
+      continue
+    }
+    const localTs = Date.parse(localEntry.updatedAt) || 0
+    const remoteTs = Date.parse(remoteEntry.updatedAt) || 0
+    if (remoteTs >= localTs) merged[id] = remoteEntry
+  }
+  return merged
+}

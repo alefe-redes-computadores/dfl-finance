@@ -19,6 +19,11 @@ const BADGE_MAP: Record<ConciliationMatchKind, { label: string; className: strin
     className: 'bg-amber-500/10 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300',
     Icon: AlertTriangle,
   },
+  ambiguous: {
+    label: 'Ambíguo · escolher',
+    className: 'bg-violet-500/10 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300',
+    Icon: AlertTriangle,
+  },
   unmatched: {
     label: 'Sem correspondência',
     className: 'bg-rose-500/10 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300',
@@ -46,10 +51,12 @@ export function StatementConciliationPanel() {
   const summary = useMemo(() => {
     return matches.reduce(
       (acc, m) => {
-        acc[m.kind]++
+        if (m.kind === 'exact') acc.exact++
+        else if (m.kind === 'unmatched') acc.unmatched++
+        else acc.review++
         return acc
       },
-      { exact: 0, same_amount_near_date: 0, unmatched: 0 }
+      { exact: 0, review: 0, unmatched: 0 }
     )
   }, [matches])
 
@@ -106,7 +113,7 @@ export function StatementConciliationPanel() {
               <p className="text-[10px] font-medium text-slate-500 dark:text-[#9DB4CA]">Exatas</p>
             </div>
             <div className="rounded-[16px] bg-white p-3 text-center dark:bg-[#131C24]">
-              <p className="text-[18px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">{summary.same_amount_near_date}</p>
+              <p className="text-[18px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">{summary.review}</p>
               <p className="text-[10px] font-medium text-slate-500 dark:text-[#9DB4CA]">Revisar</p>
             </div>
             <div className="rounded-[16px] bg-white p-3 text-center dark:bg-[#131C24]">
@@ -146,17 +153,22 @@ export function StatementConciliationPanel() {
                     <span className="text-[11px] text-slate-500 dark:text-[#9DB4CA]">{item.reason}</span>
                   </div>
 
-                  {item.candidate && (
-                    <div className="mt-2 flex items-center justify-between rounded-[12px] bg-[#F7F6F2] px-3 py-2 text-[11px] dark:bg-[#0E151B]">
-                      <span className="truncate font-medium text-slate-700 dark:text-slate-200">
-                        Par local: {item.candidate.description || 'Sem descrição'} ({String(item.candidate.date).slice(0, 10).split('-').reverse().join('/')})
-                      </span>
-                      <Link
-                        href={`/transactions/details?id=${encodeURIComponent(item.candidate.id)}`}
-                        className="ml-2 shrink-0 font-semibold text-emerald-700 hover:underline dark:text-[#50C9A0]"
-                      >
-                        Abrir
-                      </Link>
+                  {item.candidates.length > 0 && (
+                    <div className="mt-2 space-y-1.5">
+                      {item.candidates.map((cand) => (
+                        <div key={cand.id} className="flex items-center justify-between rounded-[12px] bg-[#F7F6F2] px-3 py-2 text-[11px] dark:bg-[#0E151B]">
+                          <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                            {item.kind === 'ambiguous' ? 'Opção: ' : 'Par local: '}
+                            {cand.description || 'Sem descrição'} ({String(cand.date).slice(0, 10).split('-').reverse().join('/')})
+                          </span>
+                          <Link
+                            href={`/transactions/details?id=${encodeURIComponent(cand.id)}`}
+                            className="ml-2 shrink-0 font-semibold text-emerald-700 hover:underline dark:text-[#50C9A0]"
+                          >
+                            Abrir
+                          </Link>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>

@@ -1,6 +1,7 @@
 /**
  * FIN-18 — Conciliação bancária determinística (extrato × lançamentos locais).
  * Motor puro, sem escrita, sem porcentagens arbitrárias de confiança (FIN-C88).
+ * Detecta explicitamente correspondências ambíguas e linhas duplicadas no extrato.
  */
 
 export type StatementLine = {
@@ -20,12 +21,14 @@ export type LedgerEntryCandidate = {
   status?: string | null
 }
 
-export type ConciliationMatchKind = 'exact' | 'same_amount_near_date' | 'unmatched'
+export type ConciliationMatchKind = 'exact' | 'same_amount_near_date' | 'ambiguous' | 'unmatched'
 
 export type ConciliationMatch = {
   statement: StatementLine
   kind: ConciliationMatchKind
   candidate: LedgerEntryCandidate | null
+  candidates: LedgerEntryCandidate[]
+  isDuplicateStatementLine: boolean
   daysDifference: number | null
   reason: string
 }
@@ -51,7 +54,8 @@ const dayDiff = (isoA: string, isoB: string): number | null => {
 
 /**
  * Emparelha linhas de extrato bancário com lançamentos locais em 1:1.
- * Não altera nenhum registro automaticamente: serve apenas como evidência para revisão.
+ * Quando há mais de um candidato igualmente plausível, marca como `ambiguous`
+ * para revisão humana explícita em vez de escolher silenciosamente o primeiro.
  */
 export function matchStatementToLedger(
   statementLines: readonly StatementLine[],
@@ -59,13 +63,17 @@ export function matchStatementToLedger(
   maxDateWindowDays = 3
 ): ConciliationMatch[] {
   const usedLedgerIds = new Set<string>()
+  const seenStatementSignatures = new Set<string>()
   const results: ConciliationMatch[] = []
 
   for (const line of statementLines) {
     const lineCents = toCents(line.amount)
     const lineDesc = fold(line.description)
+    const signature = `${line.date}|${line.type}|${lineCents}|${lineDesc}`
+    const isDuplicateStatementLine = seenStatementSignatures.has(signature)
+    seenStatementSignatures.add(signature)
 
-    let best: { entry: LedgerEntryCandidate; diff: number; descMatches: boolean } | null = null
+    const matchingCandidates: { entry: LedgerEntryCandidate; diff: number; descMatches: boolean }[] = []
 
     for (const entry of ledgerEntries) {
       if (usedLedgerIds.has(entry.id)) continue
@@ -83,50 +91,76 @@ export function matchStatementToLedger(
         Boolean(lineDesc && entryDesc) &&
         (lineDesc.includes(entryDesc) || entryDesc.includes(lineDesc))
 
-      if (
-        !best ||
-        diff < best.diff ||
-        (diff === best.diff && descMatches && !best.descMatches)
-      ) {
-        best = { entry, diff, descMatches }
-      }
+      matchingCandidates.push({ entry, diff, descMatches })
     }
 
-    if (!best) {
+    if (matchingCandidates.length === 0) {
       results.push({
         statement: line,
         kind: 'unmatched',
         candidate: null,
+        candidates: [],
+        isDuplicateStatementLine,
         daysDifference: null,
-        reason: 'Nenhum lançamento com mesmo valor e direção na janela de data.',
+        reason: isDuplicateStatementLine
+          ? 'Linha repetida no extrato sem lançamento correspondente.'
+          : 'Nenhum lançamento com mesmo valor e direção na janela de data.',
       })
       continue
     }
 
-    usedLedgerIds.add(best.entry.id)
-    if (best.diff === 0 && best.descMatches) {
+    matchingCandidates.sort(
+      (a, b) => a.diff - b.diff || Number(b.descMatches) - Number(a.descMatches)
+    )
+    const top = matchingCandidates[0]
+    const tiedTop = matchingCandidates.filter(
+      (c) => c.diff === top.diff && c.descMatches === top.descMatches
+    )
+
+    if (tiedTop.length > 1) {
+      results.push({
+        statement: line,
+        kind: 'ambiguous',
+        candidate: null,
+        candidates: tiedTop.map((c) => c.entry),
+        isDuplicateStatementLine,
+        daysDifference: top.diff,
+        reason: `${tiedTop.length} lançamentos possíveis com mesmo valor e proximidade de data. Escolha manualmente.`,
+      })
+      continue
+    }
+
+    usedLedgerIds.add(top.entry.id)
+    const dupNote = isDuplicateStatementLine ? ' · Atenção: linha repetida no extrato.' : ''
+    if (top.diff === 0 && top.descMatches) {
       results.push({
         statement: line,
         kind: 'exact',
-        candidate: best.entry,
+        candidate: top.entry,
+        candidates: [top.entry],
+        isDuplicateStatementLine,
         daysDifference: 0,
-        reason: 'Mesmo valor, mesma data e descrição compatível.',
+        reason: `Mesmo valor, mesma data e descrição compatível.${dupNote}`,
       })
-    } else if (best.diff === 0) {
+    } else if (top.diff === 0) {
       results.push({
         statement: line,
         kind: 'same_amount_near_date',
-        candidate: best.entry,
+        candidate: top.entry,
+        candidates: [top.entry],
+        isDuplicateStatementLine,
         daysDifference: 0,
-        reason: 'Mesmo valor e mesma data; revise a descrição antes de confirmar.',
+        reason: `Mesmo valor e mesma data; revise a descrição antes de confirmar.${dupNote}`,
       })
     } else {
       results.push({
         statement: line,
         kind: 'same_amount_near_date',
-        candidate: best.entry,
-        daysDifference: best.diff,
-        reason: `Mesmo valor com ${best.diff} ${best.diff === 1 ? 'dia' : 'dias'} de diferença.`,
+        candidate: top.entry,
+        candidates: [top.entry],
+        isDuplicateStatementLine,
+        daysDifference: top.diff,
+        reason: `Mesmo valor com ${top.diff} ${top.diff === 1 ? 'dia' : 'dias'} de diferença.${dupNote}`,
       })
     }
   }

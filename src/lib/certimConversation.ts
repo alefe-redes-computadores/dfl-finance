@@ -163,7 +163,54 @@ export function resolveCertimFollowUp(
     }
   }
 
-  if (/^e (?:o )?(?:meu )?saldo$/.test(q)) {
+  if (/^(?:esquecer|limpar)(?: (?:a )?(?:conversa|memoria|contexto))?$/.test(q)) {
+    return {
+      rewrittenQuery: '',
+      reason: 'Memória da conversa reiniciada neste contexto.',
+      memory: initialCertimMemory(context),
+    }
+  }
+
+  const monthMatch = q.match(
+    /^(?:e )?(?:em |no mes de |de )?(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|(?:0?[1-9]|1[0-2])\/(?:20\d{2}|\d{2}))(?: (?:de )?(20\d{2}))?$/
+  )
+  if (monthMatch) {
+    const period = monthMatch[2] ? `${monthMatch[1]} de ${monthMatch[2]}` : monthMatch[1]
+    const rewrittenQuery = metricToQuery(memory.lastMetric, `em ${period}`)
+    return {
+      rewrittenQuery,
+      reason: `Mantendo o tema anterior para ${period}.`,
+      memory: rememberCertimTurn(memory, rewrittenQuery, context),
+    }
+  }
+
+  if (/^(?:comparar?|compare)(?: com)? (?:o )?(mes passado|mes anterior)$/.test(q) && (memory.lastMetric === 'expense' || memory.lastMetric === 'income' || memory.lastMetric === 'net')) {
+    const label = memory.lastMetric === 'income' ? 'receitas' : memory.lastMetric === 'net' ? 'resultado' : 'despesas'
+    const rewrittenQuery = `comparar ${label} este mes com mes passado`
+    return {
+      rewrittenQuery,
+      reason: `Comparando ${label} entre este mês e o mês passado.`,
+      memory: rememberCertimTurn(memory, rewrittenQuery, context),
+    }
+  }
+
+  const correction = q.match(/^na verdade (?:quero |ver )?(?:as |os )?(receitas?|entradas?|despesas?|gastos?|saldo|faturas?)$/)
+  if (correction) {
+    const word = correction[1]
+    const target: CertimMemoryMetric =
+      /^(receita|entrada)/.test(word) ? 'income'
+        : /^saldo/.test(word) ? 'balance'
+          : /^fatura/.test(word) ? 'invoices'
+            : 'expense'
+    const rewrittenQuery = metricToQuery(target, memory.lastPeriodLabel)
+    return {
+      rewrittenQuery,
+      reason: 'Ajustando a consulta conforme sua correção.',
+      memory: rememberCertimTurn(memory, rewrittenQuery, context),
+    }
+  }
+
+  if (/^(?:e )?(?:o )?(?:meu )?saldo$/.test(q)) {
     const rewrittenQuery = 'qual meu saldo'
     return {
       rewrittenQuery,

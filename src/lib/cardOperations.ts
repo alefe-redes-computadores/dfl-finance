@@ -805,6 +805,25 @@ export async function payCardInvoice({
       const remainingAfterCents = Math.max(0, invoiceTotalCents - newPaidTotalCents)
       const isPartial = remainingAfterCents > 0
 
+      const paymentIdempotencyKey = invoice?.id
+        ? financialOperationId(
+            isPartial
+              ? `${userId}:card_invoice_payment:${invoice.id}:${alreadyPaidCents}:${payCents}`
+              : `${userId}:card_invoice_payment:${invoice.id}`
+          )
+        : null
+
+      if (paymentIdempotencyKey) {
+        const duplicateTx = await db.transactions
+          .where('user_id')
+          .equals(userId)
+          .filter((item: any) => item.idempotency_key === paymentIdempotencyKey)
+          .first()
+        if (duplicateTx) {
+          throw new Error('Este pagamento de fatura já foi registrado.')
+        }
+      }
+
       const now = new Date().toISOString()
 
       const newAccountBalance =
@@ -853,14 +872,7 @@ export async function payCardInvoice({
         invoice_id:
           invoice?.id ?? null,
 
-        idempotency_key:
-          invoice?.id
-            ? financialOperationId(
-                isPartial
-                  ? `${userId}:card_invoice_payment:${invoice.id}:${alreadyPaidCents}:${payCents}`
-                  : `${userId}:card_invoice_payment:${invoice.id}`
-              )
-            : null,
+        idempotency_key: paymentIdempotencyKey,
 
         date: format(new Date(), 'yyyy-MM-dd'),
         status: 'done',

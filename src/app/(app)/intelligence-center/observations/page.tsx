@@ -10,6 +10,7 @@ import {
   AlertTriangle, ChevronRight,
 } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
+import { UnifiedSignalsBanner } from '@/components/UnifiedSignalsBanner'
 import { useLocalData } from '@/hooks/useLocalData'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import { getCachedUserSettings } from '@/lib/userSettings'
@@ -218,6 +219,8 @@ function ScopedObservationsPage(){
         className="-mx-4"
       />
       <ContextToggle/>
+
+      <UnifiedSignalsBanner />
 
       <section className="rounded-[25px] border border-violet-500/20 bg-slate-950 p-5 text-white dark:bg-slate-900">
         <div className="flex items-center gap-2 text-violet-300"><Sparkles size={19}/><span className="text-[11px] font-bold">Plano de foco</span></div>

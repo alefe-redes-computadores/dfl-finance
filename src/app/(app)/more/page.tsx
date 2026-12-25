@@ -943,7 +943,7 @@ export default function MorePage() {
 
       <div className="text-center pb-2 opacity-80 px-4">
         <p className="text-[11px] font-semibold text-gray-400 dark:text-gray-500">DFL Finance · Versão do Android em Atualizações</p>
-        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">Desenvolvido com ♥ por <span className="font-semibold text-teal-600 dark:text-teal-400">Álefe Jôhsefe</span></p>
+        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">Desenvolvido por <span className="font-semibold text-teal-600 dark:text-teal-400">Álefe Jôhsefe</span></p>
       </div>
     </div>
   )

@@ -395,7 +395,7 @@ function AccountDetailContent() {
                     } catch { showToast('Não foi possível atualizar a conta padrão.', 'error') }
                     finally { setSavingDefault(false) }
                   }} className="rounded-full border border-teal-400/20 bg-teal-500/20 px-3 py-1.5 text-[11px] font-semibold text-teal-100 transition active:scale-[0.98] disabled:opacity-50">
-                    {settings?.preferences.default_accounts?.[account.context === 'personal' ? 'personal' : 'dfl'] === account.id ? '★ Conta padrão · Remover' : '☆ Definir como padrão'}
+                    {settings?.preferences.default_accounts?.[account.context === 'personal' ? 'personal' : 'dfl'] === account.id ? 'Conta padrão · Remover' : 'Definir como padrão'}
                   </button>
                   <span className="rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-medium text-slate-300">
                     {getAccountTypeLabel(account.type)}
