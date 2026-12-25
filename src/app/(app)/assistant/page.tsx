@@ -36,7 +36,7 @@ import {
 import {
   useUserSettings,
 } from '@/hooks/useUserSettings'
-import { useLocalSync } from '@/hooks/useLocalSync'
+import { UnifiedSignalsBanner } from '@/components/UnifiedSignalsBanner'
 import {
   buildFinancialIntelligence,
   buildFinancialSuggestedQuestions,
@@ -129,7 +129,6 @@ function AssistantContent() {
       settingsLoading,
   } =
     useUserSettings()
-  const sync = useLocalSync()
 
   const aiEnabled =
     settings
@@ -401,36 +400,20 @@ function AssistantContent() {
               </div>
             </section>
 
+            <UnifiedSignalsBanner />
+
             <section aria-label="Prioridades financeiras" className={panel}>
               <div className="mb-3 flex items-center gap-2">
                 <CircleGauge size={18} className="shrink-0 text-indigo-600 dark:text-indigo-400"/>
                 <h2 className="min-w-0 flex-1 text-[15px] font-bold text-slate-900 dark:text-white">O que merece atenção</h2>
-                {(highlights.length + (sync.pendingCount > 0 || sync.hasFinancialOutbox || sync.lastSyncError ? 1 : 0)) > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{highlights.length + (sync.pendingCount > 0 || sync.hasFinancialOutbox || sync.lastSyncError ? 1 : 0)}</span>}
+                {highlights.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{highlights.length}</span>}
               </div>
-              {(sync.pendingCount > 0 || sync.hasFinancialOutbox || sync.lastSyncError) && (
-                <button
-                  type="button"
-                  onClick={() => router.push('/diagnostic')}
-                  className="mb-2 flex min-h-14 w-full items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-left active:scale-[0.99] dark:border-amber-900/50 dark:bg-amber-950/30"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300"><AlertTriangle size={17}/></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-bold leading-snug text-slate-900 dark:text-white">
-                      {sync.lastSyncError ? 'Sincronização requer atenção' : `${sync.pendingCount} alteração(ões) aguardando confirmação`}
-                    </span>
-                    <span className="mt-1 block text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                      {sync.lastSyncError || 'Os registros estão salvos neste dispositivo e serão confirmados no servidor.'}
-                    </span>
-                  </span>
-                  <ChevronRight size={16} className="shrink-0 text-slate-400"/>
-                </button>
-              )}
-              {highlights.length === 0 && !(sync.pendingCount > 0 || sync.hasFinancialOutbox || sync.lastSyncError) ? (
+              {highlights.length === 0 ? (
                 <div className="rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/70">
                   <p className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">Nenhum sinal forte agora</p>
                   <p className="mt-1 text-[12px] leading-relaxed text-slate-500 dark:text-slate-400">O histórico ainda pode estar ganhando amostra ou não há desvios relevantes.</p>
                 </div>
-              ) : highlights.length > 0 ? <div className="space-y-2">
+              ) : <div className="space-y-2">
                 {highlights.map(insight => {
                   const tone = insightTone(insight)
                   const Icon = insight.severity === 'critical' || insight.severity === 'warning' ? AlertTriangle : insight.type.includes('income') || insight.severity === 'opportunity' ? TrendingUp : TrendingDown
@@ -440,7 +423,7 @@ function AssistantContent() {
                     <ChevronRight size={16} className="shrink-0 text-slate-400"/>
                   </button>
                 })}
-              </div> : null}
+              </div>}
             </section>
 
             <section aria-label="Assistentes e relatório" className={panel}>

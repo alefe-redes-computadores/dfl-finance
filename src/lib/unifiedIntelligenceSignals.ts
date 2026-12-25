@@ -67,7 +67,7 @@ export function collectUnifiedSignals(input: UnifiedSignalInput): UnifiedSignal[
         ? input.sync.lastSyncError
         : 'Registros salvos localmente; pendentes de confirmação no servidor.',
       actionLabel: 'Abrir diagnóstico',
-      href: '/diagnostic',
+      href: '/data-safety',
     })
   }
 
