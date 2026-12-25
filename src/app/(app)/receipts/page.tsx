@@ -411,7 +411,7 @@ export default function ReceiptsPage() {
 
       setReceipts(hydrated)
     } catch (loadError) {
-      console.error('Erro ao carregar comprovantes:', loadError)
+      console.warn('Erro ao carregar comprovantes:', loadError)
       setError('Não foi possível carregar seus comprovantes.')
     } finally {
       setLoading(false)

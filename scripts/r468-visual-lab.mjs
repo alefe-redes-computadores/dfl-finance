@@ -957,7 +957,7 @@ async function auditPopulatedCommercial(browser, port) {
       for (const route of routes) {
         await go(page, port, route)
         if (route === '/commercial') {
-          await page.getByText('Organização Sintética', { exact: true }).waitFor({ timeout: 30000 })
+          await page.getByRole('heading', { name: 'Organização Sintética' }).waitFor({ timeout: 30000 })
           const stats = await page.getByRole('region', { name: 'Resumo da estrutura comercial' }).innerText()
           record('candidate:av05:commercial-populated:' + label, stats.includes('1') && stats.includes('2'), stats.replace(/\s+/g, ' '))
           await shoot(page, 'candidate-av05-commercial-populated-' + label)
