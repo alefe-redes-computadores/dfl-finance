@@ -1063,45 +1063,43 @@ function NewTransactionContent() {
     <div aria-busy={isSubmitting} className="mx-auto min-h-full w-full max-w-2xl bg-[#F7F6F2] pb-28 dark:bg-[#0E151B]">
 
       {/* HEADER */}
-      <div className="app-topbar">
-        <div className="rounded-[20px] border border-black/5 dark:border-white/10 bg-white/95 dark:bg-[#131C24]/95 shadow-sm px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
+      <div className="app-topbar border-b border-black/[0.06] bg-[#F7F6F2]/95 px-4 pb-3 pt-3 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#0E151B]/95">
+        <div className="flex items-center justify-between gap-2.5">
+          <button
+            onClick={() => { if (isSubmitting) return; vibrate([5]); router.replace('/transactions'); }}
+            disabled={isSubmitting}
+            className="h-10 w-10 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-white dark:bg-[#131C24] active:scale-[0.98] transition-transform shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            type="button" aria-label="Voltar para transações" title="Voltar para transações">
+            <ChevronLeft size={20} className="text-gray-700 dark:text-gray-300" />
+          </button>
+
+          <div className="flex-1 min-w-0 text-center">
+            <h1 className="font-semibold text-[15px] min-[360px]:text-[18px] text-gray-900 dark:text-[#F3F5F7] capitalize leading-tight">
+              {isIncome ? 'Nova receita' : 'Nova despesa'}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-1.5 min-[360px]:gap-2 shrink-0">
             <button
-              onClick={() => { if (isSubmitting) return; vibrate([5]); router.replace('/transactions'); }}
-              disabled={isSubmitting}
-              className="h-11 w-11 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-[#F7F6F2] dark:bg-[#0E151B] active:scale-[0.98] transition-transform shrink-0 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-             type="button" aria-label="Voltar para transações" title="Voltar para transações">
-              <ChevronLeft size={20} className="text-gray-700 dark:text-gray-300" />
+              disabled={isSubmitting || uploading}
+              onClick={() => { setShowQRScanner(true); vibrate([10]) }}
+              className="h-10 w-10 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-white dark:bg-[#131C24] active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              type="button" aria-label="Ler QR Code" title="Ler QR Code">
+              <QrCode size={18} className="text-gray-700 dark:text-gray-300" />
             </button>
 
-            <div className="flex-1 min-w-0 text-center">
-              <h1 className="font-semibold text-[15px] min-[360px]:text-[18px] text-gray-900 dark:text-[#F3F5F7] capitalize leading-tight">
-                {isIncome ? 'Nova receita' : 'Nova despesa'}
-              </h1>
-            </div>
-
-            <div className="flex items-center gap-1.5 min-[360px]:gap-2 shrink-0">
-              <button
-                disabled={isSubmitting || uploading}
-                onClick={() => { setShowQRScanner(true); vibrate([10]) }}
-                className="h-11 w-11 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-[#F7F6F2] dark:bg-[#0E151B] active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-               type="button" aria-label="Ler QR Code" title="Ler QR Code">
-                <QrCode size={18} className="text-gray-700 dark:text-gray-300" />
-              </button>
-
-              <button
-                disabled={isSubmitting || uploading}
-                onClick={() => { setShowReceiptModal(true); vibrate([10]) }}
-                className="h-11 w-11 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-[#F7F6F2] dark:bg-[#0E151B] active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-               type="button" aria-label="Adicionar comprovante" title="Adicionar comprovante">
-                {AttachmentIcon}
-              </button>
-            </div>
+            <button
+              disabled={isSubmitting || uploading}
+              onClick={() => { setShowReceiptModal(true); vibrate([10]) }}
+              className="h-10 w-10 flex items-center justify-center rounded-[14px] border border-black/5 dark:border-white/10 bg-white dark:bg-[#131C24] active:scale-[0.98] transition-transform touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              type="button" aria-label="Adicionar comprovante" title="Adicionar comprovante">
+              {AttachmentIcon}
+            </button>
           </div>
+        </div>
 
-          <div className="mt-2.5 flex justify-center">
-            <fieldset disabled={isSubmitting||uploading||!!receiptUrl} className="w-full"><ContextToggle /></fieldset>
-          </div>
+        <div className="mt-2.5 flex justify-center">
+          <fieldset disabled={isSubmitting||uploading||!!receiptUrl} className="w-full"><ContextToggle /></fieldset>
         </div>
       </div>
 
@@ -1109,21 +1107,21 @@ function NewTransactionContent() {
       <div className="flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-40">
         <fieldset disabled={isSubmitting||committed} className="min-w-0 space-y-3">
 
-          {/* TIPO DA TRANSAÇÃO */}
-          <div className="rounded-[20px] border border-gray-200/70 bg-white p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-            <div className="grid grid-cols-2 gap-1.5">
+          {/* HERO UNIFICADO: TIPO + VALOR (AV01 — sem caixas aninhadas) */}
+          <div className="rounded-[24px] border border-black/[0.06] bg-white p-4 shadow-sm dark:border-white/[0.07] dark:bg-[#131C24]">
+            <div className="grid grid-cols-2 gap-1 rounded-[16px] bg-[#F7F6F2] p-1 dark:bg-[#0E151B]/75">
               <button
                 type="button"
                 disabled={uploading||!!receiptUrl}
                 onClick={() => handleTypeChange('expense')}
                 aria-pressed={type === 'expense'}
-                className={`flex h-11 items-center justify-center gap-2 rounded-[15px] text-[13px] font-bold transition-all active:scale-[0.98] ${
+                className={`flex h-10 items-center justify-center gap-2 rounded-[12px] text-[13px] font-semibold transition-all active:scale-[0.98] ${
                   type === 'expense'
-                    ? 'bg-red-50 text-red-600 shadow-sm ring-1 ring-red-100 dark:bg-red-500/10 dark:text-red-400 dark:ring-red-500/20'
-                    : 'text-gray-400 hover:bg-gray-50 dark:text-gray-500 dark:hover:bg-slate-700/50'
+                    ? 'bg-red-500/10 text-red-600 shadow-sm dark:bg-red-500/15 dark:text-red-400'
+                    : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
                 }`}
               >
-                <ArrowDown size={17} />
+                <ArrowDown size={16} />
                 Despesa
               </button>
 
@@ -1132,47 +1130,46 @@ function NewTransactionContent() {
                 disabled={uploading||!!receiptUrl}
                 onClick={() => handleTypeChange('income')}
                 aria-pressed={type === 'income'}
-                className={`flex h-11 items-center justify-center gap-2 rounded-[15px] text-[13px] font-bold transition-all active:scale-[0.98] ${
+                className={`flex h-10 items-center justify-center gap-2 rounded-[12px] text-[13px] font-semibold transition-all active:scale-[0.98] ${
                   type === 'income'
-                    ? 'bg-emerald-50 text-emerald-600 shadow-sm ring-1 ring-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/20'
-                    : 'text-gray-400 hover:bg-gray-50 dark:text-gray-500 dark:hover:bg-slate-700/50'
+                    ? 'bg-emerald-500/12 text-emerald-700 shadow-sm dark:bg-emerald-500/15 dark:text-[#50C9A0]'
+                    : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
                 }`}
               >
-                <ArrowUp size={17} />
+                <ArrowUp size={16} />
                 Receita
               </button>
             </div>
-          </div>
 
-          {/* VALOR */}
-          <div className="bg-white dark:bg-slate-800 rounded-[20px] border border-gray-200/70 dark:border-slate-700 shadow-sm p-4 text-center">
-            <p className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-2">
-              Valor {isIncome ? 'da receita' : 'da despesa'}
-            </p>
+            <div className="mt-4 text-center">
+              <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-500 dark:text-[#9DB4CA] mb-1.5">
+                Valor {isIncome ? 'da receita' : 'da despesa'}
+              </p>
 
-            <div className="flex max-w-full min-w-0 justify-center items-center gap-1.5">
-              <span className={`shrink-0 text-2xl font-bold opacity-50 ${themeColor}`}>R$</span>
-              <MoneyInput
-                value={amountNum}
-                onChange={(num) => setAmountNum(num)}
-                ariaLabel="Valor da transação em reais"
-                className={`min-w-0 w-full max-w-[16rem] text-[clamp(1.9rem,9vw,2.625rem)] font-bold tracking-tight outline-none bg-transparent ${themeColor} text-center placeholder:text-gray-300 dark:placeholder:text-gray-700`}
-                placeholder="0,00"
-                // O teclado monetário abre somente ao tocar no valor.
-              />
-            </div>
-
-            {type === 'expense' && budgetAlert && (
-              <div
-                className={`mt-4 max-w-sm mx-auto rounded-[16px] p-4 text-[12px] font-semibold ${
-                  budgetAlert.type === 'danger'
-                    ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/50'
-                    : 'bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400 border border-orange-200 dark:border-orange-800/50'
-                }`}
-              >
-                {budgetAlert.message}
+              <div className="flex max-w-full min-w-0 justify-center items-center gap-1.5">
+                <span className={`shrink-0 text-xl font-semibold opacity-55 ${themeColor}`}>R$</span>
+                <MoneyInput
+                  value={amountNum}
+                  onChange={(num) => setAmountNum(num)}
+                  ariaLabel="Valor da transação em reais"
+                  className={`min-w-0 w-full max-w-[16rem] text-[clamp(2rem,9.5vw,2.75rem)] font-bold tracking-tight outline-none bg-transparent ${themeColor} text-center placeholder:text-gray-300 dark:placeholder:text-gray-700`}
+                  placeholder="0,00"
+                  // O teclado monetário abre somente ao tocar no valor.
+                />
               </div>
-            )}
+
+              {type === 'expense' && budgetAlert && (
+                <div
+                  className={`mt-3 max-w-sm mx-auto rounded-[14px] p-3 text-[12px] font-semibold ${
+                    budgetAlert.type === 'danger'
+                      ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 border border-red-200 dark:border-red-800/50'
+                      : 'bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400 border border-orange-200 dark:border-orange-800/50'
+                  }`}
+                >
+                  {budgetAlert.message}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* COMPROVANTE */}
@@ -1229,14 +1226,14 @@ function NewTransactionContent() {
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Campos já preenchidos foram preservados. Confira as sugestões antes de salvar; nenhum lançamento foi criado automaticamente.</p>
           </section>}
 
-          {/* FORMULÁRIO PRINCIPAL */}
-          <div className="bg-white dark:bg-slate-800 rounded-[20px] border border-gray-200/70 dark:border-slate-700 shadow-sm p-5 space-y-4">
+          {/* FORMULÁRIO PRINCIPAL (AV01 — superfícies tonais sem caixas pesadas) */}
+          <div className="bg-white dark:bg-[#131C24] rounded-[24px] border border-black/[0.06] dark:border-white/[0.07] shadow-sm p-4 sm:p-5 space-y-4">
             {/* Descrição */}
             <div>
-              <label className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1 block">
+              <label className="text-[11px] font-medium uppercase tracking-[0.04em] text-gray-500 dark:text-[#9DB4CA] ml-1 mb-1.5 block">
                 Descrição
               </label>
-              <div className="rounded-[16px] bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-4 py-3 flex items-center gap-3 focus-within:ring-2 focus-within:ring-teal-500/20 relative">
+              <div className="rounded-[16px] bg-[#F7F6F2] dark:bg-[#0E151B]/65 border border-transparent focus-within:border-emerald-500/45 px-4 py-3 flex items-center gap-3 transition-colors relative">
                 <Edit3 size={18} className="text-gray-400 shrink-0" />
                 <input
                   type="text"
@@ -1245,22 +1242,22 @@ function NewTransactionContent() {
                   onFocus={() => setShowSuggestions(true)}
                   onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
                   placeholder={selectedCat ? selectedCat.name : 'Nome ou descrição'}
-                  className="flex-1 bg-transparent text-[15px] font-semibold outline-none text-gray-800 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500"
+                  className="flex-1 bg-transparent text-[15px] font-semibold outline-none text-gray-800 dark:text-[#F3F5F7] placeholder:text-gray-400 dark:placeholder:text-gray-500"
                 />
 
                 {showSuggestions && suggestions.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-[16px] shadow-lg overflow-hidden z-20">
+                  <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-[#1A252F] border border-black/10 dark:border-white/10 rounded-[16px] shadow-lg overflow-hidden z-20">
                     {suggestions.map((s, i) => (
                       <button
                         key={i}
                         type="button"
                         onMouseDown={() => applySuggestion(s)}
-                        className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-gray-50 dark:hover:bg-slate-700/50 border-b border-gray-100 dark:border-slate-700 last:border-0"
+                        className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-[#F7F6F2] dark:hover:bg-white/[0.05] border-b border-black/5 dark:border-white/[0.06] last:border-0"
                       >
-                        <span className="text-[13px] font-semibold text-gray-800 dark:text-gray-200 truncate">
+                        <span className="text-[13px] font-semibold text-gray-800 dark:text-[#F3F5F7] truncate">
                           {s.description}
                         </span>
-                        <span className="text-[12px] font-bold text-gray-400 shrink-0 ml-2">
+                        <span className="text-[12px] font-semibold text-gray-400 shrink-0 ml-2">
                           R$ {s.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                         </span>
                       </button>
@@ -1272,12 +1269,12 @@ function NewTransactionContent() {
 
             {/* Status financeiro */}
             <div
-              className={`rounded-[18px] border px-4 py-3.5 ${
+              className={`rounded-[16px] border px-4 py-3 ${
                 !creditCardId && !isPaid
                   ? isIncome
-                    ? 'border-emerald-200/80 bg-emerald-50/55 dark:border-emerald-500/15 dark:bg-emerald-500/5'
-                    : 'border-amber-200/80 bg-amber-50/60 dark:border-amber-500/15 dark:bg-amber-500/5'
-                  : 'border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-900'
+                    ? 'border-emerald-200/80 bg-emerald-50/55 dark:border-emerald-500/20 dark:bg-emerald-500/10'
+                    : 'border-amber-200/80 bg-amber-50/60 dark:border-amber-500/20 dark:bg-amber-500/10'
+                  : 'border-transparent bg-[#F7F6F2] dark:bg-[#0E151B]/65'
               }`}
             >
               <div className="flex items-center justify-between gap-3">

@@ -43,13 +43,13 @@ type CommercialPlatform = {
 }
 
 const inputClass =
-  'w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white'
+  'w-full rounded-2xl border border-black/[0.08] bg-[#F7F6F2] px-4 py-3 text-sm text-slate-900 outline-none focus:border-emerald-500/60 dark:border-white/[0.08] dark:bg-[#0E151B]/70 dark:text-[#F3F5F7]'
 
 const buttonClass =
   'flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-50'
 
 const panelClass =
-  'space-y-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900'
+  'space-y-4 rounded-3xl border border-black/[0.06] bg-white p-4 shadow-sm dark:border-white/[0.07] dark:bg-[#131C24]'
 
 function getAcronym(name: string): string {
   const normalized = name.trim().toLocaleLowerCase('pt-BR')
@@ -473,7 +473,28 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
         onAction={loadError ? () => void refresh() : undefined}
       />
 
-      <section aria-label="Ferramentas comerciais" className="grid grid-cols-2 gap-2.5">
+      {/* AV05: Síntese real da estrutura comercial antes da grade de ferramentas */}
+      <section aria-label="Resumo da estrutura comercial" className="grid grid-cols-3 gap-2.5">
+        {[
+          { label: 'Organizações', value: hasSnapshot && !loadError ? String(organizations.length) : '—' },
+          { label: 'Lojas ativas', value: hasSnapshot && !loadError ? String(stores.filter(s => s.active).length) : '—' },
+          { label: 'Plataformas', value: hasSnapshot && !loadError ? String(platforms.length) : '—' },
+        ].map(stat => (
+          <div
+            key={stat.label}
+            className="rounded-[20px] border border-black/[0.06] bg-white px-3 py-3 text-center shadow-sm dark:border-white/[0.07] dark:bg-[#131C24]"
+          >
+            <p className="text-[20px] font-semibold tabular-nums leading-tight text-slate-900 dark:text-[#F3F5F7]">
+              {stat.value}
+            </p>
+            <p className="mt-0.5 truncate text-[10px] font-medium text-slate-500 dark:text-[#9DB4CA]">
+              {stat.label}
+            </p>
+          </div>
+        ))}
+      </section>
+
+      <section aria-label="Ferramentas comerciais" className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {[
           { label: 'Central 360', hint: 'Indicadores e filtros', href: '/commercial/overview', icon: BarChart3 },
           { label: 'Simular repasses', hint: 'Taxas e cenários', href: '/commercial/simulation', icon: Calculator },
@@ -483,15 +504,15 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
           { label: 'Lembretes', hint: 'Financeiros e fiscais', href: '/notification-center', icon: BellRing },
         ].map(item => (
           <button key={item.href} type="button" onClick={() => { haptic.light(); router.push(item.href) }}
-            className="group min-h-28 rounded-[22px] border border-teal-500/15 bg-white p-3.5 text-left shadow-sm transition active:scale-[0.98] dark:border-slate-700 dark:bg-slate-800/90">
+            className="group min-h-28 rounded-[22px] border border-black/[0.06] bg-white p-3.5 text-left shadow-sm transition active:scale-[0.98] dark:border-white/[0.07] dark:bg-[#131C24]">
             <div className="mb-2.5 flex items-center justify-between">
-              <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-teal-500/10 text-teal-600 dark:text-teal-400">
+              <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-emerald-500/10 text-emerald-700 dark:bg-[#50C9A0]/[0.12] dark:text-[#50C9A0]">
                 <item.icon size={18} aria-hidden="true" />
               </span>
               <ChevronRight size={15} className="text-slate-400 transition-transform group-hover:translate-x-0.5" />
             </div>
-            <span className="block text-[12px] font-bold text-slate-900 dark:text-white">{item.label}</span>
-            <span className="mt-0.5 block text-[10px] leading-4 text-slate-500 dark:text-slate-400">{item.hint}</span>
+            <span className="block text-[12px] font-semibold text-slate-900 dark:text-[#F3F5F7]">{item.label}</span>
+            <span className="mt-0.5 block text-[10px] leading-4 text-slate-500 dark:text-[#9DB4CA]">{item.hint}</span>
           </button>
         ))}
       </section>
