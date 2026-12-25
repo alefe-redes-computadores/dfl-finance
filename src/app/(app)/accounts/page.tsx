@@ -454,6 +454,11 @@ function AccountsContent() {
                       <div className="flex min-w-0 items-center gap-2">
                         <p className="truncate text-[14px] font-semibold text-gray-950 dark:text-gray-100">{account.name}</p>
                         {String(account.id) === defaultAccountId && <span className="shrink-0 rounded-full bg-teal-50 px-2 py-0.5 text-[9.5px] font-semibold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">Padrão</span>}
+                        {(account.sync_status === 'pending' || account.sync_status === 'error') && (
+                          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-semibold ${account.sync_status === 'error' ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'}`}>
+                            {account.sync_status === 'error' ? 'Erro sync' : 'Pendente'}
+                          </span>
+                        )}
                         <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[9.5px] font-semibold text-gray-500 dark:bg-slate-800 dark:text-gray-400">{getAccountTypeLabel(account.type)}</span>
                       </div>
                     </div>

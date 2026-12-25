@@ -2434,8 +2434,13 @@ function HomeContent() {
                       amountPrefix = "-";
                       defaultName = "Despesa";
                     } else if (isTransfer) {
-                      amountColorClass = "text-blue-500 dark:text-blue-400";
-                      amountPrefix = tx.description?.toLowerCase().includes("de") ? "+" : "-";
+                      const isIncoming =
+                        tx.transfer_direction === "in" ||
+                        (!tx.transfer_direction && /\b(entrada|recebida|de)\b/i.test(String(tx.description || "")));
+                      amountColorClass = isIncoming
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-sky-600 dark:text-sky-400";
+                      amountPrefix = isIncoming ? "+" : "-";
                       defaultName = "Transferência";
                     }
 

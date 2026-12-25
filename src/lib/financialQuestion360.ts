@@ -36,7 +36,7 @@ export type Financial360Answer = {
   items?: Financial360Item[]
 }
 export type Financial360Inputs = {
-  accounts?: readonly { id: string; context?: Financial360Context; name: string; balance: number; is_archived?: boolean }[]
+  accounts?: readonly { id: string; context?: Financial360Context; name: string; balance: number; is_archived?: boolean; sync_status?: string | null }[]
   transactions?: readonly (FinancialTransactionLike & { id?: string; description?: string; due_date?: string | null; credit_card_id?: string | null; invoice_id?: string | null })[]
   invoices?: readonly { id: string; context?: Financial360Context; credit_card_id: string; due_date: string; total_amount: number; paid_amount: number; status: string }[]
   cards?: readonly { id: string; context?: Financial360Context; name: string }[]
@@ -158,12 +158,20 @@ export function answerFinancialQuestion360(q:Financial360Question,input:Financia
   if(q.kind==='account-balance') {
     const active=(input.accounts??[]).filter(x=>(!x.context||x.context===context)&&!x.is_archived)
     if(!active.length)return no('Nenhuma conta ativa encontrada neste contexto neste dispositivo.')
+    const isPendingAcc=(acc:{sync_status?:string|null})=>acc.sync_status==='pending'||acc.sync_status==='error'
+    const pendingAccs=active.filter(isPendingAcc)
     const totalCents=active.reduce((sum,acc)=>sum+Math.round((Number(acc.balance)||0)*100),0)
+    const confirmedCents=active.filter(a=>!isPendingAcc(a)).reduce((sum,acc)=>sum+Math.round((Number(acc.balance)||0)*100),0)
+    const pendingCents=pendingAccs.reduce((sum,acc)=>sum+Math.round((Number(acc.balance)||0)*100),0)
+    const brl=(c:number)=>`R$ ${(c/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`
     const items:Financial360Item[]=active
-      .map(acc=>({id:acc.id,label:acc.name||'Conta',source:'Conta ativa',amount:Math.round((Number(acc.balance)||0)*100)/100,href:`/accounts/details?id=${encodeURIComponent(acc.id)}`}))
+      .map(acc=>({id:acc.id,label:acc.name||'Conta',source:isPendingAcc(acc)?'Pendente local':'Conta confirmada',amount:Math.round((Number(acc.balance)||0)*100)/100,href:`/accounts/details?id=${encodeURIComponent(acc.id)}`}))
       .sort((a,b)=>(b.amount??0)-(a.amount??0))
       .slice(0,6)
-    return {state:'ready',title:q.title,detail:`Saldo consolidado de ${active.length} ${active.length===1?'conta ativa':'contas ativas'} neste contexto (dados locais).`,count:active.length,total:totalCents/100,items}
+    const detail=pendingAccs.length>0
+      ?`Saldo local de ${active.length} ${active.length===1?'conta':'contas'}. Atenção: ${pendingAccs.length} ${pendingAccs.length===1?'conta pendente':'contas pendentes'} de confirmação remota (${brl(confirmedCents)} confirmados · ${brl(pendingCents)} pendentes).`
+      :`Saldo consolidado de ${active.length} ${active.length===1?'conta ativa':'contas ativas'} neste contexto (sem pendências de sincronização neste dispositivo).`
+    return {state:'ready',title:q.title,detail,count:active.length,total:totalCents/100,items}
   }
   if(q.kind==='receivables') {
     const valid=(input.debts??[]).filter(x=>(!x.context||x.context===context)&&(x.status==='pending'||x.status==='partial')&&moneyValue(x.total_amount)-moneyValue(x.paid_amount)>0)

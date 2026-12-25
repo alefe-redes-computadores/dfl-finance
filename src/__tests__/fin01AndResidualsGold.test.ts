@@ -31,4 +31,16 @@ describe('FIN-01 P0 / FIN-22 / FIN-25 / defaultAccount regression guards', () =>
     expect(src).toContain('<HmlEnvironmentBadge')
     expect(src).not.toContain("variant === 'home' || variant === 'destination'")
   })
+
+  test('FIN-29: Home uses canonical transfer_direction instead of substring de heuristic', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/home/page.tsx'), 'utf8')
+    expect(src).toContain('tx.transfer_direction === "in"')
+    expect(src).not.toContain('includes("de") ? "+" : "-"')
+  })
+
+  test('FIN-24: Accounts list displays explicit Pendente badge for unconfirmed accounts', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/accounts/page.tsx'), 'utf8')
+    expect(src).toContain("account.sync_status === 'pending'")
+    expect(src).toContain("'Pendente'")
+  })
 })
