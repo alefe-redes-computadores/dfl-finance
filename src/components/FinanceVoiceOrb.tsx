@@ -59,11 +59,11 @@ export default function FinanceVoiceOrb({ pathname }: { pathname: string }) {
     <>
       {!open && !editing && (
         <button type="button" onClick={() => { vibrate(12); setOpen(true) }}
-          aria-label="Falar com DFL Finance" title="Comando de voz"
-          className="fixed bottom-[calc(157px+var(--safe-area-bottom))] right-4 z-[57] flex h-[52px] w-[52px] items-center justify-center rounded-full border border-teal-400/35 bg-gradient-to-br from-teal-500 via-teal-600 to-cyan-800 text-white shadow-[0_8px_26px_rgba(13,148,136,.40)] outline-none transition-all hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+          aria-label="Falar com Certim" title="Certim por voz"
+          className="fixed bottom-[calc(154px+var(--safe-area-bottom))] right-3.5 z-[57] flex h-12 w-12 items-center justify-center rounded-full border border-[#50C9A0]/40 bg-gradient-to-br from-[#0F766E] to-[#0E151B] text-[#F3F5F7] shadow-[0_6px_20px_rgba(15,118,110,.35)] outline-none transition-all hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-[#50C9A0] motion-reduce:transition-none"
         >
-          <span aria-hidden="true" className="absolute inset-[-4px] rounded-full border border-teal-500/20 motion-safe:animate-pulse" />
-          <AudioLines size={24} aria-hidden="true" />
+          <span aria-hidden="true" className="absolute inset-[-3px] rounded-full border border-[#50C9A0]/20 motion-safe:animate-pulse" />
+          <AudioLines size={21} aria-hidden="true" />
         </button>
       )}
       {open && (

@@ -22,6 +22,12 @@ export type CertimResolvedFollowUp = {
   rewrittenQuery: string
   reason: string
   memory: CertimConversationMemory
+  targetContext?: 'dfl' | 'personal'
+}
+
+export type CertimNavigationIntent = {
+  href: string
+  label: string
 }
 
 const fold = (value: string) =>
@@ -219,5 +225,52 @@ export function resolveCertimFollowUp(
     }
   }
 
+  if (/^(?:e )?(?:so |na |no |em |apenas )?(?:empresa|dfl|pj)$/.test(q)) {
+    const rewrittenQuery = metricToQuery(memory.lastMetric, memory.lastPeriodLabel)
+    return {
+      rewrittenQuery,
+      reason: 'Alternando a consulta para o contexto Empresa.',
+      targetContext: 'dfl',
+      memory: rememberCertimTurn(memory, rewrittenQuery, 'dfl'),
+    }
+  }
+
+  if (/^(?:e )?(?:so |na |no |em |apenas )?(?:pessoal|pf)$/.test(q)) {
+    const rewrittenQuery = metricToQuery(memory.lastMetric, memory.lastPeriodLabel)
+    return {
+      rewrittenQuery,
+      reason: 'Alternando a consulta para o contexto Pessoal.',
+      targetContext: 'personal',
+      memory: rememberCertimTurn(memory, rewrittenQuery, 'personal'),
+    }
+  }
+
   return null
 }
+
+/**
+ * FIN-04 — Reconhece intenções diretas de navegação ("abrir cartões", "ver metas", etc.)
+ * para que o Certim ofereça ação real sem inventar dados nem depender de IA externa.
+ */
+export function resolveCertimNavigationIntent(input: string): CertimNavigationIntent | null {
+  const q = fold(input)
+  if (!q) return null
+  const routes: Array<{ re: RegExp; href: string; label: string }> = [
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:os )?cartoes?$/, href: '/cards', label: 'Abrir Cartões' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:as )?faturas?$/, href: '/cards', label: 'Ver Faturas em Cartões' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:as )?contas?$/, href: '/accounts', label: 'Abrir Contas' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:as )?metas?$/, href: '/goals', label: 'Abrir Metas' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:os )?orcamentos?$/, href: '/budgets', label: 'Abrir Orçamentos' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:a )?agenda$/, href: '/agenda', label: 'Abrir Agenda' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:a )?(?:conciliacao|inbox)$/, href: '/conciliation', label: 'Abrir Conciliação' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:os )?relatorios?$/, href: '/reports', label: 'Abrir Relatórios' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:os )?contatos?$/, href: '/contacts', label: 'Abrir Contatos' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:as )?configuracoes?$/, href: '/settings', label: 'Abrir Configurações' },
+    { re: /^(?:abrir|ir para|ver|mostrar) (?:o )?diagnostico$/, href: '/data-safety', label: 'Abrir Diagnóstico' },
+  ]
+  for (const r of routes) {
+    if (r.re.test(q)) return { href: r.href, label: r.label }
+  }
+  return null
+}
+

@@ -43,4 +43,27 @@ describe('FIN-01 P0 / FIN-22 / FIN-25 / defaultAccount regression guards', () =>
     expect(src).toContain("account.sync_status === 'pending'")
     expect(src).toContain("'Pendente'")
   })
+
+  test('FIN-26: legacy contact type client maps to canonical customer', () => {
+    const { getContactRelationshipType } = require('@/lib/contactOperations')
+    expect(getContactRelationshipType({ type: 'client' })).toBe('customer')
+    expect(getContactRelationshipType({ type: 'supplier' })).toBe('supplier')
+  })
+
+  test('FIN-04: Certim supports context-switch follow-ups and navigation intents', () => {
+    const { rememberCertimTurn, resolveCertimFollowUp, resolveCertimNavigationIntent, initialCertimMemory } = require('@/lib/certimConversation')
+    const mem = rememberCertimTurn(initialCertimMemory('personal'), 'quanto gastei este mês', 'personal')
+    const switched = resolveCertimFollowUp(mem, 'e só Empresa?', 'personal')
+    expect(switched?.targetContext).toBe('dfl')
+    expect(switched?.rewrittenQuery).toContain('quanto gastei')
+    expect(resolveCertimNavigationIntent('abrir cartões')).toEqual({ href: '/cards', label: 'Abrir Cartões' })
+    expect(resolveCertimNavigationIntent('abrir diagnóstico')).toEqual({ href: '/data-safety', label: 'Abrir Diagnóstico' })
+  })
+
+  test('FIN-27 / FIN-30: Updates displays HML badge and VoiceOrb uses Certim identity', () => {
+    const updates = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/updates/page.tsx'), 'utf8')
+    expect(updates).toContain('<HmlEnvironmentBadge />')
+    const orb = fs.readFileSync(path.join(process.cwd(), 'src/components/FinanceVoiceOrb.tsx'), 'utf8')
+    expect(orb).toContain('aria-label="Falar com Certim"')
+  })
 })

@@ -1,5 +1,6 @@
 'use client'
 import PageHeader from '@/components/PageHeader'
+import { HmlEnvironmentBadge } from '@/components/HmlEnvironmentBadge'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { App } from '@capacitor/app'
@@ -180,14 +181,17 @@ export default function AppUpdatesPage() {
       />
 
       <section className="rounded-[25px] border border-teal-500/20 bg-gradient-to-br from-teal-50 to-white p-4 dark:border-teal-500/20 dark:from-teal-950/40 dark:to-slate-800">
-        <div className="mb-3 flex items-center gap-2 text-teal-700 dark:text-teal-300">
-          <Smartphone size={19}/><h2 className="text-[14px] font-bold">Versão instalada</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-teal-700 dark:text-teal-300">
+          <div className="flex items-center gap-2">
+            <Smartphone size={19}/><h2 className="text-[14px] font-bold">Versão instalada</h2>
+          </div>
+          <HmlEnvironmentBadge />
         </div>
         <p className="text-[23px] font-bold tabular-nums text-slate-900 dark:text-slate-50">
           {android === null ? 'Verificando…' : android ? (installedBuild !== null ? `APK #${installedBuild}` : 'APK não identificado') : 'PWA / navegador'}
         </p>
         <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-          {android ? 'Versão nativa consultada diretamente no Android.' : 'O PWA recebe os arquivos web por atualização do site; ele não possui versionCode de APK.'}
+          {android ? 'Versão nativa consultada diretamente no Android.' : 'O PWA recebe os arquivos web por atualização do site; em homologação, o selo acima identifica a candidata ativa.'}
         </p>
       </section>
 
