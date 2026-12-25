@@ -513,6 +513,11 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       return route.continue()
     })
     page.on('pageerror', err => console.log('VISUAL_PAGEERROR ' + version + ' ' + suffix + ' ' + err.message.slice(0, 250)))
+    page.on('console', msg => {
+      if (msg.type() === 'error') {
+        console.log('VISUAL_CONSOLE_ERROR ' + version + ' ' + suffix + ' ' + page.url() + ' ' + msg.text().slice(0, 400))
+      }
+    })
     try {
       await go(page, port, '/more')
       await page.getByText('Sair do aplicativo', { exact: true }).waitFor({ timeout: 40000 })
@@ -908,6 +913,68 @@ async function runComplementaryMatrix(browser, port) {
   }
 }
 
+async function auditPopulatedCommercial(browser, port) {
+  const owner = '00000000-0000-4000-8000-000000000001'
+  const orgId = '00000000-0000-4000-8000-000000000010'
+  const storeId = '00000000-0000-4000-8000-000000000020'
+  const orgs = [{ id: orgId, owner_id: owner, name: 'Organização Sintética', legal_name: 'Organização Sintética LTDA', tax_id: '11222333000181' }]
+  const stores = [
+    { id: storeId, owner_id: owner, organization_id: orgId, name: 'Loja Centro Sintética', acronym: 'LCS', logo_url: null, active: true },
+    { id: '00000000-0000-4000-8000-000000000021', owner_id: owner, organization_id: orgId, name: 'Loja Bairro Sintética', acronym: 'LBS', logo_url: null, active: true },
+  ]
+  const platforms = [
+    { id: '00000000-0000-4000-8000-000000000030', owner_id: owner, store_id: storeId, display_name: 'iFood', provider_key: 'ifood', mode: 'manual', external_merchant_ref: 'LAB-IFOOD-01' },
+    { id: '00000000-0000-4000-8000-000000000031', owner_id: owner, store_id: storeId, display_name: 'WhatsApp', provider_key: 'whatsapp', mode: 'manual', external_merchant_ref: 'LAB-WA-01' },
+  ]
+  for (const [label, viewport, isMobile, hasTouch, routes] of [
+    ['390', { width: 390, height: 844 }, true, true, ['/commercial', '/commercial/mei']],
+    ['desktop', { width: 1280, height: 800 }, false, false, ['/commercial']],
+  ]) {
+    const context = await browser.newContext({ viewport, isMobile, hasTouch, deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: 'reduce' })
+    await context.addInitScript(({ owner, orgId }) => {
+      localStorage.setItem('theme', 'dark')
+      localStorage.setItem('dfl_app_mode', 'full')
+      localStorage.setItem('dfl_active_context', 'dfl')
+      const key = 'dfl_user_preferences_' + owner
+      const prefs = JSON.parse(localStorage.getItem(key) || '{}')
+      prefs.commercial_tax_profiles = { [orgId]: { regime: 'mei', startCompetence: '2026-01' } }
+      localStorage.setItem(key, JSON.stringify(prefs))
+      document.documentElement?.classList.add('dark')
+    }, { owner, orgId })
+    const page = await context.newPage()
+    page.setDefaultTimeout(22000)
+    await page.route('**/*', route => {
+      const u = new URL(route.request().url())
+      if (u.hostname === 'supabase.invalid' && route.request().method() === 'GET') {
+        if (u.pathname.endsWith('/dfl_commercial_organizations')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(orgs) })
+        if (u.pathname.endsWith('/dfl_commercial_stores')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stores) })
+        if (u.pathname.endsWith('/dfl_commercial_platforms')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(platforms) })
+      }
+      if (u.protocol === 'https:' && u.hostname !== '127.0.0.1') return route.abort('blockedbyclient')
+      return route.continue()
+    })
+    try {
+      for (const route of routes) {
+        await go(page, port, route)
+        if (route === '/commercial') {
+          await page.getByText('Organização Sintética', { exact: true }).waitFor({ timeout: 30000 })
+          const stats = await page.getByRole('region', { name: 'Resumo da estrutura comercial' }).innerText()
+          record('candidate:av05:commercial-populated:' + label, stats.includes('1') && stats.includes('2'), stats.replace(/\s+/g, ' '))
+          await shoot(page, 'candidate-av05-commercial-populated-' + label)
+        } else {
+          await page.getByText('Organização Sintética', { exact: false }).first().waitFor({ timeout: 30000 })
+          record('candidate:av05:mei-populated:' + label, true, 'MEI profile rendered')
+          await shoot(page, 'candidate-av05-mei-populated-' + label)
+        }
+      }
+    } catch (err) {
+      record('candidate:av05:' + label, false, err.stack?.slice(0, 500) || String(err))
+    } finally {
+      await context.close()
+    }
+  }
+}
+
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
 let state = null
 try {
@@ -924,6 +991,7 @@ try {
   await ready(3101)
   await runVisual(browser, { version: 'candidate', port: 3101, assertCandidate: true })
   await runComplementaryMatrix(browser, 3101)
+  await auditPopulatedCommercial(browser, 3101)
 } catch (err) {
   record('fatal-lab', false, err.stack || String(err))
 } finally {

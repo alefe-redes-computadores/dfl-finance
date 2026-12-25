@@ -1334,67 +1334,63 @@ function NewTransactionContent() {
 
             {/* Categoria */}
             <div>
-              <label className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1 block">
+              <label className="text-[11px] font-medium uppercase tracking-[0.04em] text-gray-500 dark:text-[#9DB4CA] ml-1 mb-1.5 block">
                 Categoria
               </label>
               <button
+                type="button"
                 onClick={() => { vibrate([5]); setShowCatModal(true); }}
-                className="w-full rounded-[16px] bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors active:scale-[0.98]"
+                className="w-full rounded-[16px] bg-[#F7F6F2] dark:bg-[#0E151B]/65 border border-transparent hover:border-black/[0.06] dark:hover:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between transition-colors active:scale-[0.98]"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {selectedCat ? (() => {
                     const IconComp = getDynamicIcon(selectedCat.icon)
                     return (
                       <div
-                        className="w-10 h-10 rounded-[14px] flex items-center justify-center shadow-sm"
+                        className="w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0"
                         style={{ backgroundColor: `${selectedCat.color}20`, color: selectedCat.color }}
                       >
                         <IconComp size={18} />
                       </div>
                     )
                   })() : (
-                    <div className="w-10 h-10 rounded-[14px] bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-gray-400">
-                      <Tag size={18} />
+                    <div className="w-9 h-9 rounded-[12px] bg-black/[0.04] dark:bg-white/[0.06] flex items-center justify-center text-gray-500 dark:text-[#9DB4CA] shrink-0">
+                      <Tag size={17} />
                     </div>
                   )}
 
                   <div className="text-left min-w-0">
-                    <span className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 block">
-                      Categoria
-                    </span>
-                    <span className={`text-[14px] font-semibold ${selectedCat ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400'}`}>
-                      {selectedCat ? selectedCat.name : 'Selecionar'}
+                    <span className={`text-[14px] font-semibold block truncate ${selectedCat ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
+                      {selectedCat ? selectedCat.name : 'Selecionar categoria'}
                     </span>
                   </div>
                 </div>
-                <ChevronRight size={18} className="text-gray-300" />
+                <ChevronRight size={17} className="text-gray-400 shrink-0" />
               </button>
             </div>
 
             {/* Cartão de crédito */}
             {!isIncome && (creditCards || []).length > 0 && (
               <div>
-                <label className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1 block">
+                <label className="text-[11px] font-medium uppercase tracking-[0.04em] text-gray-500 dark:text-[#9DB4CA] ml-1 mb-1.5 block">
                   Cartão de crédito
                 </label>
                 <button
+                  type="button"
                   onClick={() => { vibrate([5]); setShowCardModal(true); }}
-                  className="w-full rounded-[16px] bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors active:scale-[0.98]"
+                  className="w-full rounded-[16px] bg-[#F7F6F2] dark:bg-[#0E151B]/65 border border-transparent hover:border-black/[0.06] dark:hover:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between transition-colors active:scale-[0.98]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-10 h-10 rounded-[14px] flex items-center justify-center shadow-sm ${selectedCard ? 'text-white' : 'bg-gray-100 dark:bg-slate-700 text-gray-400'}`}
+                      className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${selectedCard ? 'text-white' : 'bg-black/[0.04] dark:bg-white/[0.06] text-gray-500 dark:text-[#9DB4CA]'}`}
                       style={selectedCard ? { backgroundColor: selectedCard.color || '#f97316' } : {}}
                     >
-                      <CreditCard size={18} />
+                      <CreditCard size={17} />
                     </div>
 
                     <div className="text-left min-w-0">
-                      <span className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 block">
-                        Cartão de crédito
-                      </span>
-                      <span className={`text-[14px] font-semibold ${selectedCard ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400'}`}>
-                        {selectedCard ? selectedCard.name : 'Nenhum'}
+                      <span className={`text-[14px] font-semibold block truncate ${selectedCard ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
+                        {selectedCard ? selectedCard.name : 'Nenhum cartão'}
                       </span>
                     </div>
                   </div>
@@ -1402,12 +1398,12 @@ function NewTransactionContent() {
                   {selectedCard ? (
                     <div
                       onClick={(e) => { e.stopPropagation(); vibrate([10]); setCreditCardId('') }}
-                      className="h-8 w-8 rounded-full flex items-center justify-center bg-white dark:bg-slate-800 text-gray-400 hover:text-red-500"
+                      className="h-8 w-8 rounded-full flex items-center justify-center bg-white dark:bg-[#131C24] text-gray-400 hover:text-red-500"
                     >
                       <X size={14} />
                     </div>
                   ) : (
-                    <ChevronRight size={18} className="text-gray-300" />
+                    <ChevronRight size={17} className="text-gray-400 shrink-0" />
                   )}
                 </button>
               </div>
@@ -1416,31 +1412,29 @@ function NewTransactionContent() {
             {/* Conta */}
             {!creditCardId && (
               <div>
-                <label className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1 block">
+                <label className="text-[11px] font-medium uppercase tracking-[0.04em] text-gray-500 dark:text-[#9DB4CA] ml-1 mb-1.5 block">
                   {isPaid ? 'Conta' : 'Conta prevista (opcional)'}
                 </label>
                 <button
+                  type="button"
                   onClick={() => { vibrate([5]); setShowAccModal(true); }}
-                  className="w-full rounded-[16px] bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors active:scale-[0.98]"
+                  className="w-full rounded-[16px] bg-[#F7F6F2] dark:bg-[#0E151B]/65 border border-transparent hover:border-black/[0.06] dark:hover:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between transition-colors active:scale-[0.98]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-[14px] bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-gray-400 shrink-0">
-                      <Wallet size={18} />
+                    <div className="w-9 h-9 rounded-[12px] bg-black/[0.04] dark:bg-white/[0.06] flex items-center justify-center text-gray-500 dark:text-[#9DB4CA] shrink-0">
+                      <Wallet size={17} />
                     </div>
 
                     <div className="text-left min-w-0">
-                      <span className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 block">
-                        {isPaid ? 'Conta' : 'Conta prevista'}
-                      </span>
-                      <span className={`text-[14px] font-semibold ${selectedAcc ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400'}`}>
-                        {selectedAcc ? selectedAcc.name : isPaid ? 'Selecionar' : 'Opcional'}
+                      <span className={`text-[14px] font-semibold block truncate ${selectedAcc ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
+                        {selectedAcc ? selectedAcc.name : isPaid ? 'Selecionar conta' : 'Opcional'}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     {selectedAcc && <BankLogo color={selectedAcc.color} name={selectedAcc.bank || selectedAcc.name} size="sm" />}
-                    <ChevronRight size={18} className="text-gray-300" />
+                    <ChevronRight size={17} className="text-gray-400" />
                   </div>
                 </button>
               </div>
@@ -1449,23 +1443,21 @@ function NewTransactionContent() {
             {/* Fornecedor / Cliente */}
             {(contacts || []).length > 0 && (
               <div>
-                <label className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1 block">
+                <label className="text-[11px] font-medium uppercase tracking-[0.04em] text-gray-500 dark:text-[#9DB4CA] ml-1 mb-1.5 block">
                   Fornecedor / Cliente
                 </label>
                 <button
+                  type="button"
                   onClick={() => { vibrate([5]); setShowContactModal(true); }}
-                  className="w-full rounded-[16px] bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors active:scale-[0.98]"
+                  className="w-full rounded-[16px] bg-[#F7F6F2] dark:bg-[#0E151B]/65 border border-transparent hover:border-black/[0.06] dark:hover:border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between transition-colors active:scale-[0.98]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-[14px] bg-gray-100 dark:bg-slate-700 flex items-center justify-center text-gray-400 shrink-0">
-                      <Users size={18} />
+                    <div className="w-9 h-9 rounded-[12px] bg-black/[0.04] dark:bg-white/[0.06] flex items-center justify-center text-gray-500 dark:text-[#9DB4CA] shrink-0">
+                      <Users size={17} />
                     </div>
 
                     <div className="text-left min-w-0">
-                      <span className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 block">
-                        Fornecedor / Cliente
-                      </span>
-                      <span className={`text-[14px] font-semibold ${selectedContact ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400'}`}>
+                      <span className={`text-[14px] font-semibold block truncate ${selectedContact ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
                         {selectedContact ? selectedContact.name : 'Nenhum'}
                       </span>
                     </div>
@@ -1474,12 +1466,12 @@ function NewTransactionContent() {
                   {selectedContact ? (
                     <div
                       onClick={(e) => { e.stopPropagation(); vibrate([10]); setContactId('') }}
-                      className="h-8 w-8 rounded-full flex items-center justify-center bg-white dark:bg-slate-800 text-gray-400 hover:text-red-500"
+                      className="h-8 w-8 rounded-full flex items-center justify-center bg-white dark:bg-[#131C24] text-gray-400 hover:text-red-500"
                     >
                       <X size={14} />
                     </div>
                   ) : (
-                    <ChevronRight size={18} className="text-gray-300" />
+                    <ChevronRight size={17} className="text-gray-400 shrink-0" />
                   )}
                 </button>
               </div>
@@ -1487,9 +1479,9 @@ function NewTransactionContent() {
           </div>
 
           <button type="button" onClick={() => { vibrate([5]); setShowDatePicker(true) }}
-            className="flex min-h-12 w-full items-center justify-between gap-3 rounded-[18px] border border-slate-200/80 bg-white px-4 text-left text-[12px] font-semibold text-slate-700 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            className="flex min-h-12 w-full items-center justify-between gap-3 rounded-[18px] border border-black/[0.06] bg-white px-4 text-left text-[13px] font-semibold text-slate-800 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-white/[0.07] dark:bg-[#131C24] dark:text-[#F3F5F7]"
             aria-label={`Data do lançamento: ${formatDateLabel(date)}. Alterar data`}>
-            <span className="flex min-w-0 items-center gap-2"><Calendar size={17} className="shrink-0 text-teal-600"/> Data: {formatDateLabel(date)}</span>
+            <span className="flex min-w-0 items-center gap-2.5"><Calendar size={17} className="shrink-0 text-emerald-600 dark:text-[#50C9A0]"/> Data: {formatDateLabel(date)}</span>
             <ChevronRight size={17} className="shrink-0 text-slate-400"/>
           </button>
 
@@ -1500,21 +1492,21 @@ function NewTransactionContent() {
               aria-expanded={showDetails}
               aria-controls="dfl-transaction-advanced"
               onClick={() => { vibrate([5]); setShowDetails(!showDetails) }}
-              className="w-full rounded-[20px] bg-white dark:bg-slate-800 border border-gray-200/70 dark:border-slate-700 shadow-sm px-4 py-3 text-[13px] font-bold text-teal-600 dark:text-teal-400 flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+              className="w-full rounded-[20px] bg-white dark:bg-[#131C24] border border-black/[0.06] dark:border-white/[0.07] shadow-sm px-4 py-3 text-[13px] font-semibold text-emerald-700 dark:text-[#50C9A0] flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
             >
-              <span className="flex-1 text-left"><span className="block font-bold">Informações complementares</span><span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">Recorrência, observações e vínculos</span></span>
+              <span className="flex-1 text-left"><span className="block font-semibold">Informações complementares</span><span className="block text-[10px] font-medium text-slate-500 dark:text-[#9DB4CA]">Recorrência, observações e vínculos</span></span>
               {showDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
 
-            <div id="dfl-transaction-advanced" hidden={!showDetails} aria-hidden={!showDetails} {...(!showDetails ? { inert: true } : {})} className={showDetails ? 'mt-4' : 'hidden'}>
-              <div className="space-y-4">
-                <div className="bg-white dark:bg-slate-800 rounded-[20px] border border-gray-200/70 dark:border-slate-700 shadow-sm p-5 space-y-4">
+            <div id="dfl-transaction-advanced" hidden={!showDetails} aria-hidden={!showDetails} {...(!showDetails ? { inert: true } : {})} className={showDetails ? 'mt-3' : 'hidden'}>
+              <div className="space-y-3">
+                <div className="bg-white dark:bg-[#131C24] rounded-[24px] border border-black/[0.06] dark:border-white/[0.07] shadow-sm p-4 sm:p-5 space-y-4">
                   {/* Observações */}
                   <div>
-                    <label className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1 block">
+                    <label className="text-[11px] font-medium uppercase tracking-[0.04em] text-gray-500 dark:text-[#9DB4CA] ml-1 mb-1.5 block">
                       Observações
                     </label>
-                    <div className="rounded-[16px] bg-gray-50 dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-4 py-3 flex items-start gap-3 focus-within:ring-2 focus-within:ring-teal-500/20">
+                    <div className="rounded-[16px] bg-[#F7F6F2] dark:bg-[#0E151B]/65 border border-transparent focus-within:border-emerald-500/45 px-4 py-3 flex items-start gap-3 transition-colors">
                       <FileText size={18} className="text-gray-400 shrink-0 mt-0.5" />
                       <textarea
                         value={notes}
