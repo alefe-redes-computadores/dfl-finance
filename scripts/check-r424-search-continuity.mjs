@@ -50,7 +50,7 @@ const screen=read(screenPath)
 const screenAST=ts.createSourceFile(screenPath,screen,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX)
 eq('Sintaxe da busca preservada',screenAST.parseDiagnostics.length,0)
 for(const [label,condition] of [
-  ['Isolamento por usuario e contexto',screen.includes("financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', trimmedQuery, searchAttempt)")],
+  ['Isolamento por usuario e contexto',screen.includes("financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', effectiveQuery, searchAttempt)") && screen.includes("const effectiveQuery = followUp ? followUp.rewrittenQuery : trimmedQuery")],
   ['Resultado marcado por chave',screen.includes('setResolvedSearchKey(requestKey)')],
   ['Erro marcado por chave',screen.includes('setFailedSearchKey(requestKey)')],
   ['Busca valida somente se fase ready',screen.includes("if (searchPhase !== 'ready') return []")],

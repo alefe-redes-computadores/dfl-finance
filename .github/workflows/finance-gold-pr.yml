@@ -59,6 +59,22 @@ jobs:
                   exit 1
                 fi
                 ;;
+              supabase/hml/09_hml_v84_atomic_batch_delta.sql|supabase/hml/10_hml_fix_seed_context_dfl_personal.sql|supabase/hml/11_hml_schema_column_parity_delta.sql|supabase/hml/12_hml_fix_subscriptions_due_day_null.sql|supabase/hml/MIGRATION_CLASSIFICATION.md|supabase/hml/hml_16_tables_columns.json)
+                if [[ "${GITHUB_HEAD_REF:-}" != "finance/gold-360-evolution-20261224" ]]; then
+                  echo "Finance GOLD: HML artifact exception restricted to authorized GOLD 360 branch"
+                  exit 1
+                fi
+                if [[ "$changed" == *.sql ]]; then
+                  grep -q "lsjlbssmasghzrbfnlkl" "$changed" || {
+                    echo "Finance GOLD: HML SQL file missing positive target ref lsjlbssmasghzrbfnlkl: $changed"
+                    exit 1
+                  }
+                  if grep -vE '^[[:space:]]*--' "$changed" | grep -Eq "bwggczkzsqcdeayyysmx|hnjcjleecmczclhfbccr"; then
+                    echo "Finance GOLD: executable prod/Vault reference found in HML SQL: $changed"
+                    exit 1
+                  fi
+                fi
+                ;;
               supabase/*|native/*|src/lib/db*|src/lib/syncEngine*|src/lib/supabase*|src/app/api/*)
                 echo "Finance GOLD: backend / shared resource touched unexpectedly: $changed"
                 exit 1

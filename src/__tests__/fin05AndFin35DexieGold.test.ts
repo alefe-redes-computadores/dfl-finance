@@ -224,4 +224,37 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     expect(resolveCertimNavigationIntent('abrir cartões')?.href).toBe('/cards')
     expect(resolveCertimNavigationIntent('ir para metas')?.href).toBe('/goals')
   })
+
+  test('R15 FIN-37/35/31-33: safeDate preserves civil dates, budgets exclude virtual goal reserves, and card exposure uses exact cents', async () => {
+    const { safeDate, safeFormatDate } = await import('@/lib/safe')
+    const { calculateBudgetMetrics } = await import('@/lib/budgetOperations')
+    const { getCardOutstandingExposure } = await import('@/lib/cardOperations')
+
+    // FIN-37: civil date strings must never shift back a day in Brazil (UTC-3)
+    expect(safeDate('2026-12-26').getDate()).toBe(26)
+    expect(safeFormatDate('2026-12-26', 'dd/MM/yyyy')).toBe('26/12/2026')
+    expect(safeFormatDate('2027-01-01', 'dd/MM/yyyy')).toBe('01/01/2027')
+
+    // FIN-35: budgets must ignore goal withdrawals, transfers, and invoice settlements
+    const budgetMetrics = calculateBudgetMetrics({
+      budget: { amount: 100, category_id: 'cat-1', period: 'monthly' },
+      referenceDate: new Date(2026, 11, 26, 12, 0, 0),
+      transactions: [
+        { type: 'expense', status: 'done', date: '2026-12-10', amount: 30.1, category_id: 'cat-1', affects_balance: true },
+        { type: 'expense', status: 'done', date: '2026-12-12', amount: 20.2, category_id: 'cat-1', credit_card_id: 'card-1', affects_balance: false },
+        { type: 'expense', status: 'done', date: '2026-12-15', amount: 500, category_id: 'cat-1', goal_id: goalId, affects_balance: false },
+        { type: 'expense', status: 'done', date: '2026-12-16', amount: 400, category_id: 'cat-1', invoice_id: 'inv-1', affects_balance: true },
+        { type: 'expense', status: 'done', date: '2026-12-17', amount: 300, category_id: 'cat-1', transfer_group_id: 'tg-1', affects_balance: false },
+      ],
+    })
+    expect(budgetMetrics.spent).toBe(50.3)
+    expect(budgetMetrics.isOverBudget).toBe(false)
+
+    // FIN-31-33: exact cents with zero floating-point drift
+    const exposure = getCardOutstandingExposure({ id: 'card-1' }, [
+      { credit_card_id: 'card-1', type: 'expense', affects_balance: false, amount: 10.1 },
+      { credit_card_id: 'card-1', type: 'expense', affects_balance: false, amount: 20.2 },
+    ])
+    expect(exposure).toBe(30.3)
+  })
 })

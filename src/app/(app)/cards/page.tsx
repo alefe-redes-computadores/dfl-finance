@@ -370,7 +370,7 @@ export default function CardsPage() {
         <ContextualCommandBar scope="cards" />
 
         {!loading && cardsWithInvoice.length > 0 && (() => {
-          const highCard = cardsWithInvoice.find((c: any) => Number(c.limit || 0) > 0 && (Number(c.usedLimit || 0) / Number(c.limit)) >= 0.8)
+          const highCard = cardsWithInvoice.find((c: any) => Number(c.limit_amount || 0) > 0 && (Number(c.usedLimit || 0) / Number(c.limit_amount)) >= 0.8)
           return (
             <CertimContextualCard
               className="mb-3"

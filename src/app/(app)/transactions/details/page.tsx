@@ -1067,8 +1067,10 @@ function EditTransactionContent() {
           }
 
           if (txRecord.goal_id) {
+            const linkedGoal: any = await db.goals.get(txRecord.goal_id)
+            const goalLabel = linkedGoal?.name ? `"${linkedGoal.name}"` : 'vinculada'
             throw new Error(
-              'Movimentações de meta devem ser ajustadas pela tela da própria meta para manter o saldo reservado íntegro.'
+              `Esta movimentação pertence à meta ${goalLabel}. Para manter o saldo reservado íntegro, faça o ajuste ou retirada pela tela da própria meta.`
             )
           }
 

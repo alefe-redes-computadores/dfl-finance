@@ -332,7 +332,7 @@ export const getCardOutstandingExposure = (
   card: any,
   transactions: any[]
 ) => {
-  return transactions
+  const cents = transactions
     .filter(
       (transaction: any) =>
         transaction.credit_card_id === card.id &&
@@ -341,9 +341,10 @@ export const getCardOutstandingExposure = (
     )
     .reduce(
       (sum: number, transaction: any) =>
-        sum + safeNum(transaction.amount),
+        sum + Math.round(safeNum(transaction.amount) * 100),
       0
     )
+  return cents / 100
 }
 
 export const splitMoneyIntoInstallments = (
