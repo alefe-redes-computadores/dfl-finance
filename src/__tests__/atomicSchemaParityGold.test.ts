@@ -62,6 +62,29 @@ describe('FIN-01 P0 automated 16-table schema parity guard (Dexie ↔ HML)', () 
 
     expect(missing).toEqual([])
   })
+
+  test('sanitizeRemotePayload omits explicit null on every NOT NULL WITH DEFAULT column across all 16 tables', () => {
+    const { sanitizeRemotePayload } = require('@/lib/remoteSyncPayload')
+    const snapshotRaw = fs.readFileSync(
+      path.join(process.cwd(), 'supabase/hml/hml_16_tables_columns.json'),
+      'utf8'
+    )
+    const snapshot: Record<string, Array<{ column_name: string; is_nullable: string; column_default: string | null }>> = JSON.parse(snapshotRaw)
+    const violations: string[] = []
+    for (const [table, cols] of Object.entries(snapshot)) {
+      const defaults = cols.filter((c) => c.column_name !== 'id' && c.is_nullable === 'NO' && c.column_default !== null)
+      if (!defaults.length) continue
+      const source: Record<string, any> = {}
+      for (const c of defaults) source[c.column_name] = null
+      const sanitized = sanitizeRemotePayload(source, 'rec-1', 'user-1', table as any)
+      for (const c of defaults) {
+        if (c.column_name in sanitized && sanitized[c.column_name] === null) {
+          violations.push(`${table}.${c.column_name}`)
+        }
+      }
+    }
+    expect(violations).toEqual([])
+  })
 })
 
 describe('FIN-28 persisted closed invoice reconciliation', () => {

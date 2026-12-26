@@ -66,9 +66,15 @@ function GoalsContent() {
 
   const goalsWithProgress = useMemo(() => {
     return (localGoals || []).map((goal: any) => {
-      const saved = (localTransactions || [])
-        .filter((tx: any) => tx.goal_id === goal.id && tx.type === 'income' && tx.status === 'done')
-        .reduce((sum: number, tx: any) => sum + (Number(tx.amount) || 0), 0)
+      const savedCents = (localTransactions || [])
+        .filter((tx: any) => tx.goal_id === goal.id && tx.status === 'done')
+        .reduce((sum: number, tx: any) => {
+          const cents = Math.round((Number(tx.amount) || 0) * 100)
+          if (tx.type === 'income') return sum + cents
+          if (tx.type === 'expense') return sum - cents
+          return sum
+        }, 0)
+      const saved = Math.max(0, savedCents) / 100
 
       const remaining = Number(goal.target_amount) - saved
       const percent = Number(goal.target_amount) > 0 ? (saved / Number(goal.target_amount)) * 100 : 0

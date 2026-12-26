@@ -89,7 +89,7 @@ describe('FIN-01 P0 / FIN-22 / FIN-25 / defaultAccount regression guards', () =>
       'user-1',
       'subscriptions'
     )
-    expect(noDate.due_day).toBe(1)
+    expect('due_day' in noDate).toBe(false)
   })
 
   test('FIN-34: debts/details only displays Quitado when isPaid is true', () => {

@@ -415,7 +415,7 @@ function GoalDetailContent() {
         description: contribNote || `Contribuição para ${goal.name}`,
         date: contribDate,
         status: 'done',
-        affects_balance: true,
+        affects_balance: false,
         goal_id: id,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),

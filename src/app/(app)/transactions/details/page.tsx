@@ -2020,7 +2020,7 @@ function EditTransactionContent() {
             </div>
             <p className="text-[14px] font-medium text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
               {!hasSeries ? (
-                <>Deseja excluir esta movimentação? O saldo e os vínculos serão recalculados imediatamente.</>
+                <>Excluir <strong>{tx?.description || 'esta movimentação'}</strong> (R$ {Number(tx?.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})? Esta ação é permanente; o saldo e os vínculos serão recalculados imediatamente.</>
               ) : seriesKind === 'installments' ? (
                 <>
                   Esta transação faz parte de um parcelamento de <strong>{tx?.total_installments}</strong> parcelas. Como deseja prosseguir?
