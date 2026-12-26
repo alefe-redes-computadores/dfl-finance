@@ -273,4 +273,3 @@ export function resolveCertimNavigationIntent(input: string): CertimNavigationIn
   }
   return null
 }
-

@@ -225,4 +225,3 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     expect(resolveCertimNavigationIntent('ir para metas')?.href).toBe('/goals')
   })
 })
-

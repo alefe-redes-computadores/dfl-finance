@@ -57,7 +57,7 @@ export default function OfflinePage() {
   }, [])
 
   return (
-    <main className="min-h-[100dvh] bg-gray-50 px-5 pb-[max(2rem,var(--safe-area-bottom))] pt-[max(2rem,var(--safe-area-top))] text-gray-900 dark:bg-slate-900 dark:text-gray-100">
+    <main className="min-h-[100dvh] bg-[#F7F6F2] px-5 pb-[max(2rem,var(--safe-area-bottom))] pt-[max(2rem,var(--safe-area-top))] text-gray-900 dark:bg-[#0E151B] dark:text-gray-100">
       <div className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-md items-center justify-center">
         <section className="w-full rounded-[28px] border border-gray-200 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-800">
           <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
