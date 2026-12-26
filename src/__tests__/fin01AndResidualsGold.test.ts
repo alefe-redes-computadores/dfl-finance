@@ -66,4 +66,11 @@ describe('FIN-01 P0 / FIN-22 / FIN-25 / defaultAccount regression guards', () =>
     const orb = fs.readFileSync(path.join(process.cwd(), 'src/components/FinanceVoiceOrb.tsx'), 'utf8')
     expect(orb).toContain('aria-label="Falar com Certim"')
   })
+
+  test('FIN-04 integration: /search wires resolveCertimNavigationIntent and followUp.targetContext', () => {
+    const searchSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/search/page.tsx'), 'utf8')
+    expect(searchSrc).toContain('resolveCertimNavigationIntent(trimmedQuery)')
+    expect(searchSrc).toContain('followUp?.targetContext')
+    expect(searchSrc).toContain('setContext(followUp.targetContext!)')
+  })
 })

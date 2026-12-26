@@ -54,6 +54,7 @@ import {
   initialCertimMemory,
   rememberCertimTurn,
   resolveCertimFollowUp,
+  resolveCertimNavigationIntent,
   type CertimConversationMemory,
 } from '@/lib/certimConversation'
 import FinancialReadOnlyAnswer from '@/components/FinancialReadOnlyAnswer'
@@ -362,7 +363,7 @@ function SearchResultRow({
 export default function Page() {
   const router = useRouter()
   const { user } = useAuth()
-  const { effectiveContext: context } = useContext_()
+  const { effectiveContext: context, setContext, appMode } = useContext_()
   const { vibrate } = useHapticFeedback()
 
   const [query, setQuery] = useState('')
@@ -455,6 +456,10 @@ export default function Page() {
   const searchPhase = financialSearchPhase(requestKey, resolvedSearchKey, failedSearchKey, loading)
   const smartDraft = useMemo(() => interpretFinancialInput(trimmedQuery), [trimmedQuery])
   const navigationIntent = useMemo(() => resolveFinancialNavigationIntent(trimmedQuery), [trimmedQuery])
+  const certimNavIntent = useMemo(
+    () => smartDraft || navigationIntent || !trimmedQuery ? null : resolveCertimNavigationIntent(trimmedQuery),
+    [smartDraft, navigationIntent, trimmedQuery]
+  )
   // R433: entidades nomeadas e janelas especificas sem consultar IA.
   const scopedIntent = useMemo(() => smartDraft || navigationIntent || !effectiveQuery ? null
     : interpretScopedFinancialQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent])
@@ -826,6 +831,52 @@ export default function Page() {
             <button type="button" onClick={() => { vibrate([8]); rememberKnownHubRoute(user?.id ?? null, context, navigationIntent.href); router.push(navigationIntent.href) }}
               className="mt-3 flex min-h-11 w-full items-center justify-between rounded-[15px] bg-teal-600 px-3.5 py-2 text-left text-[13px] font-bold text-white shadow-sm transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 dark:bg-teal-700">
               <span>{navigationIntent.title}</span><ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </section>
+        )}
+
+        {!smartDraft && !navigationIntent && certimNavIntent && (
+          <section aria-label="Atalho de navegação do Certim" className="mb-4 rounded-[22px] border border-emerald-500/25 bg-white p-3.5 shadow-sm dark:border-[#50C9A0]/25 dark:bg-[#131C24]">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 dark:text-[#50C9A0]">Certim · Navegação rápida</span>
+              <span className="text-[10px] font-medium text-slate-400">Sem alterações financeiras</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                vibrate([8])
+                rememberKnownHubRoute(user?.id ?? null, context, certimNavIntent.href)
+                router.push(certimNavIntent.href)
+              }}
+              className="flex min-h-11 w-full items-center justify-between rounded-[15px] bg-[#0F766E] px-3.5 py-2 text-left text-[13px] font-semibold text-white shadow-sm transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#50C9A0] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+            >
+              <span>{certimNavIntent.label}</span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </section>
+        )}
+
+        {!smartDraft && followUp?.targetContext && followUp.targetContext !== context && appMode !== 'personal_only' && (
+          <section aria-label="Troca de contexto sugerida pelo Certim" className="mb-4 rounded-[22px] border border-emerald-500/25 bg-white p-3.5 shadow-sm dark:border-[#50C9A0]/25 dark:bg-[#131C24]">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 dark:text-[#50C9A0]">Certim · Continuidade de contexto</span>
+              <span className="text-[10px] font-medium text-slate-400">{followUp.targetContext === 'dfl' ? 'Empresa' : 'Pessoal'}</span>
+            </div>
+            <p className="text-[13px] leading-5 text-slate-600 dark:text-slate-300">{followUp.reason}</p>
+            <button
+              type="button"
+              onClick={() => {
+                vibrate([8])
+                certimMemoryRef.current = followUp.memory
+                setContext(followUp.targetContext!)
+                setQuery(followUp.rewrittenQuery)
+              }}
+              className="mt-3 flex min-h-11 w-full items-center justify-between rounded-[15px] bg-[#0F766E] px-3.5 py-2 text-left text-[13px] font-semibold text-white shadow-sm transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#50C9A0] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+            >
+              <span>
+                Alternar para {followUp.targetContext === 'dfl' ? 'Empresa' : 'Pessoal'} e ver &ldquo;{followUp.rewrittenQuery}&rdquo;
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
             </button>
           </section>
         )}
