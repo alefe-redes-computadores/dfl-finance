@@ -472,7 +472,7 @@ function NewGoalContent() {
           description: `Contribuição inicial para ${name.trim()}`,
           date: format(new Date(), 'yyyy-MM-dd'),
           status: 'done',
-          affects_balance: true,
+          affects_balance: false,
           goal_id: goalId,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),

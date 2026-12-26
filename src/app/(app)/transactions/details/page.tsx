@@ -1066,6 +1066,12 @@ function EditTransactionContent() {
             throw new Error('A exclusão de uma perna de transferência não é permitida. Preserve o movimento completo.')
           }
 
+          if (txRecord.goal_id) {
+            throw new Error(
+              'Movimentações de meta devem ser ajustadas pela tela da própria meta para manter o saldo reservado íntegro.'
+            )
+          }
+
           const isManagedSettlement =
             txRecord.status === 'done' &&
             txRecord.affects_balance === false &&

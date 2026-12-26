@@ -81,7 +81,7 @@ export function generateMockTransactions(
 
     const date = new Date()
     date.setDate(date.getDate() - Math.floor(Math.random() * 30))
-    const dateStr = date.toISOString().split('T')[0]
+    const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
     result.push({
       date: dateStr,

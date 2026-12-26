@@ -51,7 +51,7 @@ const NotificationCenter = lazy(() => import('@/components/NotificationCenter'))
 const SyncStatusModal = lazy(() => import('@/components/SyncStatusModal'))
 const PersonalizeModal = lazy(() => import('@/components/PersonalizeModal'))
 import {
-  getOpenCardInvoiceSnapshot,
+  getCardCycleFinancialSnapshot,
 } from '@/lib/cardOperations'
 import {
   getDebtDueState,
@@ -484,10 +484,15 @@ function HomeContent() {
 
   const cards = useMemo(() => {
     return localCards.map((card: any) => {
-      const invoice = getOpenCardInvoiceSnapshot(card, localTransactions, currentDate)
-      return { ...card, faturaAtual: invoice.amount, billingCycle: invoice.billingCycle }
+      const cycle = getCardCycleFinancialSnapshot(card, localTransactions, localCreditInvoices, currentDate)
+      return {
+        ...card,
+        faturaAtual: cycle.openAmount,
+        invoiceStatus: cycle.status,
+        billingCycle: cycle.billingCycle,
+      }
     })
-  }, [localCards, localTransactions, currentDate])
+  }, [localCards, localTransactions, localCreditInvoices, currentDate])
 
   const debtPaymentsById = useMemo(
     () => buildDebtPaymentTotals(localTransactions),
@@ -887,8 +892,8 @@ function HomeContent() {
       const now = new Date()
 
       const realCards = localCards.map((card: any) => {
-        const invoice = getOpenCardInvoiceSnapshot(card, localTransactions, now)
-        return { ...card, faturaAtual: invoice.amount, billingCycle: invoice.billingCycle }
+        const cycle = getCardCycleFinancialSnapshot(card, localTransactions, localCreditInvoices, now)
+        return { ...card, faturaAtual: cycle.openAmount, billingCycle: cycle.billingCycle }
       })
 
       let addedNew = false
@@ -965,6 +970,7 @@ function HomeContent() {
   }, [
     localCards,
     localTransactions,
+    localCreditInvoices,
     user?.id,
     reloadNotifs
   ])

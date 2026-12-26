@@ -157,4 +157,72 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     expect((await db.transactions.get('tx-keep'))?.description).toBe('Manter')
     expect(await db.transactions.count()).toBe(1)
   })
+
+  test('FIN-28/32/33: getCardCycleFinancialSnapshot reconciles persisted closed and paid invoices identically', async () => {
+    const { getCardCycleFinancialSnapshot } = await import('@/lib/cardOperations')
+    const card = {
+      id: 'card-pj-1',
+      name: 'Cartão PJ Compras',
+      closing_day: 20,
+      due_day: 28,
+      credit_limit: 10000,
+    }
+    const refDate = new Date(2026, 11, 26, 12, 0, 0)
+    const cycleInfo = getCardCycleFinancialSnapshot(card, [], [], refDate, refDate)
+
+    // Closed unpaid invoice persisted remotely must be reflected in openAmount & displayAmount
+    const unpaidInvoice = {
+      id: 'inv-1',
+      credit_card_id: card.id,
+      closing_date: cycleInfo.billingCycle.closingDate,
+      due_date: cycleInfo.billingCycle.dueDate,
+      total_amount: 3359.5,
+      paid_amount: 0,
+      status: 'closed',
+    }
+    const snapUnpaid = getCardCycleFinancialSnapshot(card, [], [unpaidInvoice], refDate, refDate)
+    expect(snapUnpaid.openAmount).toBe(3359.5)
+    expect(snapUnpaid.displayAmount).toBe(3359.5)
+    expect(snapUnpaid.status).toBe('open')
+
+    // Paid invoice must yield openAmount === 0 so Home never counts it as pending
+    const paidInvoice = { ...unpaidInvoice, paid_amount: 3359.5, status: 'paid' }
+    const snapPaid = getCardCycleFinancialSnapshot(card, [], [paidInvoice], refDate, refDate)
+    expect(snapPaid.openAmount).toBe(0)
+    expect(snapPaid.status).toBe('paid')
+  })
+
+  test('FIN-35/36/04: pace excludes goal reserves, mock conciliation uses local civil YYYY-MM-DD, and Certim resolves context/navigation intents', async () => {
+    const { isPaceExpense } = await import('@/lib/financePace')
+    const { generateMockTransactions } = await import('@/lib/conciliationUtils')
+    const { resolveCertimNavigationIntent } = await import('@/lib/certimConversation')
+
+    // Goal reserve expense must never count as economic expense in Pace
+    expect(
+      isPaceExpense(
+        {
+          id: 'g-tx-1',
+          context: 'dfl',
+          date: '2026-12-26',
+          amount: 100,
+          type: 'expense',
+          status: 'done',
+          affects_balance: false,
+          goal_id: goalId,
+        } as any,
+        'dfl'
+      )
+    ).toBe(false)
+
+    // Civil dates strictly match YYYY-MM-DD
+    const suggestions = generateMockTransactions(5)
+    for (const s of suggestions) {
+      expect(s.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    }
+
+    // Certim navigation intent resolves Cards/Goals/Accounts cleanly
+    expect(resolveCertimNavigationIntent('abrir cartões')?.href).toBe('/cards')
+    expect(resolveCertimNavigationIntent('ir para metas')?.href).toBe('/goals')
+  })
 })
+

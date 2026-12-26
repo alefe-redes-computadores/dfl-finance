@@ -528,6 +528,7 @@ function AnalysisContent() {
          * reconstrução para impedir dupla aplicação de saldo.
          */
         if (t.affects_balance === false) return 0
+        if (t.goal_id) return 0
 
         if (t.type === 'income') return amount
         if (t.type === 'expense' || t.type === 'sangria') return -amount
