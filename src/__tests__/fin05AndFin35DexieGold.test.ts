@@ -314,4 +314,49 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     expect(fixCtx?.targetContext).toBe('personal')
     expect(fixCtx?.rewrittenQuery).toContain('projeção financeira')
   })
+
+  test('FIN-04 unseen phrasings: multi-turn continuity, category isolation, month shift, intent corrections, and memory reset', async () => {
+    const { initialCertimMemory, rememberCertimTurn, resolveCertimFollowUp } = await import('@/lib/certimConversation')
+    const { interpretFinancialReadOnlyQuestion, answerFinancialReadOnlyQuestion } = await import('@/lib/financialReadOnlyQuestions')
+
+    const refNow = new Date(2026, 11, 26, 12, 0, 0)
+    const cats = [
+      { id: 'c-trans', name: 'Transporte' },
+      { id: 'c-health', name: 'Saúde' },
+    ]
+    const txs = [
+      { id: 'u1', context: 'personal', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-08', amount: 45.75, category_id: 'c-trans' },
+      { id: 'u2', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-08', amount: 999.0, category_id: 'c-trans' },
+      { id: 'u3', context: 'personal', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-14', amount: 210.0, category_id: 'c-health' },
+      { id: 'u4', context: 'personal', type: 'expense', status: 'done', affects_balance: false, goal_id: goalId, date: '2026-12-15', amount: 1500.0, category_id: 'c-health' },
+    ]
+
+    // Strict context isolation: personal query must NEVER include dfl R$ 999.00 nor virtual goal R$ 1500.00
+    const qTrans = interpretFinancialReadOnlyQuestion('quanto gastei com transporte este mês', refNow)
+    expect(qTrans?.kind).toBe('category-expense')
+    const aTrans = answerFinancialReadOnlyQuestion(qTrans!, txs as any, cats, 'personal')
+    expect(aTrans.expense).toBe(45.75)
+
+    // Unseen multi-turn chain: category -> specific month -> correction to balance -> correction to enterprise -> reset
+    let mem = rememberCertimTurn(initialCertimMemory('personal'), 'quanto gastei com transporte este mês', 'personal')
+    const toMar = resolveCertimFollowUp(mem, 'e em março?', 'personal')
+    expect(toMar?.rewrittenQuery).toContain('transporte')
+    expect(toMar?.rewrittenQuery).toContain('marco')
+
+    // Context guard: memory from 'personal' must not leak into 'dfl'
+    expect(resolveCertimFollowUp(toMar!.memory, 'e no mês passado?', 'dfl')).toBeNull()
+
+    const toBalance = resolveCertimFollowUp(toMar!.memory, 'na verdade quero saldo', 'personal')
+    expect(toBalance?.rewrittenQuery).toBe('qual meu saldo')
+
+    const toCompany = resolveCertimFollowUp(toBalance!.memory, 'na verdade na empresa', 'personal')
+    expect(toCompany?.targetContext).toBe('dfl')
+
+    const toInvoices = resolveCertimFollowUp(toCompany!.memory, 'na verdade faturas', 'dfl')
+    expect(toInvoices?.rewrittenQuery).toBe('faturas em aberto')
+
+    const cleared = resolveCertimFollowUp(toInvoices!.memory, 'esquecer conversa', 'dfl')
+    expect(cleared?.memory.turns).toBe(0)
+    expect(cleared?.memory.lastMetric).toBeNull()
+  })
 })
