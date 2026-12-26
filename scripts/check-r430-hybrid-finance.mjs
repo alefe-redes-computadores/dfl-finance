@@ -116,7 +116,7 @@ const chat=read('src/app/(app)/assistant/chat/page.tsx')
 const ui=read('src/components/FinancialReadOnlyAnswer.tsx')
 const ci=read('.github/workflows/android-build.yml')
 for(const [label,pass] of [
-  ['Pergunta so local se inequivoca',screen.includes('interpretFinancialReadOnlyQuestion(trimmedQuery)')],
+  ['Pergunta so local se inequivoca',screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)') && screen.includes('const effectiveQuery = followUp ? followUp.rewrittenQuery : trimmedQuery')],
   ['Busca preserva motor R429',screen.includes('resolveExtendedFinancialCommands(trimmedQuery)')],
   ['Busca preserva motor R428',screen.includes('isFinancialCommandOnlyQuery(trimmedQuery, commands.map(command => command.id))')],
   ['Busca preserva isolamento R424',screen.includes("if (searchPhase !== 'ready') return []")],
@@ -126,7 +126,8 @@ for(const [label,pass] of [
   ['Chat nao recebe query na URL',!screen.includes('/assistant/chat?q=')],
   ['Handoff isolado ao contexto atual',chat.includes('consumeAssistantQuestionHandoff(user.id, effectiveContext)')],
   ['Handoff nao dispara envio',!chat.match(/consumeAssistantQuestionHandoff[^}]*handleSend\(/)],
-  ['Chat existente preserva opcao ligada/desligada',chat.includes('if (!aiEnabled) {')],
+  // GOLD-F10: deterministic local questions answer without Gemini; open Gemini chat stays strictly gated by aiEnabled
+  ['Chat existente preserva opcao ligada/desligada',chat.includes('if (!aiEnabled && !localQuestion) {') || chat.includes('if (!aiEnabled) {')],
   ['Chat respeita envio manual',chat.includes('const handleSend = async () => {')],
   ['UI consulta indice por usuario/contexto/data',ui.includes("where('[user_id+context+date]')")],
   ['UI consulta categorias por usuario e contexto',ui.includes("where('[user_id+context]')")],

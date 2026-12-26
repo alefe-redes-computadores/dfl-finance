@@ -3,6 +3,8 @@ export function syncFailurePresentation(message?: string | null): { kind: SyncSa
   if (!message) return null
   if (/DFL_LEGACY_REVIEW/.test(message)) return { kind: 'legacy', message: 'Há uma alteração antiga sem base verificável. Ela foi preservada para revisão.' }
   if (/DFL_SYNC_CONFLICT/.test(message)) return { kind: 'conflict', message: 'Outro dispositivo mudou este registro. Sua alteração local foi preservada.' }
+  const unknownCol = /DFL_UNKNOWN_COLUMN:([^\s,;]+)/.exec(message)
+  if (unknownCol) return { kind: 'backend', message: `Contrato de colunas divergente no servidor (${unknownCol[1]}). A fila local foi preservada.` }
   if (/DFL_CASH_TRAIL_MISMATCH|DFL_ACCOUNT_EFFECT_MISSING|DFL_TRANSFER_GROUP_INCOMPLETE|DFL_REFERENCE_NOT_OWNED/.test(message)) return { kind: 'ledger', message: 'Uma operação precisa de revisão financeira. O lote não foi aplicado parcialmente.' }
   if (/PGRST202|could not find.*function|function.*does not exist|schema cache|servidor não confirmou/i.test(message)) return { kind: 'backend', message: 'O servidor ainda não confirmou o contrato financeiro desta versão. Os dados locais foram preservados.' }
   return { kind: 'retry', message: 'Não foi possível confirmar a sincronização. A operação foi preservada para nova tentativa.' }

@@ -91,8 +91,15 @@ export function homeTrustSignal(input: HomeTrustInput): HomeTrustSignal {
   if (input.isSyncing || input.isBalanceReconciling) return {
     label: 'Conferindo dados', description: 'Sincronização ou saldo ainda em verificação.', tone: 'neutral',
   }
+  if (!input.lastSuccessfulSyncAt && !input.balanceVerifiedAt) return {
+    label: 'Aguardando primeira confirmação', description: 'Ainda não há confirmação de sincronização ou saldo nesta sessão.', tone: 'neutral',
+  }
   if (!input.lastSuccessfulSyncAt || !input.balanceVerifiedAt) return {
-    label: 'Aguardando confirmação', description: 'Ainda não há confirmação completa de sincronização e saldo nesta sessão.', tone: 'neutral',
+    label: input.lastSuccessfulSyncAt ? 'Sincronização confirmada · conferindo saldo' : 'Saldo verificado · conferindo envio',
+    description: input.lastSuccessfulSyncAt
+      ? 'Fila local zerada com confirmação do servidor. Saldo ainda em verificação.'
+      : 'Saldo conferido nesta sessão; sincronização ainda em verificação.',
+    tone: 'neutral',
   }
   return {
     label: 'Última sincronização concluída', description: 'Sem pendências locais reportadas; consulte o status para detalhes.', tone: 'safe',

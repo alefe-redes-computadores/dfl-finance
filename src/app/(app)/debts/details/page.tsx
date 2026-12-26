@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createPortal } from 'react-dom'
+import PageHeader from '@/components/PageHeader'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
   ChevronLeft,
@@ -202,7 +203,7 @@ function PaymentHistoryItem({
   return (
     <div className="flex items-center justify-between gap-3 rounded-[20px] border border-gray-100 bg-gray-50 p-3.5 dark:border-slate-700/50 dark:bg-slate-700/40">
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-black text-emerald-600 dark:text-emerald-400">
+        <p className="text-[15px] font-bold text-emerald-600 dark:text-emerald-400">
           + {formatCurrency(
             payment.affects_balance === false
               ? Number(
@@ -426,7 +427,7 @@ function DebtDetailContent() {
 
   if (!debtId) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center mb-4">
           <AlertTriangle size={32} className="text-red-500" />
         </div>
@@ -446,7 +447,7 @@ function DebtDetailContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="flex flex-col items-center gap-3">
           <div className="animate-spin rounded-full h-8 w-8 border-4 border-teal-600 border-t-transparent"></div>
           <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
@@ -459,7 +460,7 @@ function DebtDetailContent() {
 
   if (notFound || !debt) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center mb-4">
           <AlertTriangle size={32} className="text-red-500" />
         </div>
@@ -864,7 +865,7 @@ function DebtDetailContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-screen max-w-md bg-gray-50 pb-24 font-sans transition-colors duration-300 dark:bg-slate-900"
+      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans transition-colors duration-300 dark:bg-[#0E151B]"
     >
       {loadingPulse && (
         <div className="fixed right-4 top-20 z-50">
@@ -881,65 +882,51 @@ function DebtDetailContent() {
         </div>
       )}
 
-      <header className="sticky top-0 z-30 border-b border-gray-100 bg-white/90 px-4 pb-4 pt-6 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="flex items-center justify-between">
-          <div className="flex min-w-0 items-center gap-3">
+      <PageHeader
+        variant="internal"
+        title={debt.person_name}
+        subtitle={debt.context === 'dfl' ? 'Empresa' : 'Pessoal'}
+        onBack={() => router.replace('/debts')}
+        rightSlot={
+          <div className="flex items-center gap-1.5">
             <button
-              onClick={() => {
-                vibrate([5])
-                router.replace('/debts')
-              }}
-              className="rounded-full p-2 text-gray-800 transition-transform active:scale-95 dark:text-gray-200"
-            >
-              <ChevronLeft size={24} />
-            </button>
-
-            <div className="min-w-0">
-              <h1 className="truncate text-[18px] font-bold text-gray-800 dark:text-gray-100">
-                {debt.person_name}
-              </h1>
-              <p className="mt-0.5 text-[11px] font-semibold text-gray-400 dark:text-gray-500">
-                {debt.context === 'dfl' ? 'Empresa' : 'Pessoal'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-1">
-            <button
+              type="button"
               onClick={() => {
                 vibrate([5])
                 setShowWhatsAppModal(true)
               }}
               aria-label="Cobrar via WhatsApp"
-              className="rounded-full bg-emerald-50 p-2.5 text-emerald-600 transition-all active:scale-95 dark:bg-emerald-900/30 dark:text-emerald-400"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-emerald-50 text-emerald-600 transition-all active:scale-95 dark:bg-emerald-900/30 dark:text-emerald-400"
             >
               <MessageCircle size={18} />
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 vibrate([5])
                 router.push(`/debts/new?edit=${debt.id}`)
               }}
               aria-label="Editar"
-              className="rounded-full bg-teal-50 p-2.5 text-teal-700 transition-all active:scale-95 dark:bg-teal-900/30 dark:text-teal-400"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-teal-50 text-teal-700 transition-all active:scale-95 dark:bg-teal-900/30 dark:text-teal-400"
             >
               <Edit2 size={18} />
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 vibrate([10])
                 setShowDeleteDebtConfirm(true)
               }}
               aria-label="Excluir"
-              className="rounded-full bg-red-50 p-2.5 text-red-500 transition-all active:scale-95 dark:bg-red-500/10"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-red-50 text-red-500 transition-all active:scale-95 dark:bg-red-500/10"
             >
               <Trash2 size={18} />
             </button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <main className="space-y-4 px-4 pt-6 animate-in fade-in duration-300">
         <SectionCard className="p-5">
@@ -952,7 +939,7 @@ function DebtDetailContent() {
             </div>
 
             <div className="min-w-0">
-              <p className="truncate text-[18px] font-black leading-tight text-gray-800 dark:text-gray-100">
+              <p className="truncate text-[18px] font-bold leading-tight text-gray-800 dark:text-gray-100">
                 {debt.person_name}
               </p>
               <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400 dark:text-gray-500">
@@ -965,7 +952,7 @@ function DebtDetailContent() {
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gray-400 dark:text-gray-500">
               Valor total
             </p>
-            <p className="mt-1 text-[30px] font-black tracking-tight text-gray-900 dark:text-white">
+            <p className="mt-1 text-[30px] font-bold tracking-tight text-gray-900 dark:text-white">
               {formatCurrency(Number(debt.total_amount))}
             </p>
           </div>
@@ -1008,9 +995,13 @@ function DebtDetailContent() {
                 <Calendar size={12} />
                 Vence {format(new Date(`${debt.due_date}T12:00:00`), 'dd/MM')}
               </span>
-            ) : (
-              <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+            ) : isPaid ? (
+              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                 Quitado
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                Em aberto · sem vencimento
               </span>
             )}
           </div>
@@ -1048,7 +1039,7 @@ function DebtDetailContent() {
                   </p>
                 </div>
 
-                <span className="shrink-0 text-[13px] font-black text-sky-700 dark:text-sky-400">
+                <span className="shrink-0 text-[13px] font-bold text-sky-700 dark:text-sky-400">
                   {formatCurrency(
                     Math.min(
                       availableContactCredit,
@@ -1111,7 +1102,7 @@ function DebtDetailContent() {
                     Use a ação na tela da cobrança para abatê-lo sem criar nova receita.
                   </p>
                 </div>
-                <span className="shrink-0 text-[13px] font-black text-sky-700 dark:text-sky-400">
+                <span className="shrink-0 text-[13px] font-bold text-sky-700 dark:text-sky-400">
                   {formatCurrency(
                     availableContactCredit
                   )}
@@ -1130,7 +1121,7 @@ function DebtDetailContent() {
               <MoneyInput
                 value={payAmountNum}
                 onChange={(numValue) => setPayAmountNum(numValue)}
-                className="w-full bg-transparent text-[24px] font-black text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
+                className="w-full bg-transparent text-[24px] font-bold text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
                 placeholder="0,00"
                 autoFocus
               />
@@ -1142,7 +1133,7 @@ function DebtDetailContent() {
                   <span className="font-semibold text-gray-500 dark:text-gray-400">
                     Recebimento
                   </span>
-                  <span className="font-black text-gray-800 dark:text-gray-100">
+                  <span className="font-bold text-gray-800 dark:text-gray-100">
                     {formatCurrency(payAmountCents / 100)}
                   </span>
                 </div>
@@ -1151,7 +1142,7 @@ function DebtDetailContent() {
                   <span className="font-semibold text-gray-500 dark:text-gray-400">
                     Aplicado à cobrança
                   </span>
-                  <span className="font-black text-emerald-600 dark:text-emerald-400">
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">
                     {formatCurrency(previewAppliedCents / 100)}
                   </span>
                 </div>
@@ -1161,7 +1152,7 @@ function DebtDetailContent() {
                     <span className="font-semibold text-gray-500 dark:text-gray-400">
                       Crédito para o contato
                     </span>
-                    <span className="font-black text-sky-600 dark:text-sky-400">
+                    <span className="font-bold text-sky-600 dark:text-sky-400">
                       {formatCurrency(previewCreditCents / 100)}
                     </span>
                   </div>
@@ -1372,7 +1363,7 @@ export default function DebtDetailPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-slate-900">
+        <div className="flex min-h-screen items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
           <Loader2 className="animate-spin text-teal-600" size={28} />
         </div>
       }

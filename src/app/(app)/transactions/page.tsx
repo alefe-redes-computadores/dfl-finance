@@ -15,7 +15,7 @@ import {
   Search, ChevronLeft, ChevronRight, ReceiptText, Loader2,
   ArrowLeftRight, Download, ArrowDown, ArrowUp, Clock, ChevronDown,
   Check, Image as ImageIcon, Paperclip, CheckCircle, X, SortDesc, SortAsc,
-  Filter, User
+  Filter, User, Target
 } from 'lucide-react'
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, isToday, isYesterday } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -47,7 +47,7 @@ import { repairFutureScheduledTransactions } from '@/lib/futureTransactionOperat
 import {
   filterTransactionCategories,
 } from '@/lib/transactionCategoryOperations'
-type QuickFilter = 'all' | 'income' | 'expense' | 'transfer' | 'pending'
+type QuickFilter = 'all' | 'income' | 'expense' | 'transfer' | 'pending' | 'reserves'
 type PendingKind = 'all' | 'payable' | 'receivable'
 
 interface AdvFilters {
@@ -152,7 +152,7 @@ function ExportFeedbackOverlay({ status, onClose }: { status: 'idle' | 'exportin
             <div className="w-20 h-20 bg-emerald-50 dark:bg-emerald-900/30 rounded-full flex items-center justify-center mb-6 shadow-lg shadow-emerald-500/20">
               <CheckCircle size={40} className="text-emerald-500 animate-bounce" />
             </div>
-            <h3 className="font-black text-2xl text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Extrato Gerado!</h3>
+            <h3 className="font-bold text-2xl text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Extrato Gerado!</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 text-center max-w-[250px] mb-8 font-medium">
               Acesse a <strong className="text-emerald-600 dark:text-emerald-400">pasta de downloads</strong> do seu celular para abrir o arquivo.
             </p>
@@ -348,6 +348,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
     transaction.type === 'expense' ||
     transaction.type === 'sangria'
   const isTransfer = transaction.type === 'transfer'
+  const isVirtualReserve = Boolean(transaction.goal_id)
   const pendingLabel = isPending
     ? getPendingLabel(transaction)
     : ''
@@ -357,7 +358,12 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
   let defaultName = 'Transação'
   let typeLabel = 'Movimentação'
 
-  if (isIncome) {
+  if (isVirtualReserve) {
+    amountColorClass = 'text-teal-700 dark:text-teal-300'
+    amountPrefix = ''
+    defaultName = 'Reserva de meta'
+    typeLabel = 'Reserva virtual'
+  } else if (isIncome) {
     amountColorClass = 'text-emerald-600 dark:text-emerald-400'
     amountPrefix = '+'
     defaultName = 'Receita'
@@ -400,7 +406,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
             <p className="mt-1 truncate text-[11px] font-medium text-gray-400 dark:text-gray-500">Transferência · {transaction.description || 'Movimentação entre contas'}</p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-[14px] font-black tabular-nums text-gray-900 dark:text-gray-100">{hideValues?'••••':formatCurrency(amount)}</p>
+            <p className="text-[14px] font-bold tabular-nums text-gray-900 dark:text-gray-100">{hideValues?'••••':formatCurrency(amount)}</p>
             <div className="mt-1 flex items-center justify-end gap-2 text-[10px] font-bold"><span className="text-rose-500">− saída</span><ArrowLeftRight size={11} className="text-gray-400"/><span className="text-emerald-500">+ entrada</span></div>
           </div>
         </div>
@@ -420,7 +426,9 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
       className={`group relative w-full px-4 py-3.5 text-left transition-colors active:bg-gray-100/80 dark:active:bg-slate-700/70 ${
         isPending
           ? 'bg-amber-50/45 dark:bg-amber-950/10'
-          : 'bg-transparent hover:bg-gray-50/80 dark:hover:bg-slate-700/35'
+          : isVirtualReserve
+            ? 'bg-teal-50/35 dark:bg-teal-950/10'
+            : 'bg-transparent hover:bg-gray-50/80 dark:hover:bg-slate-700/35'
       } ${
         index !== totalItems - 1
           ? 'border-b border-gray-100 dark:border-slate-700/55'
@@ -432,8 +440,8 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
           <div
             className="flex h-11 w-11 items-center justify-center rounded-[15px]"
             style={{
-              backgroundColor: `${categoryColor}14`,
-              color: categoryColor,
+              backgroundColor: isVirtualReserve ? 'rgba(15, 118, 110, 0.12)' : `${categoryColor}14`,
+              color: isVirtualReserve ? '#0F766E' : categoryColor,
             }}
           >
             <IconComp size={20} strokeWidth={2.15} />
@@ -458,6 +466,12 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
               </span>
             )}
 
+            {isVirtualReserve && (
+              <span className="shrink-0 rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+                Reserva
+              </span>
+            )}
+
             {transaction.source === 'whatsapp' && (
               <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
                 WhatsApp
@@ -466,7 +480,11 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
           </div>
 
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-gray-400 dark:text-gray-500">
-            {secondaryParts.length > 0 ? (
+            {isVirtualReserve ? (
+              <span className="truncate font-medium text-teal-700/85 dark:text-teal-300/85">
+                Reserva virtual · Sem movimentação de caixa
+              </span>
+            ) : secondaryParts.length > 0 ? (
               <>
                 <span className="truncate">
                   {secondaryParts.join(' · ')}
@@ -857,8 +875,10 @@ export default function TransactionsPage() {
       transactionsWithJoin.filter((t: any) => {
     if (t.date < startMonth || t.date > endMonth) return false
 
-    if (quickFilter === 'income' && t.type !== 'income') return false
-    if (quickFilter === 'expense' && t.type !== 'expense' && t.type !== 'sangria') return false
+    const isVirtualReserve = Boolean(t.goal_id)
+    if (quickFilter === 'reserves' && !isVirtualReserve) return false
+    if (quickFilter === 'income' && (t.type !== 'income' || isVirtualReserve)) return false
+    if (quickFilter === 'expense' && ((t.type !== 'expense' && t.type !== 'sangria') || isVirtualReserve)) return false
     if (quickFilter === 'transfer' && t.type !== 'transfer') return false
     if (
       quickFilter === 'pending' &&
@@ -1299,7 +1319,7 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans relative transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans relative transition-colors duration-300">
       <TransferModal isOpen={commandTransferOpen} onClose={closeCommandTransfer} context={effectiveContext} />
 
       {(pageLoading || pendingCount > 0) && (
@@ -1310,7 +1330,7 @@ export default function TransactionsPage() {
 
       <ExportFeedbackOverlay status={exportStatus} onClose={() => setExportStatus('idle')} />
 
-      <div data-r463-scroll="normal" className="relative z-30 border-b border-gray-200/70 bg-[#f8f9fa] px-4 pb-3 pt-3 dark:border-slate-800 dark:bg-slate-900">
+      <div data-r463-scroll="normal" className="relative z-30 border-b border-gray-200/70 bg-[#F7F6F2] px-4 pb-3 pt-3 dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto max-w-md">
           <div className="mb-3 flex items-center justify-between">
             <div className="min-w-0">
@@ -1410,7 +1430,7 @@ export default function TransactionsPage() {
               <Filter size={17} />
 
               {hasAdvancedFilters && (
-                <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#f8f9fa] bg-amber-500 dark:border-slate-900" />
+                <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#F7F6F2] bg-amber-500 dark:border-[#0E151B]" />
               )}
             </button>
           </div>
@@ -1470,7 +1490,7 @@ export default function TransactionsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-5 gap-1 rounded-[16px] bg-gray-100 p-1 dark:bg-slate-800/80">
+          <div className="grid grid-cols-3 gap-1 rounded-[16px] bg-gray-100 p-1 sm:grid-cols-6 dark:bg-slate-800/80">
             {[
               {
                 key: 'all',
@@ -1501,6 +1521,12 @@ export default function TransactionsPage() {
                 label: 'Pend.',
                 icon: Clock,
                 active: 'bg-amber-50 text-amber-700 shadow-sm dark:bg-amber-500/15 dark:text-amber-400',
+              },
+              {
+                key: 'reserves',
+                label: 'Reservas',
+                icon: Target,
+                active: 'bg-teal-50 text-teal-700 shadow-sm dark:bg-teal-500/15 dark:text-teal-300',
               },
             ].map(f => {
               const QuickIcon = f.icon

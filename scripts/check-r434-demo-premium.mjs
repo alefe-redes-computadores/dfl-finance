@@ -78,10 +78,10 @@ const current=read('src/lib/financialScopedQuestions.ts')
 const chat=read('src/app/(app)/assistant/chat/page.tsx')
 const gate=[
  ['R429 preservado',screen.includes('resolveExtendedFinancialCommands(trimmedQuery)')],
- ['R430 preservado',screen.includes('interpretFinancialReadOnlyQuestion(trimmedQuery)')],
+ ['R430 preservado',screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)')],
  ['R431 preservado',screen.includes('resolveFinancialHelp(trimmedQuery)')],
- ['R432 preservado',screen.includes('interpretFinancialQuestion360(trimmedQuery)')],
- ['R433 preservado',screen.includes('interpretScopedFinancialQuestion(trimmedQuery)')],
+ ['R432 preservado',screen.includes('interpretFinancialQuestion360(effectiveQuery)')],
+ ['R433 preservado',screen.includes('interpretScopedFinancialQuestion(effectiveQuery)')],
  ['R434 integra fallback conservador',screen.includes('resolveFinancialDemoIntent(trimmedQuery)')],
  ['Fallback nao compete com motores de consulta',screen.includes('smartDraft || navigationIntent || scopedIntent || readOnlyIntent || question360 || !trimmedQuery')],
  ['Nao mostra vazio para comando',screen.includes('|| !!demoIntent')],
@@ -94,7 +94,7 @@ const gate=[
  ['Zero dados nunca vira sucesso inventado',screen.includes('Não encontrei registros para esta frase')],
  ['Gemini manual',screen.includes('stageAssistantQuestionHandoff')&&screen.includes("router.push('/assistant/chat')")],
  ['Chat nao envia ao abrir',chat.includes('consumeAssistantQuestionHandoff(user.id, effectiveContext)')&&chat.includes('const handleSend = async () => {')],
- ['Troca de contexto continua isolada',screen.includes("financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', trimmedQuery, searchAttempt)")],
+ ['Troca de contexto continua isolada',screen.includes("financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', effectiveQuery, searchAttempt)") && screen.includes('const effectiveQuery = followUp ? followUp.rewrittenQuery : trimmedQuery')],
  ['Regra canonica nos motores numéricos',current.includes('filterRealizedFinancialTransactions')],
  ['Nenhuma escrita no novo motor',!/\b(fetch|localStorage|sessionStorage|indexedDB|db\.|supabase|\.put\(|\.add\()/.test(source)],
  ['Sem URL externa',!/https?:\/\//.test(source)],

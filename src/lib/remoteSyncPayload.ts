@@ -142,5 +142,46 @@ export function sanitizeRemotePayload(
     if (result.remaining_amount != null) result.outstanding_balance = result.remaining_amount
     if (result.description) result.name = result.description
   }
+  if (table === 'subscriptions') {
+    const rawDue = result.due_day
+    if (rawDue === null || rawDue === undefined || rawDue === '' || !Number.isFinite(Number(rawDue))) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(result.next_due_date || ''))
+      if (m) {
+        const day = Number(m[3])
+        if (day >= 1 && day <= 31) result.due_day = day
+      } else {
+        delete result.due_day
+      }
+    }
+  }
+  const notNullDefaults = table ? NOT_NULL_DEFAULT_COLUMNS[table] : undefined
+  if (notNullDefaults) {
+    for (const col of notNullDefaults) {
+      if (col in result && result[col] === null) {
+        delete result[col]
+      }
+    }
+  }
   return result
+}
+
+/**
+ * FIN-01 structural prevention: columns that are NOT NULL WITH DEFAULT in PostgreSQL.
+ * Inside jsonb_populate_record, explicit JSON `null` overrides column DEFAULT and throws 23502.
+ * Omitting `null` allows PostgreSQL to apply its declared column DEFAULT safely.
+ * Source: supabase/hml/hml_16_tables_columns.json (kept verified by atomicSchemaParityGold.test.ts).
+ */
+export const NOT_NULL_DEFAULT_COLUMNS: Partial<Record<LocalSyncQueue['table'], readonly string[]>> = {
+  budgets: ['context', 'amount', 'period'],
+  categories: ['is_archived'],
+  chat_history: ['context'],
+  chat_sessions: ['title', 'status', 'created_at', 'updated_at'],
+  contacts: ['entity_type', 'relationship_type'],
+  credit_cards: ['limit_amount'],
+  debts: ['context', 'total_amount'],
+  financings: ['context', 'installment_value', 'total_installments', 'current_installment', 'outstanding_balance'],
+  goals: ['context', 'target_amount', 'current_amount', 'status', 'saved_amount'],
+  notifications: ['is_read'],
+  subscriptions: ['context', 'amount', 'due_day', 'status', 'billing_cycle'],
+  transactions: ['date'],
 }

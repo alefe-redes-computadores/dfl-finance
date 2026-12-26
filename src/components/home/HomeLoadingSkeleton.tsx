@@ -7,7 +7,7 @@ function Block({ className = '' }: { className?: string }) {
 
 export default function HomeLoadingSkeleton() {
   return (
-    <div className="mx-auto min-h-[100dvh] w-full max-w-2xl bg-gray-50 px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] dark:bg-slate-900" role="status" aria-live="polite" aria-busy="true">
+    <div className="mx-auto min-h-[100dvh] w-full max-w-2xl bg-[#F7F6F2] px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] dark:bg-[#0E151B]" role="status" aria-live="polite" aria-busy="true">
       <span className="sr-only">Preparando sua visão financeira</span>
       <div className="mb-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-3">

@@ -1,8 +1,9 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Calculator, ShieldCheck, AlertTriangle, RotateCcw, ArrowRightLeft } from 'lucide-react'
+import { ShieldCheck, AlertTriangle, RotateCcw, ArrowRightLeft } from 'lucide-react'
 import { calculateSettlement, formatCents, parseMoneyBR, parsePercentBR } from '@/lib/commercialSettlement'
 import { useToast } from '@/contexts/ToastContext'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
@@ -121,12 +122,15 @@ export default function CommercialSimulationPage() {
     </div>
   }
 
-  return <main className="mx-auto min-h-screen max-w-2xl space-y-5 px-4 pb-28 pt-5 text-slate-900 dark:text-slate-100">
-    <header className="flex items-center gap-3">
-      <button type="button" aria-label="Voltar" onClick={() => router.push('/commercial')} className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"><ArrowLeft size={20}/></button>
-      <div className="min-w-0 flex-1"><h1 className="text-xl font-bold">Simulador de repasses</h1><p className="text-xs text-slate-500">Central Comercial 360 · cenário local</p></div>
-      <Calculator className="text-teal-500" size={23}/>
-    </header>
+  return <main className="mx-auto min-h-screen max-w-2xl space-y-5 px-4 pb-28 text-slate-900 dark:text-slate-100">
+    <PageHeader
+      variant="internal"
+      title="Simulador de repasses"
+      subtitle="Cenário local sem efeito financeiro"
+      onBack={() => router.push('/commercial')}
+      certimHref="/search"
+      className="-mx-4"
+    />
     <section className="flex gap-3 rounded-3xl border border-teal-500/20 bg-teal-500/5 p-4">
       <ShieldCheck className="shrink-0 text-teal-500" size={20}/><p className="text-sm">Simulação sem conexão com pedidos, extratos ou saldos. Nenhum dado é gravado no Supabase. Taxas são exemplos editáveis, não condições oficiais de plataformas.</p>
     </section>

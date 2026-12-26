@@ -111,7 +111,7 @@ async function auditR470Viewport(page, route, suffix) {
     const clearance = shell.querySelector(':scope > [data-r472-nav-clearance]')
     const clearanceHeight = clearance instanceof HTMLElement ? clearance.getBoundingClientRect().height : 0
     const footer = [...document.querySelectorAll('.app-premium-page div')]
-      .find(el => el.textContent?.trim() === 'DFL Comando · dados locais · ações sempre revisadas')
+      .find(el => el.textContent?.trim() === 'Certim · dados locais · ações sempre revisadas')
     const footerGap = footer
       ? Math.round(shell.getBoundingClientRect().bottom - clearanceHeight - footer.getBoundingClientRect().bottom)
       : null
@@ -160,8 +160,8 @@ async function auditR470Viewport(page, route, suffix) {
   if (['/analysis','/budgets','/monthly-review','/search','/accounts','/cards','/data-safety','/intelligence-center/observations'].includes(route)) {
     record(label + ':explicit-premium-dark-surface',
       metrics.themeDark && metrics.surfaceIdentity==='premium' &&
-      metrics.surfaceToken==='#020617' && metrics.shellColor==='rgb(2, 6, 23)' &&
-      (metrics.transparent || metrics.rootColor==='rgb(2, 6, 23)'), JSON.stringify(metrics))
+      metrics.surfaceToken==='#0E151B' && metrics.shellColor==='rgb(14, 21, 27)' &&
+      (metrics.transparent || metrics.rootColor==='rgb(14, 21, 27)'), JSON.stringify(metrics))
   }
   record(label + ':no-document-level-scroll', !metrics.htmlScroll, JSON.stringify(metrics))
   if (metrics.nav) {
@@ -363,12 +363,17 @@ async function auditIntegratedExperience(page, port, suffix) {
     await page.getByRole('navigation',{name:'Atalhos frequentes'}).waitFor({timeout:30000})
     record('candidate:context:personal-no-commercial-menu:'+suffix,await page.getByText('Gestão comercial',{exact:true}).count()===0)
     record('candidate:context:personal-no-mei-pin:'+suffix,await page.getByText('Obrigações MEI',{exact:true}).count()===0)
+    await go(page,port,'/home')
+    await page.getByRole('button',{name:'Empresa',exact:true}).first().click()
     await go(page,port,'/more')
     await page.getByRole('navigation',{name:'Atalhos frequentes'}).getByText('Obrigações MEI',{exact:true}).waitFor({timeout:30000})
     record('candidate:context:eligible-mei-pin-restored:'+suffix,await page.getByRole('navigation',{name:'Atalhos frequentes'}).getByText('Gestão comercial',{exact:true}).isVisible())
   } finally {
     await page.unroute(orgPattern,orgMock)
-    await page.evaluate(({key,value})=>{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)},{key:preferenceKey,value:originalPreferences})
+    await page.evaluate(({key,value})=>{
+      localStorage.removeItem('dfl_active_context')
+      if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value)
+    },{key:preferenceKey,value:originalPreferences})
   }
   // Only the isolated .invalid REST fixture is allowed through this interception.
   // The number is deliberately non-dialable; no WhatsApp message, link or request is made.
@@ -508,6 +513,11 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       return route.continue()
     })
     page.on('pageerror', err => console.log('VISUAL_PAGEERROR ' + version + ' ' + suffix + ' ' + err.message.slice(0, 250)))
+    page.on('console', msg => {
+      if (msg.type() === 'error') {
+        console.log('VISUAL_CONSOLE_ERROR ' + version + ' ' + suffix + ' ' + page.url() + ' ' + msg.text().slice(0, 400))
+      }
+    })
     try {
       await go(page, port, '/more')
       await page.getByText('Sair do aplicativo', { exact: true }).waitFor({ timeout: 40000 })
@@ -572,7 +582,7 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       await page.setViewportSize({ width, height: Math.round(height * .67) })
       await page.waitForTimeout(300)
       const suggestions = await page.getByText('Experimente um comando de verdade', { exact: true }).count()
-      const hub = await page.locator('text=DFL Comando').count()
+      const hub = await page.locator('text=Certim').count()
       if (assertCandidate) {
         record('candidate:search-starters-focused:' + suffix, suggestions > 0, 'count=' + suggestions)
         record('candidate:search-hub-focused:' + suffix, hub > 0, 'count=' + hub)
@@ -694,6 +704,277 @@ async function runVisual(browser, { version, port, assertCandidate }) {
     await context.close()
   }
 }
+async function runComplementaryMatrix(browser, port) {
+  const scenarios = [
+    {
+      name: '320',
+      viewport: { width: 320, height: 640 },
+      isMobile: true,
+      hasTouch: true,
+      theme: 'dark',
+      personal: false,
+      routes: ['/home', '/transactions', '/transactions/new?type=expense', '/analysis', '/more', '/search', '/commercial'],
+    },
+    {
+      name: '430',
+      viewport: { width: 430, height: 932 },
+      isMobile: true,
+      hasTouch: true,
+      theme: 'dark',
+      personal: false,
+      routes: ['/home', '/transactions', '/transactions/new?type=expense', '/analysis', '/more', '/search', '/commercial'],
+    },
+    {
+      name: 'desktop',
+      viewport: { width: 1280, height: 800 },
+      isMobile: false,
+      hasTouch: false,
+      theme: 'dark',
+      personal: false,
+      routes: ['/home', '/transactions', '/transactions/new?type=expense', '/analysis', '/more', '/search', '/commercial'],
+    },
+    {
+      name: 'light',
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      theme: 'light',
+      personal: false,
+      routes: ['/home', '/analysis', '/more', '/search', '/transactions/new?type=expense', '/commercial'],
+    },
+    {
+      name: 'pessoal',
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      theme: 'dark',
+      personal: true,
+      routes: ['/home', '/transactions', '/analysis', '/search', '/more'],
+    },
+  ]
+
+  const slugOf = route => {
+    const clean = route.split('?')[0].slice(1).replaceAll('/', '-')
+    return clean === 'transactions-new' ? 'transactions-new-expense' : clean
+  }
+
+  for (const sc of scenarios) {
+    const context = await browser.newContext({
+      viewport: sc.viewport,
+      isMobile: sc.isMobile,
+      hasTouch: sc.hasTouch,
+      deviceScaleFactor: 1,
+      colorScheme: sc.theme,
+      reducedMotion: 'reduce',
+    })
+    await context.addInitScript(({ theme }) => {
+      localStorage.setItem('theme', theme)
+      localStorage.setItem('dfl_app_mode', 'full')
+      const apply = () => {
+        const root = document.documentElement
+        if (!root) return false
+        root.classList.toggle('dark', theme === 'dark')
+        root.style.colorScheme = theme
+        root.style.backgroundColor = theme === 'dark' ? '#0E151B' : '#F7F6F2'
+        return true
+      }
+      if (!apply()) {
+        const observer = new MutationObserver(() => {
+          if (apply()) observer.disconnect()
+        })
+        observer.observe(document, { childList: true })
+      }
+    }, { theme: sc.theme })
+
+    const page = await context.newPage()
+    page.setDefaultTimeout(22000)
+    await page.route('**/*', route => {
+      const u = new URL(route.request().url())
+      if (u.protocol === 'https:' && u.hostname !== '127.0.0.1') return route.abort('blockedbyclient')
+      return route.continue()
+    })
+    page.on('pageerror', err => console.log('VISUAL_PAGEERROR matrix ' + sc.name + ' ' + err.message.slice(0, 250)))
+
+    try {
+      if (sc.personal) {
+        await go(page, port, '/home')
+        const toggle = page.getByRole('button', { name: 'Pessoal', exact: true }).first()
+        await toggle.waitFor({ timeout: 45000 })
+        await toggle.click()
+        await page.waitForTimeout(300)
+        const pressed = await toggle.getAttribute('aria-pressed')
+        record('candidate:matrix:pessoal:toggle-active', pressed === 'true', 'aria-pressed=' + pressed)
+      }
+
+      for (const route of sc.routes) {
+        const slug = slugOf(route)
+        const label = 'candidate:matrix:' + sc.name + ':' + slug
+        try {
+          await go(page, port, route)
+          await page.locator('.app-page > .page-transition > :first-child')
+            .waitFor({ state: 'attached', timeout: 30000 })
+          await page.waitForTimeout(250)
+
+          const metrics = await page.evaluate(() => {
+            const shell = document.querySelector('.app-page')
+            const transition = shell?.querySelector(':scope > .page-transition')
+            const surface = transition?.firstElementChild
+            if (!(shell instanceof HTMLElement) || !(surface instanceof HTMLElement)) {
+              return { valid: false }
+            }
+            const style = getComputedStyle(shell)
+            const rootStyle = getComputedStyle(surface)
+            const nav = document.querySelector('.app-nav-shell')
+            const shellColor = style.backgroundColor
+            const rootColor = rootStyle.backgroundColor
+            const transparent = rootColor === 'rgba(0, 0, 0, 0)'
+            const contextToggle = document.querySelector('[aria-label="Alternar contexto entre Empresa e Pessoal"]')
+            const personalBtn = [...(contextToggle?.querySelectorAll('button') || [])]
+              .find(b => b.textContent?.trim() === 'Pessoal')
+            const toggleButtons = [...(contextToggle?.querySelectorAll('button') || [])].map(b => ({
+              text: b.textContent?.trim() || '',
+              width: Math.round(b.getBoundingClientRect().width),
+              scrollWidth: b.scrollWidth,
+              clientWidth: b.clientWidth,
+              pressed: b.getAttribute('aria-pressed'),
+            }))
+            return {
+              valid: true,
+              themeDark: document.documentElement.classList.contains('dark'),
+              shellColor,
+              rootColor,
+              transparent,
+              nestedShells: transition.querySelectorAll('.app-page').length,
+              bodyWidth: document.documentElement.scrollWidth,
+              viewportWidth: innerWidth,
+              htmlScroll: document.documentElement.scrollHeight > innerHeight + 6,
+              hasNav: Boolean(nav),
+              personalPressed: personalBtn?.getAttribute('aria-pressed') ?? null,
+              toggleButtons,
+            }
+          })
+
+          record(label + ':rendered', metrics.valid, JSON.stringify(metrics))
+          if (!metrics.valid) continue
+          record(label + ':no-horizontal-overflow', metrics.bodyWidth <= metrics.viewportWidth + 3, JSON.stringify(metrics))
+          record(label + ':no-document-level-scroll', !metrics.htmlScroll, JSON.stringify(metrics))
+          record(label + ':single-shell', metrics.nestedShells === 0, 'nested=' + metrics.nestedShells)
+
+          if (sc.theme === 'dark') {
+            record(label + ':continuous-dark-canvas',
+              metrics.themeDark && (metrics.transparent || metrics.shellColor === metrics.rootColor) &&
+              metrics.shellColor === 'rgb(14, 21, 27)',
+              'shell=' + metrics.shellColor + ' route=' + metrics.rootColor + ' dark=' + metrics.themeDark)
+          } else {
+            record(label + ':continuous-light-canvas',
+              !metrics.themeDark && (metrics.transparent || metrics.shellColor === metrics.rootColor) &&
+              metrics.shellColor === 'rgb(247, 246, 242)',
+              'shell=' + metrics.shellColor + ' route=' + metrics.rootColor + ' dark=' + metrics.themeDark)
+          }
+
+          if (sc.personal && metrics.personalPressed !== null) {
+            record(label + ':pessoal-persisted', metrics.personalPressed === 'true', 'pressed=' + metrics.personalPressed)
+          }
+
+          if (route === '/home') {
+            const header = page.locator('[data-home-header]')
+            await header.waitFor({ timeout: 30000 })
+            const g = await header.evaluate(el => {
+              const rect = node => {
+                if (!node) return null
+                const r = node.getBoundingClientRect()
+                return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, center: (r.top + r.bottom) / 2, width: r.width }
+              }
+              const host = rect(el)
+              const greeting = rect(el.querySelector('[data-home-header-greeting]'))
+              const actions = rect(el.querySelector('[data-home-header-actions]'))
+              const context = rect(el.querySelector('[data-home-header-context]'))
+              const month = rect(el.querySelector('[aria-label="Selecionar mês da Home"]'))
+              const inHeader = r => r && r.left >= host.left - 2 && r.right <= host.right + 2
+              return {
+                aligned: greeting && actions ? Math.abs(greeting.center - actions.center) <= 2 : false,
+                contained: Boolean(greeting && actions && month) && [greeting, actions, month].every(inHeader) && (!context || inHeader(context)),
+                separated: Boolean(actions && month) && month.top >= actions.bottom - 2 && (!context || context.right <= month.left + 2 || context.bottom <= month.top + 2),
+                host, greeting, actions, context, month,
+              }
+            })
+            record(label + ':home-header-alignment', g.aligned && g.contained && g.separated, JSON.stringify(g))
+          }
+
+          await shoot(page, 'candidate-matrix-' + sc.name + '-' + slug)
+        } catch (error) {
+          record(label, false, error.stack?.slice(0, 600) || String(error))
+          try { await shoot(page, 'candidate-matrix-' + sc.name + '-' + slug + '-error') } catch {}
+        }
+      }
+    } finally {
+      await context.close()
+    }
+  }
+}
+
+async function auditPopulatedCommercial(browser, port) {
+  const owner = '00000000-0000-4000-8000-000000000001'
+  const orgId = '00000000-0000-4000-8000-000000000010'
+  const storeId = '00000000-0000-4000-8000-000000000020'
+  const orgs = [{ id: orgId, owner_id: owner, name: 'Organização Sintética', legal_name: 'Organização Sintética LTDA', tax_id: '11222333000181' }]
+  const stores = [
+    { id: storeId, owner_id: owner, organization_id: orgId, name: 'Loja Centro Sintética', acronym: 'LCS', logo_url: null, active: true },
+    { id: '00000000-0000-4000-8000-000000000021', owner_id: owner, organization_id: orgId, name: 'Loja Bairro Sintética', acronym: 'LBS', logo_url: null, active: true },
+  ]
+  const platforms = [
+    { id: '00000000-0000-4000-8000-000000000030', owner_id: owner, store_id: storeId, display_name: 'iFood', provider_key: 'ifood', mode: 'manual', external_merchant_ref: 'LAB-IFOOD-01' },
+    { id: '00000000-0000-4000-8000-000000000031', owner_id: owner, store_id: storeId, display_name: 'WhatsApp', provider_key: 'whatsapp', mode: 'manual', external_merchant_ref: 'LAB-WA-01' },
+  ]
+  for (const [label, viewport, isMobile, hasTouch, routes] of [
+    ['390', { width: 390, height: 844 }, true, true, ['/commercial', '/commercial/mei']],
+    ['desktop', { width: 1280, height: 800 }, false, false, ['/commercial']],
+  ]) {
+    const context = await browser.newContext({ viewport, isMobile, hasTouch, deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: 'reduce' })
+    await context.addInitScript(({ owner, orgId }) => {
+      localStorage.setItem('theme', 'dark')
+      localStorage.setItem('dfl_app_mode', 'full')
+      localStorage.setItem('dfl_active_context', 'dfl')
+      const key = 'dfl_user_preferences_' + owner
+      const prefs = JSON.parse(localStorage.getItem(key) || '{}')
+      prefs.commercial_tax_profiles = { [orgId]: { regime: 'mei', startCompetence: '2026-01' } }
+      localStorage.setItem(key, JSON.stringify(prefs))
+      document.documentElement?.classList.add('dark')
+    }, { owner, orgId })
+    const page = await context.newPage()
+    page.setDefaultTimeout(22000)
+    await page.route('**/*', route => {
+      const u = new URL(route.request().url())
+      if (u.hostname === 'supabase.invalid' && route.request().method() === 'GET') {
+        if (u.pathname.endsWith('/dfl_commercial_organizations')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(orgs) })
+        if (u.pathname.endsWith('/dfl_commercial_stores')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(stores) })
+        if (u.pathname.endsWith('/dfl_commercial_platforms')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(platforms) })
+      }
+      if (u.protocol === 'https:' && u.hostname !== '127.0.0.1') return route.abort('blockedbyclient')
+      return route.continue()
+    })
+    try {
+      for (const route of routes) {
+        await go(page, port, route)
+        if (route === '/commercial') {
+          await page.getByRole('heading', { name: 'Organização Sintética' }).waitFor({ timeout: 30000 })
+          const stats = await page.getByRole('region', { name: 'Resumo da estrutura comercial' }).innerText()
+          record('candidate:av05:commercial-populated:' + label, stats.includes('1') && stats.includes('2'), stats.replace(/\s+/g, ' '))
+          await shoot(page, 'candidate-av05-commercial-populated-' + label)
+        } else {
+          await page.getByText('Organização Sintética', { exact: false }).first().waitFor({ timeout: 30000 })
+          record('candidate:av05:mei-populated:' + label, true, 'MEI profile rendered')
+          await shoot(page, 'candidate-av05-mei-populated-' + label)
+        }
+      }
+    } catch (err) {
+      record('candidate:av05:' + label, false, err.stack?.slice(0, 500) || String(err))
+    } finally {
+      await context.close()
+    }
+  }
+}
+
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
 let state = null
 try {
@@ -709,6 +990,8 @@ try {
   state = startDev(root, 3101, 'candidate')
   await ready(3101)
   await runVisual(browser, { version: 'candidate', port: 3101, assertCandidate: true })
+  await runComplementaryMatrix(browser, 3101)
+  await auditPopulatedCommercial(browser, 3101)
 } catch (err) {
   record('fatal-lab', false, err.stack || String(err))
 } finally {

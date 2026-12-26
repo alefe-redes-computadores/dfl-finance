@@ -2,6 +2,7 @@
 'use client'
 
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import ContextualCommandBar from '@/components/ContextualCommandBar'
 import { useAuth } from '@/lib/hooks/useAuth'
@@ -13,22 +14,24 @@ import {
   ChevronRight,
   Receipt,
   Settings2,
-  GripVertical,
-  Check,
-  X,
 } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { useCardsList } from '@/hooks/useCardsList'
 import { useLocalData } from '@/hooks/useLocalData'
 import { format, addMonths, subMonths } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { createPortal } from 'react-dom'
-import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
 import { useToast } from '@/contexts/ToastContext'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
+
+const PersonalizeOrderModal = dynamic(
+  () => import('@/components/cards/PersonalizeOrderModal'),
+  { ssr: false }
+)
 import {
   getCardCycleFinancialSnapshot,
-  getCardOutstandingExposure,
+  getCardLimitSnapshot,
 } from '@/lib/cardOperations'
 
 // ========== CHAVE PARA LOCALSTORAGE ==========
@@ -116,21 +119,25 @@ export default function CardsPage() {
   }, [effectiveContext])
 
   // ========== HANDLER DO DRAG & DROP ==========
-  const handleDragEnd = (result: DropResult) => {
-    if (!result.destination) return
-
-    const sourceIndex = result.source.index
-    const destIndex = result.destination.index
-
+  const handleReorderCards = (sourceIndex: number, destIndex: number) => {
     if (sourceIndex === destIndex) return
 
     const visibleCards = getVisibleCards()
-    const newItems = Array.from(visibleCards)
-    const [removed] = newItems.splice(sourceIndex, 1)
-    newItems.splice(destIndex, 0, removed)
+    const currentOrdered = cardOrder.length > 0
+      ? [...visibleCards].sort((a, b) => {
+          const idxA = cardOrder.indexOf(a.id)
+          const idxB = cardOrder.indexOf(b.id)
+          if (idxA === -1 && idxB === -1) return 0
+          if (idxA === -1) return 1
+          if (idxB === -1) return -1
+          return idxA - idxB
+        })
+      : [...visibleCards]
 
-    const newOrder = newItems.map(item => item.id)
-    saveOrder(newOrder)
+    const [removed] = currentOrdered.splice(sourceIndex, 1)
+    currentOrdered.splice(destIndex, 0, removed)
+
+    saveOrder(currentOrdered.map(item => item.id))
   }
 
   const openPersonalize = () => {
@@ -213,10 +220,12 @@ export default function CardsPage() {
               currentDate
             )
 
-          const exposure =
-            getCardOutstandingExposure(
+          const limitSnapshot =
+            getCardLimitSnapshot(
               card,
-              localTransactions || []
+              localTransactions || [],
+              localInvoices || [],
+              currentDate
             )
 
           return {
@@ -230,7 +239,15 @@ export default function CardsPage() {
             billingCycle:
               cycle.billingCycle,
             usedLimit:
-              exposure,
+              limitSnapshot.committedLimit,
+            availableLimit:
+              limitSnapshot.availableLimit,
+            utilizationPercent:
+              limitSnapshot.utilizationPercent,
+            futureExposure:
+              limitSnapshot.futureExposure,
+            isHighUtilization:
+              limitSnapshot.isHighUtilization,
           }
         }
       ),
@@ -320,131 +337,10 @@ export default function CardsPage() {
     })
   }, [getVisibleCards, cardOrder])
 
-  // ========== MODAL DE PERSONALIZAÇÃO (REORDENAR CARTÕES) ==========
-  const PersonalizeOrderModal = () => {
-    if (!showPersonalizeModal) return null
-
-    const visibleCards = getVisibleCards()
-    const orderedItems = cardOrder.length > 0
-      ? [...visibleCards].sort((a, b) => {
-          const idxA = cardOrder.indexOf(a.id)
-          const idxB = cardOrder.indexOf(b.id)
-          if (idxA === -1 && idxB === -1) return 0
-          if (idxA === -1) return 1
-          if (idxB === -1) return -1
-          return idxA - idxB
-        })
-      : visibleCards
-
-    return createPortal(
-      <div className="fixed inset-0 z-[99999] flex items-end justify-center" onClick={() => setShowPersonalizeModal(false)}>
-        <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-        <div
-          className="relative w-full max-w-lg bg-white dark:bg-slate-900 rounded-t-[32px] shadow-2xl flex flex-col max-h-[85vh] animate-in slide-in-from-bottom-8 duration-300"
-          onClick={e => e.stopPropagation()}
-        >
-          <div className="flex-shrink-0 flex justify-center pt-4 pb-2">
-            <div className="w-12 h-1.5 rounded-full bg-gray-300 dark:bg-slate-700" />
-          </div>
-
-          <div className="flex-shrink-0 bg-white dark:bg-slate-800 px-6 pt-2 pb-4 border-b border-gray-100 dark:border-slate-700/50">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-bold text-[20px] text-gray-800 dark:text-gray-100 tracking-tight">
-                  Reordenar Cartões
-                </h2>
-                <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500 mt-0.5">
-                  Arraste para reorganizar a ordem dos cartões
-                </p>
-              </div>
-              <button
-                onClick={() => setShowPersonalizeModal(false)}
-                className="p-2.5 bg-gray-50 dark:bg-slate-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-full transition-colors active:scale-95 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-               type="button" aria-label="Fechar personalização" title="Fechar personalização">
-                <X size={20} />
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto px-4 py-4">
-            <DragDropContext onDragEnd={handleDragEnd}>
-              <Droppable droppableId="cards">
-                {(provided, snapshot) => (
-                  <div
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    className={`space-y-2 transition-colors duration-200 ${
-                      snapshot.isDraggingOver ? 'bg-teal-50/30 dark:bg-teal-900/10 rounded-[24px] p-1' : ''
-                    }`}
-                  >
-                    {orderedItems.map((card: any, index: number) => (
-                      <Draggable key={card.id} draggableId={card.id} index={index}>
-                        {(provided, snapshot) => (
-                          <div
-                            ref={provided.innerRef}
-                            {...provided.draggableProps}
-                            className={`flex items-center gap-3 p-3 rounded-[20px] transition-all ${
-                              snapshot.isDragging
-                                ? 'bg-white dark:bg-slate-800 shadow-lg ring-2 ring-teal-500/30 scale-[1.02]'
-                                : 'bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700/50'
-                            } border border-gray-100 dark:border-slate-700/50`}
-                          >
-                            <div
-                              {...provided.dragHandleProps}
-                              className="shrink-0 p-1.5 rounded-full cursor-grab text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700"
-                            >
-                              <GripVertical size={18} />
-                            </div>
-
-                            <div
-                              className="w-10 h-10 rounded-[12px] flex items-center justify-center text-white shadow-sm shrink-0"
-                              style={{ backgroundColor: card.color || '#f97316' }}
-                            >
-                              <CreditCard size={18} />
-                            </div>
-
-                            <div className="flex-1 min-w-0">
-                              <p className="text-[14px] font-semibold text-gray-900 dark:text-gray-100 truncate">
-                                {card.name}
-                              </p>
-                              <p className="text-[11px] text-gray-400 dark:text-gray-500">
-                                Vence dia {card.due_day}
-                              </p>
-                            </div>
-
-                            <span className="text-[12px] font-medium text-gray-400 dark:text-gray-500">
-                              #{index + 1}
-                            </span>
-                          </div>
-                        )}
-                      </Draggable>
-                    ))}
-                    {provided.placeholder}
-                  </div>
-                )}
-              </Droppable>
-            </DragDropContext>
-          </div>
-
-          <div className="flex-shrink-0 bg-white dark:bg-slate-800 px-6 pt-4 pb-6 border-t border-gray-100 dark:border-slate-700/50">
-            <button
-              onClick={handleSavePersonalize}
-              className="w-full py-3.5 rounded-[20px] bg-teal-600 hover:bg-teal-700 text-white font-bold text-[14px] shadow-lg shadow-teal-600/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2 touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-             type="button" aria-label="Salvar personalização" title="Salvar personalização">
-              <Check size={18} />
-              Guardar Ordem
-            </button>
-          </div>
-        </div>
-      </div>,
-      document.body
-    )
-  }
-
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-full max-w-2xl bg-gray-50 font-sans pb-8 transition-colors duration-300 dark:bg-slate-950"
+      className="mx-auto min-h-full max-w-2xl bg-[#F7F6F2] font-sans pb-8 transition-colors duration-300 dark:bg-[#0E151B]"
     >
       {refreshing && (
         <div className="fixed top-0 left-0 right-0 z-50 flex justify-center pt-6 pointer-events-none">
@@ -455,52 +351,54 @@ export default function CardsPage() {
         </div>
       )}
 
-      <div className="app-topbar">
-        <div className="mx-auto w-full max-w-2xl">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <button type="button" aria-label="Voltar para Mais opções" title="Voltar"
-                  onClick={() => router.push('/more')}
-                  className="h-11 w-11 -ml-1 rounded-[14px] flex items-center justify-center text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2 touch-manipulation"
-                >
-                  <ChevronLeft size={20} />
-                </button>
-                <h1 className="app-page-title">
-                  Cartões
-                </h1>
-              </div>
-              <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5 ml-1">
-                {appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
-              </p>
-            </div>
+      <PageHeader
+        variant="internal"
+        title="Cartões"
+        subtitle={appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
+        onBack={() => router.push('/more')}
+        backLabel="Voltar para Mais opções"
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button
+              onClick={() => router.push('/cards/new')}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-95 dark:bg-[#50C9A0] dark:text-[#0E151B]"
+              type="button" aria-label="Adicionar cartão" title="Adicionar cartão">
+              <Plus size={19} />
+            </button>
+            <button
+              onClick={openPersonalize}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+              type="button" aria-label="Personalizar cartões" title="Personalizar cartões">
+              <Settings2 size={18} />
+            </button>
+          </>
+        }
+      />
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => router.push('/cards/new')}
-                className="app-icon-button-primary touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-               type="button" aria-label="Adicionar cartão" title="Adicionar cartão">
-                <Plus size={20} />
-              </button>
+      <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+        <ContextualCommandBar scope="cards" />
 
-              {/* ✅ BOTÃO PERSONALIZAR - REORDENAR CARTÕES (ITENS) */}
-              <button
-                onClick={openPersonalize}
-                className="app-icon-button touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
-               type="button" aria-label="Personalizar cartões" title="Personalizar cartões">
-                <Settings2 size={20} />
-              </button>
-            </div>
+        {!loading && cardsWithInvoice.length > 0 && (() => {
+          const highCard = cardsWithInvoice.find((c: any) => Number(c.limit_amount || 0) > 0 && (Number(c.usedLimit || 0) / Number(c.limit_amount)) >= 0.8)
+          return (
+            <CertimContextualCard
+              className="mb-3"
+              form={highCard ? 'priority' : 'silent'}
+              title={highCard ? `Limite próximo do teto em ${highCard.name}` : undefined}
+              evidence={highCard ? `Uso atual acima de 80% do limite informado. Consulte compras e faturas antes de novos lançamentos.` : undefined}
+              actionLabel={highCard ? 'Ver fatura' : undefined}
+              onAction={highCard ? () => router.push(`/cards/details?id=${highCard.id}`) : undefined}
+            />
+          )
+        })()}
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <ContextToggle />
           </div>
 
-          <ContextualCommandBar scope="cards" />
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <ContextToggle />
-            </div>
-
-            <div className="flex items-center gap-1.5 rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-900/40 px-1.5 py-1 shrink-0">
+          <div className="flex items-center gap-1.5 rounded-[18px] border border-black/5 bg-white px-1.5 py-1 shrink-0 dark:border-white/10 dark:bg-[#131C24]">
               <button
                 onClick={() => setCurrentDate(subMonths(currentDate, 1))}
                 className="h-11 w-11 rounded-[14px] flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-white dark:hover:bg-slate-800 active:scale-[0.98] touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
@@ -519,7 +417,6 @@ export default function CardsPage() {
             </div>
           </div>
         </div>
-      </div>
 
       <div className="mx-auto w-full max-w-2xl space-y-3 px-4 pt-3">
         {!loading && cardsWithInvoice.length > 0 && (
@@ -674,7 +571,14 @@ export default function CardsPage() {
       </div>
 
       {/* ✅ MODAL DE REORDENAÇÃO (ITENS DA LISTA) */}
-      <PersonalizeOrderModal />
+      {showPersonalizeModal && (
+        <PersonalizeOrderModal
+          cards={sortedCards}
+          onClose={() => setShowPersonalizeModal(false)}
+          onSave={handleSavePersonalize}
+          onReorder={handleReorderCards}
+        />
+      )}
     </div>
   )
 }

@@ -48,7 +48,7 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
     <section aria-label="Consulta financeira combinada" className="mb-4 rounded-[23px] border border-teal-500/20 bg-white/95 p-4 shadow-[0_6px_24px_rgba(13,148,136,0.045)] dark:border-teal-400/15 dark:bg-slate-900/95">
       <div className="flex items-center gap-2">
         <SearchCheck size={17} className="shrink-0 text-teal-700 dark:text-teal-400" aria-hidden="true" />
-        <span className="text-[10px] font-black uppercase tracking-[0.11em] text-teal-700 dark:text-teal-300">DFL Comando · Consulta combinada</span>
+        <span className="text-[10px] font-bold uppercase tracking-[0.11em] text-teal-700 dark:text-teal-300">Certim · Consulta combinada</span>
         <span className="ml-auto shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[9px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Local</span>
       </div>
       {failed ? (
@@ -57,7 +57,7 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
         <p role="status" className="mt-4 flex items-center gap-2 text-[12px] text-slate-500 dark:text-slate-400"><LoaderCircle size={15} className="animate-spin" /> Conferindo registros disponíveis neste contexto…</p>
       ) : (
         <>
-          <h2 className="mt-3 text-[16px] font-extrabold text-slate-950 dark:text-slate-100">{answer.title}</h2>
+          <h2 className="mt-3 text-[16px] font-semibold text-slate-950 dark:text-slate-100">{answer.title}</h2>
           <p className="mt-1 text-[11.5px] leading-[1.6] text-slate-500 dark:text-slate-400">{answer.detail}</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             <span className="rounded-full bg-slate-100 px-2.5 py-1.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300"><CalendarDays size={12} className="mr-1 inline-block" /> {question.period.label}</span>
@@ -67,7 +67,7 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
           </div>
           {answer.state === 'ready' ? (
             <>
-              <p className="mt-4 text-[28px] font-black tabular-nums tracking-tight text-slate-950 dark:text-slate-100">{currency.format(answer.amount ?? 0)}</p>
+              <p className="mt-4 text-[28px] font-bold tabular-nums tracking-tight text-slate-950 dark:text-slate-100">{currency.format(answer.amount ?? 0)}</p>
               <p className="mt-1 text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{answer.count} {answer.count === 1 ? 'lançamento realizado' : 'lançamentos realizados'} considerados</p>
               {(answer.records?.length ?? 0) > 0 && <div className="mt-3 space-y-1.5" aria-label="Lançamentos considerados">
                 {answer.records?.map(item => (
@@ -77,7 +77,7 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
                       <span className="block truncate text-[12px] font-bold text-slate-800 dark:text-slate-100">{item.label}</span>
                       <span className="block text-[10px] text-slate-500 dark:text-slate-400">{item.date.split('-').reverse().join('/')}</span>
                     </span>
-                    <span className="shrink-0 text-[11px] font-extrabold tabular-nums text-slate-700 dark:text-slate-200">{currency.format(item.amount)}</span>
+                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200">{currency.format(item.amount)}</span>
                     <ArrowUpRight size={14} className="shrink-0 text-slate-400" aria-hidden="true" />
                   </button>
                 ))}
@@ -91,7 +91,7 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
       )}
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <button type="button" onClick={() => router.push('/transactions')} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold text-slate-700 transition active:scale-[0.99] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><BarChart3 size={15} aria-hidden="true" /> Abrir extrato <ArrowUpRight size={13} aria-hidden="true" /></button>
-        <button type="button" onClick={onTalk} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] bg-teal-700 px-3 text-[11px] font-extrabold text-white transition active:scale-[0.99] dark:bg-teal-600"><MessageSquareText size={15} aria-hidden="true" /> Aprofundar no Gemini</button>
+        <button type="button" onClick={onTalk} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] bg-teal-700 px-3 text-[11px] font-semibold text-white transition active:scale-[0.99] dark:bg-teal-600"><MessageSquareText size={15} aria-hidden="true" /> Aprofundar no Gemini</button>
       </div>
       <p className="mt-3 flex items-start gap-1.5 text-[9.5px] leading-4 text-slate-400 dark:text-slate-500"><ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> Somente registros disponíveis neste dispositivo. Nenhuma ação financeira é gravada ou enviada ao Gemini sem confirmação no chat.</p>
     </section>

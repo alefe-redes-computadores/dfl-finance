@@ -2,6 +2,7 @@
 'use client'
 
 import React, { createContext, useContext, useEffect, useState } from 'react'
+import { Store, User } from 'lucide-react'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 import { supabase } from '@/lib/supabase'
 import {
@@ -40,6 +41,15 @@ export function ContextProvider({ children }: { children: React.ReactNode }) {
   return inherited ? <>{children}</> : <ContextAuthority.Provider value={true}><ContextRoot>{children}</ContextRoot></ContextAuthority.Provider>
 }
 
+const ACTIVE_CONTEXT_KEY = 'dfl_active_context'
+
+function readStoredContext(): Context {
+  if (typeof window === 'undefined') return 'dfl'
+  return localStorage.getItem(ACTIVE_CONTEXT_KEY) === 'personal'
+    ? 'personal'
+    : 'dfl'
+}
+
 function ContextRoot({ children }: { children: React.ReactNode }) {
   const [appMode, setAppModeState] = useState<AppMode | null>(null)
   const [context, setContextState] = useState<Context>('dfl')
@@ -54,7 +64,7 @@ function ContextRoot({ children }: { children: React.ReactNode }) {
 
     setContextState((current) => {
       if (mode === 'personal_only') return 'personal'
-      if (resetContext) return 'dfl'
+      if (resetContext) return readStoredContext()
       return current
     })
   }
@@ -135,6 +145,9 @@ function ContextRoot({ children }: { children: React.ReactNode }) {
         setContext: (nextContext) => {
           if (appMode !== 'personal_only') {
             setContextState(nextContext)
+            if (typeof window !== 'undefined') {
+              localStorage.setItem(ACTIVE_CONTEXT_KEY, nextContext)
+            }
           }
         },
         appMode,
@@ -171,36 +184,44 @@ export default function ContextToggle() {
 
   if (!mounted || appMode === null) {
     return (
-      <div className="h-10 w-[148px] rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm animate-pulse" />
+      <div className="h-10 w-[196px] rounded-[18px] border border-gray-200/70 dark:border-slate-700/80 bg-white dark:bg-[#131C24] shadow-sm animate-pulse" />
     )
   }
 
   if (appMode === 'personal_only') return null
 
   return (
-    <div className="inline-flex h-10 items-center rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-white dark:bg-slate-800 p-1 shadow-sm shrink-0 transition-colors duration-300">
+    <div
+      role="group"
+      aria-label="Alternar contexto entre Empresa e Pessoal"
+      className="grid h-10 grid-cols-2 items-center gap-1 rounded-[18px] border border-gray-200/70 bg-white p-1 shadow-sm shrink-0 transition-colors duration-200 dark:border-white/10 dark:bg-[#131C24]"
+    >
       <button
         type="button"
+        aria-pressed={context === 'dfl'}
         onClick={() => handleToggle('dfl')}
-        className={`h-8 px-3 rounded-[14px] text-[13px] font-semibold transition-all duration-200 active:scale-[0.98] ${
+        className={`flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-[14px] px-2.5 text-[12px] font-semibold transition-all duration-200 active:scale-[0.98] motion-reduce:transition-none ${
           context === 'dfl'
-            ? 'bg-gray-900 dark:bg-slate-700 text-white dark:text-gray-100 shadow-sm'
-            : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700/50 hover:text-gray-700 dark:hover:text-gray-200'
+            ? 'bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/30 dark:bg-[#E9B65F]/15 dark:text-[#E9B65F] dark:ring-[#E9B65F]/35'
+            : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
         }`}
       >
-        Empresa
+        <Store size={14} className="shrink-0" aria-hidden="true" />
+        <span className="truncate">Empresa</span>
       </button>
 
       <button
         type="button"
+        aria-pressed={context === 'personal'}
         onClick={() => handleToggle('personal')}
-        className={`h-8 px-3 rounded-[14px] text-[13px] font-semibold transition-all duration-200 active:scale-[0.98] ${
+        className={`flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-[14px] px-2.5 text-[12px] font-semibold transition-all duration-200 active:scale-[0.98] motion-reduce:transition-none ${
           context === 'personal'
-            ? 'bg-gray-900 dark:bg-slate-700 text-white dark:text-gray-100 shadow-sm'
-            : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-slate-700/50 hover:text-gray-700 dark:hover:text-gray-200'
+            ? 'bg-blue-500/15 text-blue-700 ring-1 ring-blue-500/30 dark:bg-[#79B4F8]/15 dark:text-[#79B4F8] dark:ring-[#79B4F8]/35'
+            : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
         }`}
       >
-        Pessoal
+        <User size={14} className="shrink-0" aria-hidden="true" />
+        <span className="truncate">Pessoal</span>
       </button>
     </div>
   )

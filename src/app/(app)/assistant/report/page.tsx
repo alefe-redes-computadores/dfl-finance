@@ -1,6 +1,8 @@
 // src/app/(app)/assistant/report/page.tsx
 'use client'
 
+import PageHeader from '@/components/PageHeader'
+
 import {
   useMemo,
   useState,
@@ -792,45 +794,27 @@ export default function AssistantReportPage() {
     creditInvoicesLoading
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] px-4 pb-28 pt-4 font-sans dark:bg-slate-900">
-      <div className="sticky top-0 z-30 pb-3">
-        <div className="rounded-[24px] border border-gray-200/70 bg-white/95 px-4 py-4 shadow-sm backdrop-blur-xl dark:border-slate-700 dark:bg-slate-800/95">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => router.back()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] border border-gray-200/70 bg-gray-50 text-gray-600 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/40 dark:text-gray-300"
-              >
-                <ChevronLeft size={20} />
-              </button>
-
-              <div className="min-w-0">
-                <h1 className="flex items-center gap-2 text-[20px] font-semibold tracking-tight text-gray-800 dark:text-gray-100">
-                  <FileText
-                    size={20}
-                    className="text-teal-600"
-                  />
-                  Relatório financeiro
-                </h1>
-
-                <p className="mt-0.5 text-[12px] text-gray-400 dark:text-gray-500">
-                  Métricas locais do período selecionado
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={exportCsv}
-              disabled={loading}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] border border-gray-200/70 bg-gray-50 text-gray-500 active:scale-[0.98] disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/40 dark:text-gray-300"
-              title="Exportar CSV"
-            >
-              <Download size={18} />
-            </button>
-          </div>
-
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-28 font-sans dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Relatório financeiro"
+        subtitle="Métricas locais do período selecionado"
+        certimHref="/search"
+        rightSlot={
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={loading}
+            aria-label="Exportar CSV"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 active:scale-[0.98] disabled:opacity-50 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+            title="Exportar CSV"
+          >
+            <Download size={18} />
+          </button>
+        }
+      />
+      <div className="px-4 pt-3">
+        <div className="mb-3 rounded-[20px] border border-black/5 bg-white px-3.5 py-3 shadow-sm dark:border-white/10 dark:bg-[#131C24]">
           <ContextToggle />
 
           <div className="mt-3 flex gap-2 overflow-x-auto scrollbar-hide">

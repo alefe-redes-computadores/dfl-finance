@@ -1,12 +1,13 @@
 // src/app/(app)/subscriptions/new/page.tsx
 'use client'
+import PageHeader from '@/components/PageHeader'
 import PremiumDateField from '@/components/PremiumDateField'
 
 import SelectField from '@/components/SelectField'
 
 import { useState, useEffect, Suspense, useMemo } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft, Save, RefreshCw, Loader2 } from "lucide-react"
+import { Save, RefreshCw, Loader2 } from "lucide-react"
 import { useToast } from "@/contexts/ToastContext"
 import { useHapticFeedback } from "@/hooks/useHapticFeedback"
 import { useSubscriptionById } from "@/hooks/useSubscriptionById"
@@ -42,6 +43,8 @@ function NewSubscriptionContent() {
 
   const [initialized, setInitialized] = useState(!editId)
   const [saving, setSaving] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [shakeTick, setShakeTick] = useState(0)
 
   const [name, setName] = useState("")
   const [amountNum, setAmountNum] = useState(0)
@@ -73,7 +76,7 @@ function NewSubscriptionContent() {
   // Só redireciona quando a consulta terminou e confirmou ausência.
   if (editId && notFound && !loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 items-center justify-center px-4">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 items-center justify-center px-4">
         <p className="text-gray-600 dark:text-gray-400 text-center">
           Assinatura não encontrada.
         </p>
@@ -89,7 +92,7 @@ function NewSubscriptionContent() {
 
   if (editId && loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="flex-1 px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -99,7 +102,7 @@ function NewSubscriptionContent() {
 
   if (!initialized) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="flex-1 px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -108,13 +111,16 @@ function NewSubscriptionContent() {
   }
 
   const handleSave = async () => {
+    setSubmitted(true)
     if (!name.trim()) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast("Preencha o nome da assinatura.", "warning")
       return
     }
 
     if (amountNum <= 0) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast("Informe um valor válido.", "warning")
       return
@@ -143,7 +149,7 @@ function NewSubscriptionContent() {
         due_day:
           derivedDueDay ??
           subscription?.due_day ??
-          null,
+          1,
         payment_method: paymentMethod.trim() || null,
         notes: notes.trim() || null,
         status,
@@ -198,33 +204,13 @@ function NewSubscriptionContent() {
   const shadowColor = isPersonal ? "shadow-emerald-600/25" : "shadow-teal-600/25"
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
-      <div className="sticky top-0 z-30 bg-[#f6f7f8]/88 dark:bg-slate-950/88 backdrop-blur-xl border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={() => {
-              vibrate([5])
-              router.replace(
-                '/subscriptions'
-              )
-            }}
-            className="p-2 -ml-2 rounded-full text-gray-800 dark:text-gray-200 active:scale-95 transition-transform"
-          >
-            <ArrowLeft size={24} />
-          </button>
-
-          <div className="text-center">
-            <h1 className="text-[18px] font-bold text-gray-900 dark:text-gray-50">
-              {editId ? "Editar" : "Nova"} Assinatura
-            </h1>
-            <p className="text-[12px] font-medium text-gray-500 dark:text-gray-400">
-              {contextTitle}
-            </p>
-          </div>
-
-          <div className="w-10" />
-        </div>
-      </div>
+    <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-200">
+      <PageHeader
+        variant="form"
+        title={editId ? 'Editar assinatura' : 'Nova assinatura'}
+        subtitle={contextTitle}
+        onBack={() => { vibrate([5]); router.replace('/subscriptions') }}
+      />
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-32 space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-300">
         <section className="rounded-[30px] bg-white dark:bg-slate-900 border border-black/5 dark:border-white/5 shadow-[0_6px_24px_rgba(15,23,42,0.05)] dark:shadow-none p-5">
@@ -244,17 +230,25 @@ function NewSubscriptionContent() {
             </div>
 
             <div className="pt-1">
-              <label className="app-field-label">
+              <label htmlFor="subscription-amount" className="app-field-label">
                 Valor
+                <span className="app-field-required-mark" aria-hidden="true">*</span>
               </label>
-              <div className="flex items-end gap-2">
-                <span className="text-[18px] text-gray-400 font-medium pb-1">R$</span>
-                <MoneyInput
-                  value={amountNum}
-                  onChange={(num) => { setAmountNum(num) }}
-                  placeholder="0,00"
-                  className="text-[32px] leading-none font-bold bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 w-full text-gray-900 dark:text-gray-100 placeholder:text-gray-300 dark:placeholder:text-gray-600"
-                />
+              <div className="flex items-start gap-2">
+                <span className="pt-2 text-[18px] font-medium text-gray-400">R$</span>
+                <div className="min-w-0 flex-1">
+                  <MoneyInput
+                    id="subscription-amount"
+                    required
+                    invalid={submitted && amountNum <= 0}
+                    error={submitted && amountNum <= 0 ? 'Informe um valor maior que zero.' : undefined}
+                    shake={submitted && amountNum <= 0 && shakeTick > 0}
+                    value={amountNum}
+                    onChange={(num) => { setAmountNum(num) }}
+                    placeholder="0,00"
+                    className="w-full bg-transparent text-[32px] font-bold leading-none text-gray-900 outline-none placeholder:text-gray-300 focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 dark:text-gray-100 dark:placeholder:text-gray-600"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -365,7 +359,7 @@ function NewSubscriptionContent() {
         </section>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-[#f6f7f8] dark:from-slate-950 via-[#f6f7f8]/90 dark:via-slate-950/90 to-transparent z-20">
+      <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-[#F7F6F2] dark:from-[#0E151B] via-[#F7F6F2]/90 dark:via-[#0E151B]/90 to-transparent z-20">
         <button
           onClick={() => { vibrate([10, 50]); handleSave() }}
           disabled={saving}
@@ -382,7 +376,7 @@ function NewSubscriptionContent() {
 export default function NewSubscriptionPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#f6f7f8] dark:bg-slate-950">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={32} />
       </div>
     }>

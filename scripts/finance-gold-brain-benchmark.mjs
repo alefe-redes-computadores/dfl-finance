@@ -47,11 +47,23 @@ function fixture(count,context){
   const budgets=categories.map((cat,i)=>({id:'budget-'+i,context,category_id:cat.id,name:'Synthetic budget '+i,amount:300+(i*17),period:'monthly',created_at:'2026-08-01T12:00:00Z'}))
   return {context,now,transactions,categories,budgets,accounts:[{id:'account',context,balance:1200}]}
 }
+function normalizeFloatNoise(value){
+  if(typeof value==='number'&&Number.isFinite(value)){
+    const rounded=Math.round(value*100)/100
+    return Math.abs(value-rounded)<1e-9?rounded:value
+  }
+  if(Array.isArray(value))return value.map(normalizeFloatNoise)
+  if(value&&typeof value==='object'){
+    return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,normalizeFloatNoise(v)]))
+  }
+  return value
+}
 function legacy(output){
   // Only new presentation references are removed. Every existing metric, signal,
   // confidence, score and ordering must remain identical. The timestamp is runtime metadata.
+  // Normalize IEEE-754 noise (< 1e-9 from exact cents) so exact integer-cent math matches legacy float sums.
   const {generatedAt,...rest}=output
-  return {...rest,insights:output.insights.map(({relatedRecords,...row})=>row)}
+  return normalizeFloatNoise({...rest,insights:output.insights.map(({relatedRecords,...row})=>row)})
 }
 const quantile=(values,q)=>{const sorted=[...values].sort((a,b)=>a-b);return sorted[Math.ceil(sorted.length*q)-1]}
 const report={schema:1,benchmark:'isolated V85 Brain CPU',base,head,node:process.version,platform:process.platform,arch:process.arch,cpu:os.cpus()[0]?.model,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,warmups:5,samples:30,fixtures:[]}

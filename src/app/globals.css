@@ -3,7 +3,12 @@
 @tailwind utilities;
 
 :root {
-  --app-background: #f8f9fa;
+  --app-background: #f7f6f2;
+  --app-surface: #ffffff;
+  --app-surface-elevated: #efece5;
+  --dfl-certim: #0f766e;
+  --dfl-company: #b45309;
+  --dfl-personal: #1d4ed8;
   --safe-area-top: env(safe-area-inset-top, 0px);
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
@@ -11,7 +16,12 @@
 }
 
 html.dark {
-  --app-background: #0f172a;
+  --app-background: #0e151b;
+  --app-surface: #131c24;
+  --app-surface-elevated: #1a252f;
+  --dfl-certim: #50c9a0;
+  --dfl-company: #e9b65f;
+  --dfl-personal: #79b4f8;
   color-scheme: dark;
   background: var(--app-background);
 }
@@ -237,7 +247,7 @@ html {
     @apply min-h-12 rounded-2xl border border-gray-200 bg-white px-4 font-semibold text-gray-700 transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-gray-200;
   }
   .app-page {
-    @apply min-h-dvh bg-gray-50 text-gray-900 dark:bg-slate-900 dark:text-gray-100;
+    @apply min-h-dvh bg-[#F7F6F2] text-gray-900 dark:bg-[#0E151B] dark:text-gray-100;
   }
   .app-page-content {
     @apply mx-auto w-full max-w-2xl px-4;
@@ -517,7 +527,7 @@ html[data-native-shell='true'] .app-header {
 /* DFL_FINANCE_V76_PREMIUM_EXPERIENCE */
 @layer components {
   .app-premium-page {
-    @apply min-h-full bg-slate-50 text-slate-950 dark:bg-slate-950 dark:text-slate-100;
+    @apply min-h-full bg-[#F7F6F2] text-slate-950 dark:bg-[#0E151B] dark:text-slate-100;
   }
   .app-premium-header {
     @apply flex items-center gap-3;
@@ -526,7 +536,7 @@ html[data-native-shell='true'] .app-header {
     @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-[16px] border border-white bg-white text-slate-800 shadow-sm shadow-slate-200/50 transition active:scale-95 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:shadow-none;
   }
   .app-premium-title {
-    @apply text-[22px] font-black tracking-[-0.035em] text-slate-950 dark:text-white;
+    @apply text-[22px] font-semibold tracking-[-0.025em] text-slate-950 dark:text-white;
   }
   .app-premium-subtitle {
     @apply mt-0.5 text-[12px] font-medium text-slate-500 dark:text-slate-400;
@@ -542,21 +552,21 @@ html[data-native-shell='true'] .app-header {
     padding-bottom: max(24px, var(--safe-area-bottom));
   }
   .app-nav-shell {
-    @apply fixed bottom-0 left-0 right-0 z-[40] border-t border-slate-200/60 bg-white/90 shadow-[0_-6px_24px_rgba(15,23,42,0.06)] backdrop-blur-2xl transition-colors duration-300 dark:border-white/10 dark:bg-slate-900/90 dark:shadow-[0_-8px_28px_rgba(0,0,0,0.22)];
+    @apply fixed bottom-0 left-0 right-0 z-[40] border-t border-black/5 bg-[#F7F6F2]/[0.92] shadow-[0_-6px_24px_rgba(15,23,42,0.05)] backdrop-blur-2xl transition-colors duration-200 dark:border-white/[0.08] dark:bg-[#0E151B]/[0.92] dark:shadow-[0_-8px_28px_rgba(0,0,0,0.28)];
     height: calc(68px + var(--safe-area-bottom));
     padding-bottom: var(--safe-area-bottom);
   }
   .app-nav-tab {
-    @apply relative flex min-w-0 flex-col items-center gap-1 px-1 py-1 transition-transform active:scale-[0.95] focus-visible:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500;
+    @apply relative flex min-w-0 flex-col items-center gap-1 px-1 py-1 transition-transform active:scale-[0.95] focus-visible:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500;
   }
   .app-nav-tab-icon {
     @apply flex h-7 min-w-9 items-center justify-center rounded-full px-2 transition-all duration-200;
   }
   .app-nav-tab-icon-active {
-    @apply bg-teal-50 shadow-[inset_0_0_0_1px_rgba(13,148,136,0.06)] dark:bg-teal-950/40;
+    @apply bg-emerald-500/[0.12] shadow-[inset_0_0_0_1px_rgba(15,118,110,0.10)] dark:bg-[#50C9A0]/15;
   }
   .app-nav-quick-panel {
-    @apply rounded-[26px] border border-slate-200/80 bg-white/95 p-3 shadow-[0_18px_50px_rgba(15,23,42,0.20)] backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95;
+    @apply rounded-[26px] border border-black/5 bg-white/95 p-3 shadow-[0_18px_50px_rgba(15,23,42,0.16)] backdrop-blur-xl dark:border-white/10 dark:bg-[#131C24]/95;
   }
   .app-nav-quick-action {
     @apply flex min-w-0 flex-col items-center gap-2 rounded-[18px] px-1 py-3 transition-all active:scale-[0.96] active:bg-slate-100 dark:active:bg-slate-800;
@@ -717,13 +727,15 @@ input[data-premium-input="true"]:focus-visible {
  * rather than exposing the parent slate-900 as a hard horizontal band.
  */
 .app-page:has(> .page-transition > .app-premium-page),
-.app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
-  background-color: #f8fafc;
+.app-page:has(> .page-transition > [class~="dark:bg-slate-950"]),
+.app-page:has(> .page-transition > [class~="dark:bg-[#0E151B]"]) {
+  background-color: #F7F6F2;
 }
 
 html.dark .app-page:has(> .page-transition > .app-premium-page),
-html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
-  background-color: #020617;
+html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]),
+html.dark .app-page:has(> .page-transition > [class~="dark:bg-[#0E151B]"]) {
+  background-color: #0E151B;
 }
 
 /* Audited premium routes have an explicit identity before hydration.
@@ -732,10 +744,10 @@ html.dark .app-page:has(> .page-transition > [class~="dark:bg-slate-950"]) {
  * Editors, nested details, dialogs and cards retain their original surfaces.
  */
 :root {
-  --dfl-premium-route-surface: #f8fafc;
+  --dfl-premium-route-surface: #F7F6F2;
 }
 html.dark {
-  --dfl-premium-route-surface: #020617;
+  --dfl-premium-route-surface: #0E151B;
 }
 .app-page[data-r470-surface="premium"] {
   background-color: var(--dfl-premium-route-surface);
@@ -750,3 +762,32 @@ html.dark .app-page[data-r470-surface="premium"] > .page-transition > :where(mai
 /* FIN-P01: scoped density, touch targets preserved; reduced motion also covers portals. */
 html[data-finance-density="compact"] [data-finance-list-row] { padding-block: .5rem; min-height: 44px; }
 html[data-finance-motion="reduced"] *, html[data-finance-motion="reduced"] *::before, html[data-finance-motion="reduced"] *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+
+/* DFL_FINANCE_GOLD_INTERACTION_C146_C148 */
+@keyframes dfl-field-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(2px); }
+}
+
+.dfl-field-shake {
+  animation: dfl-field-shake 220ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.app-field-required-mark {
+  color: #dc2626;
+  margin-left: 2px;
+}
+
+.dark .app-field-required-mark {
+  color: #f08087;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dfl-field-shake {
+    animation: none !important;
+  }
+}
+/* DFL_FINANCE_GOLD_INTERACTION_C146_C148_END */

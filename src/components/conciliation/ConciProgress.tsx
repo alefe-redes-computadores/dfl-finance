@@ -27,7 +27,7 @@ export function ConciProgress({
       <div className="flex justify-between items-end mb-2 px-1">
         <div className="flex flex-col">
           <span className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mb-0.5">Progresso</span>
-          <span className="text-[14px] font-black text-gray-800 dark:text-gray-100 leading-none">
+          <span className="text-[14px] font-bold text-gray-800 dark:text-gray-100 leading-none">
             {current} <span className="text-gray-400 text-[12px] font-bold">de {total}</span>
           </span>
         </div>

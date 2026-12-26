@@ -89,7 +89,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   experience_density: 'comfort',
   haptic_enabled: true,
   reduced_motion: false,
-  ai_enabled: true,
+  ai_enabled: false,
   auto_categorize: true,
   weekly_report: true,
   monthly_report: true,

@@ -52,3 +52,9 @@ operar-*.sh
 .dfl-*-tmp*/
 .dfl-*-stage*/
 *.tsbuildinfo
+
+# Generated PWA service worker build artifacts
+public/sw.js
+public/workbox-*.js
+public/fallback-*.js
+public/worker-*.js

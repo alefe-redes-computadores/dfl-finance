@@ -128,10 +128,10 @@ const ui=read('src/components/FinancialScopedAnswer.tsx')
 const ideas=read('src/lib/financialIntentExpansion.ts')
 const ci=read('.github/workflows/android-build.yml')
 for(const [title,value] of [
- ['R430 preservada',screen.includes('interpretFinancialReadOnlyQuestion(trimmedQuery)')],
+ ['R430 preservada',screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)')],
  ['R431 preservada',screen.includes('resolveFinancialHelp(trimmedQuery)')],
- ['R432 preservada',screen.includes('interpretFinancialQuestion360(trimmedQuery)')],
- ['R433 integracao',screen.includes('interpretScopedFinancialQuestion(trimmedQuery)')],
+ ['R432 preservada',screen.includes('interpretFinancialQuestion360(effectiveQuery)')],
+ ['R433 integracao',screen.includes('interpretScopedFinancialQuestion(effectiveQuery)')],
  ['R432 mantem contrato de fallback',screen.includes('helpIntent || readOnlyIntent || question360 ? null')],
  ['R433 mostra resposta propria',screen.includes('<FinancialScopedAnswer question={scopedIntent}')],
  ['R433 bloqueia varredura busca genérica',screen.includes('if (scopedIntent) {')],

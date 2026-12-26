@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { X, ExternalLink, Copy, Check, Key, Sparkles } from 'lucide-react'
+import { X, ExternalLink, Copy, Check, Key, Sparkles, Lightbulb, Lock } from 'lucide-react'
 
 interface ApiKeyGuideModalProps {
   isOpen: boolean
@@ -65,7 +65,7 @@ export default function ApiKeyGuideModal({ isOpen, onClose }: ApiKeyGuideModalPr
     {
       title: '4. Copie a chave imediatamente',
       description: 'A chave secreta aparece uma única vez. Cole no DFL Finance.',
-      tip: '⚠️ Se perder, terá que gerar uma nova.',
+      tip: 'Atenção: se perder, terá que gerar uma nova.',
       copyText: null,
     },
     {
@@ -139,7 +139,10 @@ export default function ApiKeyGuideModal({ isOpen, onClose }: ApiKeyGuideModalPr
               <h4 className="font-bold text-sm text-gray-800 dark:text-gray-200 mb-1">{step.title}</h4>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">{step.description}</p>
               {step.tip && (
-                <p className="text-[11px] text-teal-700 dark:text-teal-400 font-medium mb-2">💡 {step.tip}</p>
+                <p className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-teal-700 dark:text-teal-400">
+                  <Lightbulb size={13} aria-hidden="true" className="shrink-0" />
+                  <span>{step.tip}</span>
+                </p>
               )}
               {step.copyText && (
                 <button
@@ -173,7 +176,10 @@ export default function ApiKeyGuideModal({ isOpen, onClose }: ApiKeyGuideModalPr
 
         {/* Dica final */}
         <div className="mt-6 bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 rounded-2xl p-4">
-          <p className="text-xs text-teal-700 dark:text-teal-300 font-bold mb-1">🔒 Sua chave está segura</p>
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold text-teal-700 dark:text-teal-300">
+            <Lock size={13} aria-hidden="true" className="shrink-0" />
+            <span>Sua chave está segura</span>
+          </p>
           <p className="text-[11px] text-teal-600 dark:text-teal-400">
             A chave fica salva apenas neste dispositivo. O DFL Finance não a envia para nenhum servidor.
           </p>

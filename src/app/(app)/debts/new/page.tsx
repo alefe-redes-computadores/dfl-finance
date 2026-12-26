@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -44,6 +45,8 @@ function NewDebtContent() {
   const { debt: localDebt, loading: debtLoading, notFound: debtNotFound } = useDebtById(editId)
 
   const [saving, setSaving] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [shakeTick, setShakeTick] = useState(0)
   const saveLockRef = useRef(false)
   const [initialized, setInitialized] = useState(false)
 
@@ -107,7 +110,9 @@ function NewDebtContent() {
 
   const handleSave = async () => {
     if (saveLockRef.current) return
+    setSubmitted(true)
     if (!user?.id || !personName.trim() || amountNum <= 0 || isNaN(amountNum)) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast('Preencha nome e um valor válido.', 'warning')
       return
@@ -254,7 +259,7 @@ function NewDebtContent() {
 
   if (editId && debtLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={40} />
       </div>
     )
@@ -262,7 +267,7 @@ function NewDebtContent() {
 
   if (editId && debtNotFound && !debtLoading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-slate-900 p-6">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B] p-6">
         <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
           <AlertTriangle size={32} className="text-red-500" />
         </div>
@@ -282,7 +287,7 @@ function NewDebtContent() {
 
   if (editId && !initialized) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={40} />
       </div>
     )
@@ -294,26 +299,14 @@ function NewDebtContent() {
   const SelectedCategoryIcon = getDynamicIcon(selectedCat?.icon)
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 transition-colors duration-300">
-      <div className="mx-auto flex min-h-screen max-w-md flex-col px-4 pb-32 pt-4">
-        <header className="sticky top-0 z-20 -mx-4 mb-5 border-b border-gray-100/80 bg-gray-50/90 px-4 py-3 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-900/90">
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => {
-                vibrate([5])
-                router.replace('/debts')
-              }}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-gray-700 transition-transform active:scale-95 dark:text-gray-200"
-              aria-label="Voltar"
-            >
-              <ChevronLeft size={24} />
-            </button>
-            <h2 className="text-[17px] font-bold tracking-tight text-gray-800 dark:text-gray-100">
-              {editId ? 'Editar valor a receber' : 'Novo valor a receber'}
-            </h2>
-            <div className="h-10 w-10" />
-          </div>
-        </header>
+    <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-300">
+      <div className="mx-auto flex min-h-screen max-w-md flex-col px-4 pb-32">
+        <PageHeader
+          variant="form"
+          title={editId ? 'Editar valor a receber' : 'Novo valor a receber'}
+          onBack={() => { vibrate([5]); router.replace('/debts') }}
+          className="-mx-4 mb-4"
+        />
 
         <main className="space-y-3">
           <section className="app-form-section">
@@ -363,19 +356,27 @@ function NewDebtContent() {
           </section>
 
           <section className="app-form-section">
-            <label className="app-form-label">
+            <label htmlFor="debt-amount" className="app-form-label">
               Valor
+              <span className="app-field-required-mark" aria-hidden="true">*</span>
             </label>
-            <div className="flex items-center gap-2">
-              <span className="text-[16px] font-semibold text-gray-400">R$</span>
-              <MoneyInput
-                value={amountNum}
-                onChange={(num) => {
-                  setAmountNum(isNaN(num) ? 0 : num)
-                }}
-                placeholder="0,00"
-                className="w-full bg-transparent text-[28px] font-bold tracking-tight text-gray-800 outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 placeholder:text-gray-300 dark:text-gray-200 dark:placeholder:text-gray-600"
-              />
+            <div className="flex items-start gap-2">
+              <span className="pt-2 text-[16px] font-semibold text-gray-400">R$</span>
+              <div className="min-w-0 flex-1">
+                <MoneyInput
+                  id="debt-amount"
+                  required
+                  invalid={submitted && (amountNum <= 0 || isNaN(amountNum))}
+                  error={submitted && (amountNum <= 0 || isNaN(amountNum)) ? 'Informe um valor maior que zero.' : undefined}
+                  shake={submitted && (amountNum <= 0 || isNaN(amountNum)) && shakeTick > 0}
+                  value={amountNum}
+                  onChange={(num) => {
+                    setAmountNum(isNaN(num) ? 0 : num)
+                  }}
+                  placeholder="0,00"
+                  className="w-full bg-transparent text-[28px] font-bold tracking-tight text-gray-800 outline-none placeholder:text-gray-300 focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 dark:text-gray-200 dark:placeholder:text-gray-600"
+                />
+              </div>
             </div>
           </section>
 
@@ -719,7 +720,7 @@ export default function NewDebtPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-slate-900">
+        <div className="flex min-h-screen items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
           <Loader2 className="animate-spin text-teal-600" size={28} />
         </div>
       }

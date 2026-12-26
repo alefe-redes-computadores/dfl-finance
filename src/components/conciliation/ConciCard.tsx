@@ -209,7 +209,7 @@ export function ConciCard({
   )
 
   const iconClasses = cn(
-    'absolute top-1/2 -translate-y-1/2 text-[80px] font-black opacity-30 pointer-events-none transition-all duration-300 drop-shadow-md',
+    'absolute top-1/2 -translate-y-1/2 text-[80px] font-bold opacity-30 pointer-events-none transition-all duration-300 drop-shadow-md',
     direction === 'right' && 'right-10 text-emerald-500 scale-100',
     direction === 'left' && 'left-10 text-red-500 scale-100',
     !direction && 'scale-50 opacity-0'

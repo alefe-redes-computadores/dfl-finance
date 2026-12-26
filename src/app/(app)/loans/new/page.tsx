@@ -2,6 +2,7 @@
 'use client'
 
 import { localISODate } from '@/lib/civilDate'
+import PageHeader from '@/components/PageHeader'
 
 import SelectField from '@/components/SelectField'
 import DatePickerSheet, { formatDateLabel } from '@/components/DatePickerSheet'
@@ -77,6 +78,8 @@ function NewLoanContent() {
 
   const [initialized, setInitialized] = useState(!editId)
   const [saving, setSaving] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [shakeTick, setShakeTick] = useState(0)
   const saveLockRef = useRef(false)
 
   const [description, setDescription] = useState("")
@@ -112,7 +115,7 @@ function NewLoanContent() {
   // SÓ REDIRECIONA SE NOTFOUND E NÃO ESTÁ CARREGANDO
   if (editId && notFound && !loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 items-center justify-center px-4">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 items-center justify-center px-4">
         <div className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
           <HandCoins size={32} className="text-red-500" />
         </div>
@@ -132,8 +135,8 @@ function NewLoanContent() {
 
   if (editId && loading) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
-        <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#f6f7f8]/90 dark:bg-slate-950/85 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-300">
+        <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#F7F6F2]/95 dark:bg-[#0E151B]/95 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
           <div className="flex items-center justify-between">
             <div className="h-11 w-11 bg-gray-200 dark:bg-slate-700 rounded-full animate-pulse" />
             <div className="h-6 w-32 bg-gray-200 dark:bg-slate-700 rounded animate-pulse" />
@@ -149,7 +152,7 @@ function NewLoanContent() {
 
   if (!initialized) {
     return (
-      <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
+      <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 transition-colors duration-300">
         <div className="flex-1 px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -159,12 +162,15 @@ function NewLoanContent() {
 
   const handleSave = async () => {
     if (saveLockRef.current) return
+    setSubmitted(true)
     if (!description.trim()) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast("Informe uma descrição para identificar o empréstimo.", "warning")
       return
     }
     if (amountNum <= 0) {
+      setShakeTick((t) => t + 1)
       errorHaptic()
       showToast("Informe um valor maior que zero.", "warning")
       return
@@ -239,29 +245,12 @@ function NewLoanContent() {
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val)
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 transition-colors duration-300">
-      <div className="sticky top-0 z-30 backdrop-blur-xl bg-[#f6f7f8]/90 dark:bg-slate-950/85 border-b border-black/5 dark:border-white/5 px-4 pt-6 pb-4">
-        <div className="flex items-center justify-between gap-3">
-          <button
-            onClick={() => { vibrate([5]); router.back(); }}
-            className="h-11 w-11 rounded-full flex items-center justify-center text-gray-800 dark:text-gray-200 active:scale-95 bg-white/80 dark:bg-slate-800/80 border border-black/5 dark:border-white/10"
-            aria-label="Voltar"
-          >
-            <ArrowLeft size={22} />
-          </button>
-
-          <div className="text-center min-w-0 flex-1">
-            <p className="text-xs font-medium text-gray-400 dark:text-gray-500">
-              {editId ? 'Editar' : 'Novo'} empréstimo
-            </p>
-            <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100 truncate">
-              {editId ? 'Atualizar dados' : 'Criar empréstimo'}
-            </h1>
-          </div>
-
-          <div className="w-11" />
-        </div>
-      </div>
+    <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors duration-300">
+      <PageHeader
+        variant="form"
+        title={editId ? 'Editar empréstimo' : 'Novo empréstimo'}
+        subtitle={editId ? 'Atualizar dados' : 'Criar empréstimo'}
+      />
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-28 space-y-3 animate-in fade-in duration-300">
         <FieldCard>
@@ -302,14 +291,21 @@ function NewLoanContent() {
             </FormField>
 
             <FormField label="Valor total">
-              <div className="app-field-shell">
-                <span className="text-sm font-medium text-gray-400 dark:text-gray-500">R$</span>
-                <MoneyInput
-                  value={amountNum}
-                  onChange={(num) => setAmountNum(num)}
-                  placeholder="0,00"
-                  className="w-full bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 text-sm font-semibold text-gray-900 dark:text-gray-100 placeholder:text-gray-400"
-                />
+              <div className="app-field-shell items-start">
+                <span className="pt-0.5 text-sm font-medium text-gray-400 dark:text-gray-500">R$</span>
+                <div className="min-w-0 flex-1">
+                  <MoneyInput
+                    id="loan-amount"
+                    required
+                    invalid={submitted && amountNum <= 0}
+                    error={submitted && amountNum <= 0 ? 'Informe um valor maior que zero.' : undefined}
+                    shake={submitted && amountNum <= 0 && shakeTick > 0}
+                    value={amountNum}
+                    onChange={(num) => setAmountNum(num)}
+                    placeholder="0,00"
+                    className="w-full bg-transparent text-sm font-semibold text-gray-900 outline-none placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 dark:text-gray-100"
+                  />
+                </div>
               </div>
             </FormField>
 
@@ -414,7 +410,7 @@ function NewLoanContent() {
         </FieldCard>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#f6f7f8] dark:from-slate-950 via-[#f6f7f8]/90 dark:via-slate-950/90 to-transparent px-4 py-5">
+      <div className="fixed bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-[#F7F6F2] dark:from-[#0E151B] via-[#F7F6F2]/90 dark:via-[#0E151B]/90 to-transparent px-4 py-5">
         <button
           onClick={() => { vibrate([10, 50]); handleSave(); }}
           disabled={saving}
@@ -433,7 +429,7 @@ function NewLoanContent() {
 export default function NewLoanPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#f6f7f8] dark:bg-slate-950">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={32} />
       </div>
     }>

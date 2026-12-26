@@ -51,7 +51,7 @@ const NotificationCenter = lazy(() => import('@/components/NotificationCenter'))
 const SyncStatusModal = lazy(() => import('@/components/SyncStatusModal'))
 const PersonalizeModal = lazy(() => import('@/components/PersonalizeModal'))
 import {
-  getOpenCardInvoiceSnapshot,
+  getCardCycleFinancialSnapshot,
 } from '@/lib/cardOperations'
 import {
   getDebtDueState,
@@ -276,13 +276,23 @@ function HomeContent() {
 
   useEffect(() => {
     if (user?.id && isOnline && isClient && !syncAttempted) {
+      const storageKey = `dfl_home_last_autosync_${user.id}`
+      const lastSyncAt = Number(window.sessionStorage.getItem(storageKey) || 0)
+      const isFresh = lastSyncAt > 0 && Date.now() - lastSyncAt < 60_000
+      if (isFresh && pendingCount === 0) {
+        setSyncAttempted(true)
+        return
+      }
       /*
        * V68: não esperamos 1,5 s para validar o número mais crítico.
        * accounts reconcilia primeiro; o sync completo continua depois.
        */
       reconcileBalance()
         .then(() => forceSync({ silentSuccess: true }))
-        .then(() => setSyncAttempted(true))
+        .then(() => {
+          window.sessionStorage.setItem(storageKey, String(Date.now()))
+          setSyncAttempted(true)
+        })
         .catch((err) => {
           console.error('Home: erro na sincronização de abertura:', err)
           setSyncAttempted(true)
@@ -293,6 +303,7 @@ function HomeContent() {
     isOnline,
     isClient,
     syncAttempted,
+    pendingCount,
     reconcileBalance,
     forceSync,
   ])
@@ -484,10 +495,15 @@ function HomeContent() {
 
   const cards = useMemo(() => {
     return localCards.map((card: any) => {
-      const invoice = getOpenCardInvoiceSnapshot(card, localTransactions, currentDate)
-      return { ...card, faturaAtual: invoice.amount, billingCycle: invoice.billingCycle }
+      const cycle = getCardCycleFinancialSnapshot(card, localTransactions, localCreditInvoices, currentDate)
+      return {
+        ...card,
+        faturaAtual: cycle.openAmount,
+        invoiceStatus: cycle.status,
+        billingCycle: cycle.billingCycle,
+      }
     })
-  }, [localCards, localTransactions, currentDate])
+  }, [localCards, localTransactions, localCreditInvoices, currentDate])
 
   const debtPaymentsById = useMemo(
     () => buildDebtPaymentTotals(localTransactions),
@@ -625,8 +641,8 @@ function HomeContent() {
   }, [localTransactions, cards, debtsList, todayIso])
 
   const inboxSummary = useMemo(
-    () => homeInboxSummary(pendings.actionableCount, pendings.reviewCount),
-    [pendings.actionableCount, pendings.reviewCount]
+    () => homeInboxSummary(pendings.actionableCount, pendings.reviewCount, typeof pendingCount === 'number' ? pendingCount : 0),
+    [pendings.actionableCount, pendings.reviewCount, pendingCount]
   )
 
   const homePriorityAlerts = useMemo(() => {
@@ -872,10 +888,17 @@ function HomeContent() {
   }, [localLoans])
 
   const notificationsMap = useMemo(() => {
+    const contextCardIds = new Set(localCards.map((c: any) => String(c.id)))
     return localNotifications
+      .filter((n: any) => {
+        if (n.context && n.context !== effectiveContext) return false
+        const cardId = n.card_id || n.cardId
+        if (cardId && !contextCardIds.has(String(cardId))) return false
+        return true
+      })
       .map((n: any) => ({ ...n, isRead: n.is_read || n.isRead, cardId: n.card_id || n.cardId }))
       .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-  }, [localNotifications])
+  }, [localNotifications, localCards, effectiveContext])
 
   const unreadNotifications = useMemo(() => notificationsMap.filter((n: any) => !isNotificationRead(n)).length, [notificationsMap])
   const criticalCount = useMemo(() => notificationsMap.filter((n: any) => n.severity === 'critical' && !isNotificationRead(n)).length, [notificationsMap])
@@ -887,8 +910,8 @@ function HomeContent() {
       const now = new Date()
 
       const realCards = localCards.map((card: any) => {
-        const invoice = getOpenCardInvoiceSnapshot(card, localTransactions, now)
-        return { ...card, faturaAtual: invoice.amount, billingCycle: invoice.billingCycle }
+        const cycle = getCardCycleFinancialSnapshot(card, localTransactions, localCreditInvoices, now)
+        return { ...card, faturaAtual: cycle.openAmount, billingCycle: cycle.billingCycle }
       })
 
       let addedNew = false
@@ -925,6 +948,7 @@ function HomeContent() {
         const notifData = {
           id: `invoice-soon-${card.id}-${dueKey}`,
           user_id: user.id,
+          context: effectiveContext,
           type: 'invoice_soon',
           title: `Fatura próxima: ${card.name}`,
           subtitle:
@@ -965,6 +989,8 @@ function HomeContent() {
   }, [
     localCards,
     localTransactions,
+    localCreditInvoices,
+    effectiveContext,
     user?.id,
     reloadNotifs
   ])
@@ -1193,7 +1219,15 @@ function HomeContent() {
                   <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-300">
                     Saldo total
                   </span>
-                  {isOnline && (isBalanceReconciling || !balanceVerifiedAt) ? (
+                  {hasSyncFailure ? (
+                    <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-rose-600 dark:text-rose-400">
+                      Falha na confirmação remota · saldo local ({pendingCount || 0} na fila)
+                    </p>
+                  ) : (typeof pendingCount === 'number' && pendingCount > 0) ? (
+                    <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-amber-700 dark:text-amber-300">
+                      Inclui {pendingCount} {pendingCount === 1 ? 'alteração pendente' : 'alterações pendentes'} de confirmação
+                    </p>
+                  ) : isOnline && (isBalanceReconciling || !balanceVerifiedAt) ? (
                     <p className="mt-1 text-[10px] font-medium normal-case tracking-normal text-teal-600 dark:text-teal-400">
                       Atualizando saldo…
                     </p>
@@ -1203,7 +1237,7 @@ function HomeContent() {
                     </p>
                   ) : showBalanceUpdated ? (
                     <p className="mt-1 text-[10px] font-medium normal-case tracking-normal text-emerald-600 dark:text-emerald-400">
-                      Saldo atualizado
+                      Saldo confirmado
                     </p>
                   ) : null}
                 </div>
@@ -1622,10 +1656,10 @@ function HomeContent() {
                     : `Ver contas. Disponível operacional: ${formatCurrency(operationalAvailable)}`}
                   className="min-w-0 rounded-[17px] bg-teal-50/70 p-3 text-left transition active:scale-[0.985] dark:bg-teal-500/10"
                 >
-                  <p className="text-[9px] font-black uppercase tracking-[0.1em] text-teal-700/70 dark:text-teal-400/70">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-teal-700/70 dark:text-teal-400/70">
                     Disponível operacional
                   </p>
-                  <p className={`mt-1 break-words text-[clamp(0.82rem,3.5vw,0.94rem)] font-black leading-tight tabular-nums ${
+                  <p className={`mt-1 break-words text-[clamp(0.82rem,3.5vw,0.94rem)] font-bold leading-tight tabular-nums ${
                     operationalAvailable < 0
                       ? 'text-red-600 dark:text-red-400'
                       : 'text-teal-800 dark:text-teal-300'
@@ -1645,10 +1679,10 @@ function HomeContent() {
                   aria-label={inboxSummary.accessible}
                   className="min-w-0 rounded-[17px] bg-violet-50/70 p-3 text-left transition active:scale-[0.985] dark:bg-violet-500/10"
                 >
-                  <p className="text-[9px] font-black uppercase tracking-[0.1em] text-violet-700/70 dark:text-violet-400/70">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-violet-700/70 dark:text-violet-400/70">
                     Inbox financeira
                   </p>
-                  <p className="mt-1 truncate text-[15px] font-black text-violet-800 dark:text-violet-300">
+                  <p className="mt-1 truncate text-[15px] font-bold text-violet-800 dark:text-violet-300">
                     {inboxSummary.title}
                   </p>
                   <p className="mt-1 text-[9.5px] leading-4 text-violet-700/60 dark:text-violet-400/60">
@@ -2406,6 +2440,7 @@ function HomeContent() {
                 ) : (
                   recentTransactions.map((tx: any, index: number) => {
                     const isPending = tx.status === "pending";
+                    const isVirtualReserve = Boolean(tx.goal_id);
                     const IconComp = tx.type === "transfer" ? ArrowRightLeft : getDynamicIcon(tx.categories?.icon);
 
                     const attachmentIcon = getAttachmentIcon(tx.receipt_url);
@@ -2417,7 +2452,11 @@ function HomeContent() {
                     let amountPrefix = "";
                     let defaultName = "Transação";
 
-                    if (isIncome) {
+                    if (isVirtualReserve) {
+                      amountColorClass = "text-[#0F766E] dark:text-[#50C9A0]";
+                      amountPrefix = "";
+                      defaultName = "Reserva de meta";
+                    } else if (isIncome) {
                       amountColorClass = "text-emerald-600 dark:text-emerald-400";
                       amountPrefix = "+";
                       defaultName = "Receita";
@@ -2426,8 +2465,13 @@ function HomeContent() {
                       amountPrefix = "-";
                       defaultName = "Despesa";
                     } else if (isTransfer) {
-                      amountColorClass = "text-blue-500 dark:text-blue-400";
-                      amountPrefix = tx.description?.toLowerCase().includes("de") ? "+" : "-";
+                      const isIncoming =
+                        tx.transfer_direction === "in" ||
+                        (!tx.transfer_direction && /\b(entrada|recebida|de)\b/i.test(String(tx.description || "")));
+                      amountColorClass = isIncoming
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-sky-600 dark:text-sky-400";
+                      amountPrefix = isIncoming ? "+" : "-";
                       defaultName = "Transferência";
                     }
 
@@ -2436,7 +2480,7 @@ function HomeContent() {
                         key={tx.id}
                         onClick={() => goToTransaction(tx.id)}
                         className={`flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer transition-colors active:bg-gray-100 hover:bg-gray-50 dark:hover:bg-slate-700/50 ${
-                          isPending ? "bg-amber-50/50 dark:bg-amber-900/10" : ""
+                          isPending ? "bg-amber-50/50 dark:bg-amber-900/10" : isVirtualReserve ? "bg-[#0F766E]/[0.04] dark:bg-[#50C9A0]/[0.06]" : ""
                         } ${
                           index !== recentTransactions.length - 1 ? "border-b border-gray-100 dark:border-slate-700/50" : ""
                         }`}
@@ -2444,8 +2488,8 @@ function HomeContent() {
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <div className="flex h-10 w-10 items-center justify-center rounded-[12px] shrink-0"
                             style={{
-                              backgroundColor: tx.categories?.color ? `${tx.categories.color}15` : "#94a3b815",
-                              color: tx.categories?.color || "#64748b",
+                              backgroundColor: isVirtualReserve ? "rgba(15, 118, 110, 0.12)" : tx.categories?.color ? `${tx.categories.color}15` : "#94a3b815",
+                              color: isVirtualReserve ? "#0F766E" : tx.categories?.color || "#64748b",
                             }}
                           >
                             <IconComp size={18} />
@@ -2456,18 +2500,23 @@ function HomeContent() {
                               <p className="truncate text-[14px] font-semibold text-gray-900 dark:text-gray-100">
                                 {tx.description || tx.categories?.name || defaultName}
                               </p>
+                              {isVirtualReserve && (
+                                <span className="shrink-0 rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[#0F766E] dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]">
+                                  Reserva
+                                </span>
+                              )}
                               {attachmentIcon && <span className="shrink-0">{attachmentIcon}</span>}
                             </div>
 
                             <p className="mt-0.5 truncate text-[12px] font-medium text-gray-400 dark:text-gray-500">
                               {safeFormatDate(tx.date, "dd 'de' MMM")} •{" "}
-                              {tx.categories?.name || "Geral"}
+                              {isVirtualReserve ? "Reserva virtual" : tx.categories?.name || "Geral"}
                             </p>
                           </div>
                         </div>
 
-                        <p className={`shrink-0 whitespace-nowrap text-[15px] font-bold ${amountColorClass}`}>
-                          {amountPrefix} {hideBalance ? "••••" : formatCurrency(safeNumber(tx.amount))}
+                        <p className={`shrink-0 whitespace-nowrap text-[15px] font-bold tabular-nums ${amountColorClass}`}>
+                          {amountPrefix}{amountPrefix ? " " : ""}{hideBalance ? "••••" : formatCurrency(safeNumber(tx.amount))}
                         </p>
                       </div>
                     );
@@ -2487,7 +2536,7 @@ function HomeContent() {
   }
 
   return (
-    <div ref={containerRef} className="relative mx-auto min-h-[100dvh] w-full max-w-2xl bg-gray-50 px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-3 font-sans transition-colors duration-300 sm:px-4 dark:bg-slate-900">
+    <div ref={containerRef} className="relative mx-auto min-h-[100dvh] w-full max-w-2xl bg-[#F7F6F2] px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-3 font-sans transition-colors duration-300 sm:px-4 dark:bg-[#0E151B]">
       {undoToast && (
         <UndoToast
           message={undoToast.message}
@@ -2552,16 +2601,16 @@ function HomeContent() {
         )}
       </header>
 
-      <section aria-label="DFL Comando financeiro" className="mb-3.5">
+      <section aria-label="Certim financeiro" className="mb-3.5">
         <ContextualCommandBar scope="home" />
       </section>
 
       <div className="mb-2.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase tracking-[0.12em] text-teal-700 dark:text-teal-400">
-            {isCurrentMonth ? 'Seu financeiro, agora' : 'Seu financeiro, no período'}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700 dark:text-[#50C9A0]">
+            {isCurrentMonth ? 'Pulso do mês' : 'Resumo do período'}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#9DB4CA]">
             {isCurrentMonth ? 'Primeiro as decisões, depois os detalhes.' : 'Histórico completo durante a navegação mensal.'}
           </p>
         </div>
@@ -2690,7 +2739,7 @@ function HomeContent() {
 export default function HomePage() {
   const [isClient, setIsClient] = useState(false)
   useEffect(() => setIsClient(true), [])
-  if (!isClient) return <div className="min-h-screen bg-gray-50 dark:bg-slate-900" />
+  if (!isClient) return <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B]" />
   return (
     <HomeContent />
   )

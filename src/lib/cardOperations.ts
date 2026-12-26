@@ -163,10 +163,22 @@ export interface OpenCardInvoiceSnapshot {
   transactionIds: string[]
 }
 
+export const isCardExpenseSettled = (
+  transaction: any,
+  paidInvoiceIds?: Set<string>
+): boolean => {
+  if (!transaction) return false
+  if (transaction.invoice_id && paidInvoiceIds?.has(String(transaction.invoice_id))) {
+    return true
+  }
+  return transaction.affects_balance === true && transaction.status === 'done'
+}
+
 export const getOpenCardInvoiceSnapshot = (
   card: any,
   transactions: any[],
-  referenceDate: Date
+  referenceDate: Date,
+  invoices: any[] = []
 ): OpenCardInvoiceSnapshot => {
   const billingCycle =
     getCardBillingCycleForMonth(
@@ -174,25 +186,48 @@ export const getOpenCardInvoiceSnapshot = (
       referenceDate
     )
 
+  const paidInvoiceIds = new Set<string>()
+  const invoiceClosingById = new Map<string, string>()
+  for (const inv of invoices || []) {
+    if (!inv || inv.credit_card_id !== card.id) continue
+    if (inv.id && inv.closing_date) {
+      invoiceClosingById.set(String(inv.id), String(inv.closing_date).slice(0, 10))
+    }
+    if (inv.status === 'paid' && inv.id) {
+      paidInvoiceIds.add(String(inv.id))
+    }
+  }
+
   const openTransactions =
     transactions.filter(
-      (transaction: any) =>
-        transaction.credit_card_id === card.id &&
-        transaction.type === 'expense' &&
-        transaction.affects_balance !== true &&
-        isTransactionInCardCycle(
+      (transaction: any) => {
+        if (
+          transaction.credit_card_id !== card.id ||
+          transaction.type !== 'expense' ||
+          isCardExpenseSettled(transaction, paidInvoiceIds)
+        ) {
+          return false
+        }
+        const linkedClosing = transaction.invoice_id
+          ? invoiceClosingById.get(String(transaction.invoice_id))
+          : null
+        if (linkedClosing) {
+          return linkedClosing === billingCycle.closingDate
+        }
+        return isTransactionInCardCycle(
           card,
           transaction.date,
           billingCycle.closingDate
         )
+      }
     )
 
   return {
     amount: openTransactions.reduce(
       (sum: number, transaction: any) =>
-        sum + safeNum(transaction.amount),
+        sum + Math.round(safeNum(transaction.amount) * 100),
       0
-    ),
+    ) / 100,
     billingCycle,
     transactionIds:
       openTransactions
@@ -247,7 +282,8 @@ export const getCardCycleFinancialSnapshot = (
     getOpenCardInvoiceSnapshot(
       card,
       transactions,
-      referenceDate
+      referenceDate,
+      invoices
     )
 
   const invoice =
@@ -264,15 +300,31 @@ export const getCardCycleFinancialSnapshot = (
   const persistedTotal =
     safeNum(invoice?.total_amount)
 
+  const persistedRemaining =
+    invoice && invoice.status !== 'paid'
+      ? Math.max(
+          0,
+          Math.round(persistedTotal * 100) -
+            Math.round(paidAmount * 100)
+        ) / 100
+      : 0
+
+  const effectiveOpenAmount =
+    Math.max(
+      open.amount,
+      persistedRemaining
+    )
+
   let status:
     CardCycleFinancialSnapshot['status'] =
       'empty'
 
   if (invoice?.status === 'paid') {
     status = 'paid'
-  } else if (open.amount > 0) {
+  } else if (effectiveOpenAmount > 0) {
     const due =
       toCivilDate(
+        invoice?.due_date ||
         open.billingCycle.dueDate
       )
 
@@ -295,7 +347,7 @@ export const getCardCycleFinancialSnapshot = (
           persistedTotal,
           paidAmount
         )
-      : open.amount
+      : effectiveOpenAmount
 
   return {
     billingCycle:
@@ -304,7 +356,7 @@ export const getCardCycleFinancialSnapshot = (
       invoice?.id || null,
     status,
     openAmount:
-      open.amount,
+      effectiveOpenAmount,
     paidAmount,
     displayAmount,
     transactionIds:
@@ -316,18 +368,132 @@ export const getCardOutstandingExposure = (
   card: any,
   transactions: any[]
 ) => {
-  return transactions
+  const cents = transactions
     .filter(
       (transaction: any) =>
         transaction.credit_card_id === card.id &&
         transaction.type === 'expense' &&
-        transaction.affects_balance !== true
+        !isCardExpenseSettled(transaction)
     )
     .reduce(
       (sum: number, transaction: any) =>
-        sum + safeNum(transaction.amount),
+        sum + Math.round(safeNum(transaction.amount) * 100),
       0
     )
+  return cents / 100
+}
+
+export interface CardLimitSnapshot {
+  limitTotal: number
+  committedLimit: number
+  availableLimit: number
+  utilizationPercent: number
+  currentInvoiceAmount: number
+  futureExposure: number
+  overdueInvoicesAmount: number
+  invoiceStatus: CardCycleFinancialSnapshot['status']
+  billingCycle: CardBillingCycle
+  isHighUtilization: boolean
+}
+
+/**
+ * GOLD-F01 — Autoridade compartilhada de limite total, comprometido, disponível,
+ * exposição futura e utilização percentual em centavos inteiros.
+ * Reconcilia transações não liquidadas + faturas persistidas (credit_invoices) por ciclo,
+ * impedindo tanto o falso 0% (fatura fechada sem transação solta) quanto a dupla contagem.
+ */
+export const getCardLimitSnapshot = (
+  card: any,
+  transactions: any[],
+  invoices: any[] = [],
+  referenceDate: Date = new Date(),
+  now = new Date()
+): CardLimitSnapshot => {
+  const limitTotalCents = Math.max(0, Math.round(safeNum(card?.limit_amount ?? card?.limit) * 100))
+  const cycle = getCardCycleFinancialSnapshot(card, transactions, invoices, referenceDate, now)
+  const currentClosing = cycle.billingCycle.closingDate
+
+  // Sum unpaid persisted invoices grouped by closing_date
+  const invoiceRemainingByClosing = new Map<string, { cents: number; dueDate: string | null }>()
+  const paidClosings = new Set<string>()
+  const paidInvoiceIds = new Set<string>()
+  for (const inv of invoices || []) {
+    if (!inv || inv.credit_card_id !== card?.id) continue
+    const closing = String(inv.closing_date || '').slice(0, 10)
+    if (inv.status === 'paid') {
+      if (closing) paidClosings.add(closing)
+      if (inv.id) paidInvoiceIds.add(String(inv.id))
+      continue
+    }
+    const remCents = Math.max(0, Math.round(safeNum(inv.total_amount) * 100) - Math.round(safeNum(inv.paid_amount) * 100))
+    if (remCents > 0 && closing) {
+      const prev = invoiceRemainingByClosing.get(closing)
+      invoiceRemainingByClosing.set(closing, {
+        cents: (prev?.cents || 0) + remCents,
+        dueDate: inv.due_date || prev?.dueDate || null,
+      })
+    }
+  }
+
+  // Sum unpaid card expense transactions grouped by their invoice closing_date (skipping paid invoices)
+  const txByClosing = new Map<string, number>()
+  const invoiceClosingById = new Map<string, string>()
+  for (const inv of invoices || []) {
+    if (inv?.id && inv?.closing_date) {
+      invoiceClosingById.set(String(inv.id), String(inv.closing_date).slice(0, 10))
+    }
+  }
+  for (const tx of transactions || []) {
+    if (!tx || tx.credit_card_id !== card?.id || tx.type !== 'expense') continue
+    if (isCardExpenseSettled(tx, paidInvoiceIds)) continue
+    const closing = (tx.invoice_id && invoiceClosingById.get(String(tx.invoice_id)))
+      || (tx.date ? getCardBillingCycleForMonth(card, toCivilDate(tx.date) || referenceDate).closingDate : currentClosing)
+    if (paidClosings.has(closing)) continue
+    txByClosing.set(closing, (txByClosing.get(closing) || 0) + Math.round(safeNum(tx.amount) * 100))
+  }
+
+  // Reconcile per closing cycle using max(invoiceRemaining, txSum) -> zero double-count, zero false 0%
+  const allClosings = new Set<string>([
+    ...Array.from(invoiceRemainingByClosing.keys()),
+    ...Array.from(txByClosing.keys()),
+  ])
+
+  const todayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime()
+  let committedCents = 0
+  let futureCents = 0
+  let overdueCents = 0
+
+  for (const closing of Array.from(allClosings)) {
+    const invInfo = invoiceRemainingByClosing.get(closing)
+    const txCents = txByClosing.get(closing) || 0
+    const cycleCents = Math.max(invInfo?.cents || 0, txCents)
+    if (cycleCents <= 0) continue
+    committedCents += cycleCents
+    if (closing > currentClosing) {
+      futureCents += cycleCents
+    } else if (invInfo?.dueDate) {
+      const due = toCivilDate(invInfo.dueDate)
+      if (due && due.getTime() < todayNoon) overdueCents += cycleCents
+    }
+  }
+
+  const availableCents = Math.max(0, limitTotalCents - committedCents)
+  const utilizationPercent = limitTotalCents > 0
+    ? Math.round((committedCents / limitTotalCents) * 1000) / 10
+    : 0
+
+  return {
+    limitTotal: limitTotalCents / 100,
+    committedLimit: committedCents / 100,
+    availableLimit: availableCents / 100,
+    utilizationPercent,
+    currentInvoiceAmount: cycle.openAmount,
+    futureExposure: futureCents / 100,
+    overdueInvoicesAmount: overdueCents / 100,
+    invoiceStatus: cycle.status,
+    billingCycle: cycle.billingCycle,
+    isHighUtilization: limitTotalCents > 0 && committedCents / limitTotalCents >= 0.8,
+  }
 }
 
 export const splitMoneyIntoInstallments = (
@@ -568,10 +734,14 @@ interface PayCardInvoiceInput {
   cardId: string
   accountId: string
   transactionIds: string[]
+  /** Optional partial payment amount in BRL; defaults to full remaining invoice balance. */
+  paymentAmount?: number
 }
 
 interface PayCardInvoiceResult {
   totalPaid: number
+  remainingAmount: number
+  isPartial: boolean
   paymentTransactionId: string
   affectedTransactions: number
   newAccountBalance: number
@@ -583,6 +753,7 @@ export async function payCardInvoice({
   cardId,
   accountId,
   transactionIds,
+  paymentAmount,
 }: PayCardInvoiceInput): Promise<PayCardInvoiceResult> {
   if (!userId) {
     throw new Error('Usuário não identificado')
@@ -747,25 +918,82 @@ export async function payCardInvoice({
         )
       }
 
-      const totalPaid = freshTransactions.reduce(
+      const invoiceTotalCents = freshTransactions.reduce(
         (sum: number, tx: any) =>
-          sum + safeNum(tx.amount),
+          sum + Math.round(safeNum(tx.amount) * 100),
         0
       )
 
       if (
-        !Number.isFinite(totalPaid) ||
-        totalPaid <= 0
+        !Number.isFinite(invoiceTotalCents) ||
+        invoiceTotalCents <= 0
       ) {
         throw new Error(
           'O valor da fatura é inválido'
         )
       }
 
+      const alreadyPaidCents = Math.max(
+        0,
+        Math.round(safeNum(invoice?.paid_amount) * 100)
+      )
+      const remainingBeforeCents = Math.max(
+        0,
+        invoiceTotalCents - alreadyPaidCents
+      )
+
+      if (remainingBeforeCents <= 0) {
+        throw new Error(
+          'Esta fatura já foi totalmente paga'
+        )
+      }
+
+      const requestedCents =
+        paymentAmount !== undefined && Number.isFinite(Number(paymentAmount))
+          ? Math.round(Number(paymentAmount) * 100)
+          : remainingBeforeCents
+
+      if (requestedCents <= 0) {
+        throw new Error(
+          'Informe um valor de pagamento maior que zero'
+        )
+      }
+
+      if (requestedCents > remainingBeforeCents) {
+        throw new Error(
+          'O valor informado é maior que o saldo restante da fatura'
+        )
+      }
+
+      const payCents = requestedCents
+      const totalPaid = payCents / 100
+      const newPaidTotalCents = alreadyPaidCents + payCents
+      const remainingAfterCents = Math.max(0, invoiceTotalCents - newPaidTotalCents)
+      const isPartial = remainingAfterCents > 0
+
+      const paymentIdempotencyKey = invoice?.id
+        ? financialOperationId(
+            isPartial
+              ? `${userId}:card_invoice_payment:${invoice.id}:${alreadyPaidCents}:${payCents}`
+              : `${userId}:card_invoice_payment:${invoice.id}`
+          )
+        : null
+
+      if (paymentIdempotencyKey) {
+        const duplicateTx = await db.transactions
+          .where('user_id')
+          .equals(userId)
+          .filter((item: any) => item.idempotency_key === paymentIdempotencyKey)
+          .first()
+        if (duplicateTx) {
+          throw new Error('Este pagamento de fatura já foi registrado.')
+        }
+      }
+
       const now = new Date().toISOString()
 
       const newAccountBalance =
-        safeNum(freshAccount.balance) - totalPaid
+        (Math.round(safeNum(freshAccount.balance) * 100) - payCents) / 100
 
       const updatedAccount = {
         ...freshAccount,
@@ -795,8 +1023,9 @@ export async function payCardInvoice({
         type: 'expense',
         amount: totalPaid,
 
-        description:
-          `Pagamento fatura ${freshCard.name}`,
+        description: isPartial
+          ? `Pagamento parcial fatura ${freshCard.name}`
+          : `Pagamento fatura ${freshCard.name}`,
 
         account_id: accountId,
         credit_card_id: null,
@@ -808,10 +1037,8 @@ export async function payCardInvoice({
          */
         invoice_id:
           invoice?.id ?? null,
-        idempotency_key:
-          invoice?.id
-            ? financialOperationId(`${userId}:card_invoice_payment:${invoice.id}`)
-            : null,
+
+        idempotency_key: paymentIdempotencyKey,
 
         date: format(new Date(), 'yyyy-MM-dd'),
         status: 'done',
@@ -821,9 +1048,7 @@ export async function payCardInvoice({
           freshCard.context,
 
         /*
-         * A compra original é a despesa econômica e passa a ser
-         * realizada quando a fatura é paga.
-         *
+         * A compra original é a despesa econômica.
          * Esta movimentação registra somente a liquidação da fatura.
          * O saldo da conta já foi debitado acima, portanto ela não
          * pode entrar novamente nas métricas de despesas.
@@ -849,58 +1074,56 @@ export async function payCardInvoice({
         paymentTransaction
       )
 
-      for (const tx of freshTransactions) {
-        const updatedTx = {
-          ...tx,
+      let affectedTransactions = 0
+      if (!isPartial) {
+        for (const tx of freshTransactions) {
+          const updatedTx = {
+            ...tx,
 
-          invoice_id:
-            invoice?.id ??
-            tx.invoice_id ??
-            null,
+            invoice_id:
+              invoice?.id ??
+              tx.invoice_id ??
+              null,
 
-          /*
-           * A compra deixa de ser uma obrigação aberta da fatura
-           * e passa a integrar o fluxo financeiro realizado.
-           */
-          status: 'done',
-          affects_balance: true,
+            status: 'done',
+            affects_balance: true,
 
-          updated_at: now,
-          sync_status: 'pending',
+            updated_at: now,
+            sync_status: 'pending',
+          }
+
+          await db.transactions.put(updatedTx)
+
+          await addToSyncQueue(
+            userId,
+            'transactions',
+            'update',
+            tx.id,
+            updatedTx
+          )
+          affectedTransactions++
         }
-
-        await db.transactions.put(updatedTx)
-
-        await addToSyncQueue(
-          userId,
-          'transactions',
-          'update',
-          tx.id,
-          updatedTx
-        )
       }
 
-      /*
-       * Agora a entidade credit_invoice também acompanha
-       * o pagamento real.
-       */
       if (invoice) {
-        const paidInvoice = {
+        const updatedInvoice = {
           ...invoice,
 
-          total_amount:
-            Number(invoice.total_amount || totalPaid),
-          paid_amount: totalPaid,
+          total_amount: Math.max(
+            Number(invoice.total_amount || 0),
+            invoiceTotalCents / 100
+          ),
+          paid_amount: newPaidTotalCents / 100,
 
-          status: 'paid',
-          paid_at: now,
+          status: isPartial ? (invoice.status === 'closed' ? 'closed' : 'open') : 'paid',
+          paid_at: isPartial ? invoice.paid_at ?? null : now,
 
           updated_at: now,
           sync_status: 'pending',
         }
 
         await db.credit_invoices.put(
-          paidInvoice
+          updatedInvoice
         )
 
         await addToSyncQueue(
@@ -908,16 +1131,17 @@ export async function payCardInvoice({
           'credit_invoices',
           'update',
           invoice.id,
-          paidInvoice
+          updatedInvoice
         )
       }
 
       return {
         totalPaid,
+        remainingAmount: remainingAfterCents / 100,
+        isPartial,
         paymentTransactionId,
 
-        affectedTransactions:
-          freshTransactions.length,
+        affectedTransactions,
 
         newAccountBalance,
 

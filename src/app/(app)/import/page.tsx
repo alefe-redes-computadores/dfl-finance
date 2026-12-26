@@ -1,6 +1,7 @@
 // src/app/(app)/import/page.tsx
 'use client'
 import PremiumDateField from '@/components/PremiumDateField'
+import PageHeader from '@/components/PageHeader'
 
 import SelectField from '@/components/SelectField'
 
@@ -274,34 +275,18 @@ function ImportContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] px-4 pb-28 pt-4 font-sans transition-colors duration-300 dark:bg-slate-900"
+      className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-28 font-sans transition-colors duration-300 dark:bg-[#0E151B]"
     >
-      <div className="mb-4 rounded-[24px] border border-gray-200/70 bg-white px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex h-10 w-10 items-center justify-center rounded-[16px] border border-gray-200/70 bg-gray-50 text-gray-500 transition-colors active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900 dark:text-gray-300"
-            >
-              <ChevronLeft size={20} />
-            </button>
-
-            <div className="min-w-0">
-              <h1 className="text-[22px] font-semibold tracking-tight text-gray-900 dark:text-gray-100">
-                Importar comprovante
-              </h1>
-              <p className="mt-0.5 text-[12px] text-gray-400 dark:text-gray-500">
-                Análise assistida e revisão antes de salvar
-              </p>
-            </div>
-          </div>
-
-          <div className="shrink-0">
-            <ContextToggle />
-          </div>
+      <PageHeader
+        variant="internal"
+        title="Importar comprovante"
+        subtitle="Análise assistida e revisão antes de salvar"
+        certimHref="/search"
+      />
+      <div className="px-4 pt-3">
+        <div className="mb-3">
+          <ContextToggle />
         </div>
-      </div>
 
       {step === 'upload' && (
         <div className="space-y-4 animate-in fade-in duration-300">
@@ -554,6 +539,7 @@ function ImportContent() {
       )}
 
       {step === 'saving' && <SavingSkeleton />}
+      </div>
     </div>
   )
 }
@@ -564,7 +550,7 @@ export default function ImportPage() {
   useEffect(() => setIsClient(true), [])
 
   if (!isClient) {
-    return <div className="min-h-screen bg-[#f8f9fa] dark:bg-slate-900" />
+    return <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B]" />
   }
 
   return (

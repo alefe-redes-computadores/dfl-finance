@@ -134,21 +134,21 @@ export default function ContextualInsightCard({ scope }: { scope: InsightScope }
   }
   if (!activeVisible) return null
   return (
-    <section aria-label="Insight contextual do DFL Finance" className="mb-3">
-      <div className="relative overflow-hidden rounded-[19px] border border-amber-300/35 bg-amber-50/65 p-3.5 shadow-[0_5px_22px_rgba(234,179,8,0.06)] dark:border-amber-400/15 dark:bg-slate-900/85 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300 motion-reduce:animate-none">
+    <section aria-label="Orientação contextual do Certim" className="mb-3">
+      <div className="relative overflow-hidden rounded-[19px] border border-emerald-600/20 bg-emerald-50/60 p-3.5 shadow-[0_4px_18px_rgba(15,118,110,0.05)] dark:border-[#50C9A0]/20 dark:bg-[#131C24] motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200 motion-reduce:animate-none">
         <div className="flex items-start gap-2.5">
-            <Sparkles size={18} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+            <Sparkles size={18} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#50C9A0]" aria-hidden="true" />
             <button type="button" onClick={() => router.push(activeVisible.href)}
-              className="group flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500">
+              className="group flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500">
               <span className="min-w-0 flex-1">
-                <span className="block text-[12.5px] font-extrabold text-slate-900 dark:text-slate-100">{activeVisible.title}</span>
-                <span className="mt-1 block text-[11.5px] leading-[1.6] text-slate-600 dark:text-slate-300">{activeVisible.detail}</span>
-                <span className="mt-1.5 block text-[10px] font-semibold text-amber-800 dark:text-amber-300">Baseado nos lançamentos locais · Abrir detalhes</span>
+                <span className="block text-[12.5px] font-semibold text-slate-900 dark:text-[#F3F5F7]">{activeVisible.title}</span>
+                <span className="mt-1 block text-[11.5px] leading-[1.55] text-slate-600 dark:text-[#9DB4CA]">{activeVisible.detail}</span>
+                <span className="mt-1.5 block text-[10px] font-semibold text-emerald-700 dark:text-[#50C9A0]">Certim · Baseado nos lançamentos locais · Ver detalhes</span>
               </span>
-              <ArrowUpRight size={16} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+              <ArrowUpRight size={16} className="mt-0.5 shrink-0 text-emerald-700 dark:text-[#50C9A0]" aria-hidden="true" />
             </button>
-            <button type="button" onClick={dismiss} aria-label="Dispensar insight por 20 minutos"
-              className="-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-slate-400">
+            <button type="button" onClick={dismiss} aria-label="Dispensar orientação por 20 minutos"
+              className="-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500 dark:text-[#9DB4CA]">
               <X size={15} aria-hidden="true" />
             </button>
           </div>

@@ -89,7 +89,7 @@ export default function ProjectionSparklineCard({
           <p className="text-[11px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">
             Projeção (30 dias)
           </p>
-          <p className="text-[20px] font-black text-gray-400 dark:text-gray-500 mt-1">
+          <p className="text-[20px] font-bold text-gray-400 dark:text-gray-500 mt-1">
             Indisponível
           </p>
           <p className="text-[12px] font-medium text-gray-400 mt-2">
@@ -131,7 +131,7 @@ export default function ProjectionSparklineCard({
           </div>
 
           <p
-            className={`text-[26px] font-black tracking-tight ${textAccent} leading-none`}
+            className={`text-[26px] font-bold tracking-tight ${textAccent} leading-none`}
           >
             {formatBRL(finalBalance)}
           </p>

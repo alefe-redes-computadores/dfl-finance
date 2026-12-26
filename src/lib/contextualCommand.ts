@@ -12,7 +12,7 @@ export type ContextualCommandConfig = {
 }
 export const CONTEXTUAL_COMMAND: Record<ContextualCommandScope, ContextualCommandConfig> = {
   home: {
-    eyebrow: 'DFL Comando',
+    eyebrow: 'Certim',
     examples: ['Nova despesa', 'Novo cartão', 'Criar meta', 'Cadastrar conta', 'Nova receita', 'Nova assinatura', 'Novo orçamento', 'Adicionar contato', 'Ver pendências', 'Abrir planejamento', 'Novo empréstimo', 'Ver cartões'],
     shortcuts: [
       { label: 'Nova despesa', kind: 'route', value: '/transactions/new?type=expense' },
@@ -20,7 +20,7 @@ export const CONTEXTUAL_COMMAND: Record<ContextualCommandScope, ContextualComman
     ],
   },
   transactions: {
-    eyebrow: 'Comando do extrato',
+    eyebrow: 'Certim · Extrato',
     examples: ['Nova despesa', 'Transferir entre contas', 'Buscar mercado', 'Nova receita', 'Abrir conciliação', 'Ver comprovantes', 'Novo cartão', 'Cadastrar conta', 'Nova assinatura', 'Abrir planejamento', 'Criar meta', 'Ver cartões'],
     shortcuts: [
       { label: 'Buscar mercado', kind: 'search', value: 'mercado' },
@@ -28,7 +28,7 @@ export const CONTEXTUAL_COMMAND: Record<ContextualCommandScope, ContextualComman
     ],
   },
   analysis: {
-    eyebrow: 'Comando de análises',
+    eyebrow: 'Certim · Análises',
     examples: ['Abrir planejamento', 'Criar meta', 'Novo orçamento', 'Ver comprovantes', 'Nova assinatura', 'Novo empréstimo', 'Ver cartões', 'Abrir conciliação', 'Nova despesa', 'Nova receita', 'Novo financiamento', 'Cadastrar conta'],
     shortcuts: [
       { label: 'Planejamento', kind: 'route', value: '/projections' },
@@ -36,7 +36,7 @@ export const CONTEXTUAL_COMMAND: Record<ContextualCommandScope, ContextualComman
     ],
   },
   cards: {
-    eyebrow: 'Comando de cartões',
+    eyebrow: 'Certim · Cartões',
     examples: ['Novo cartão', 'Ver cartões', 'Buscar Nubank', 'Cadastrar conta', 'Ver comprovantes', 'Nova despesa', 'Abrir planejamento', 'Criar meta', 'Nova receita', 'Transferir entre contas', 'Novo orçamento', 'Nova assinatura'],
     shortcuts: [
       { label: 'Buscar Nubank', kind: 'search', value: 'Nubank' },

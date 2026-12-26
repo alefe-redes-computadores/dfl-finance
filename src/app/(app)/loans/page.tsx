@@ -1,11 +1,13 @@
 // src/app/(app)/loans/page.tsx
 "use client"
 
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
 import {
-  ArrowUpDown, Search, Plus, X, Landmark, Trash2, CheckCircle2, AlertTriangle, Clock, HandCoins, ChevronLeft, ArrowLeftRight, TrendingDown, CircleDollarSign
+  ArrowUpDown, Search, Plus, X, Landmark, Trash2, CheckCircle2, AlertTriangle, Clock, HandCoins, ArrowLeftRight, TrendingDown, CircleDollarSign
 } from "lucide-react"
 import { useToast } from "@/contexts/ToastContext"
 import { useHapticFeedback } from "@/hooks/useHapticFeedback"
@@ -155,28 +157,25 @@ export default function LoansPage() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl pt-6 pb-2 px-4 shadow-sm border-b border-gray-100 dark:border-slate-800/50">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <button onClick={() => { vibrate([5]); router.push('/more'); }} className="p-1 -ml-1 text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors">
-                <ChevronLeft size={24} />
-              </button>
-              <h1 className="text-[26px] font-bold text-gray-900 dark:text-gray-100 tracking-tight">Empréstimos</h1>
-            </div>
-            <p className="text-[12px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest mt-0.5 ml-1">
-              {appMode === "personal_only" ? "Visão Pessoal" : "Visão Global"}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => { vibrate([5]); setShowSearch(!showSearch); }} className="w-10 h-10 bg-gray-50 dark:bg-slate-800 rounded-full flex items-center justify-center transition-colors hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-600 dark:text-gray-300 active:scale-95">
+      <PageHeader
+        variant="internal"
+        title="Empréstimos"
+        subtitle={appMode === 'personal_only' ? 'Visão pessoal' : 'Visão global'}
+        onBack={() => { vibrate([5]); router.push('/more') }}
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button type="button" aria-label="Buscar empréstimos" onClick={() => { vibrate([5]); setShowSearch(!showSearch) }} className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300">
               {showSearch ? <X size={18} /> : <Search size={18} />}
             </button>
-            <button onClick={() => { vibrate([10]); router.push("/loans/new"); }} className="w-10 h-10 bg-teal-600 hover:bg-teal-700 text-white rounded-full flex items-center justify-center shadow-lg shadow-teal-600/20 transition-all active:scale-95">
-              <Plus size={20} />
+            <button type="button" aria-label="Novo empréstimo" onClick={() => { vibrate([10]); router.push('/loans/new') }} className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-95 dark:bg-[#50C9A0] dark:text-[#0E151B]">
+              <Plus size={19} />
             </button>
-          </div>
-        </div>
+          </>
+        }
+      />
+
+      <div className="px-4 pt-3">
 
         <div className="flex items-center justify-between mb-4">
           <ContextToggle />
@@ -188,6 +187,44 @@ export default function LoansPage() {
             {sortOrder === 'desc' ? 'Decrescente' : 'Crescente'}
           </button>
         </div>
+
+        {(() => {
+          const overdueCount = (loans || []).filter((l: any) => loanLedger(l).status === 'overdue').length
+          if (overdueCount > 0) {
+            return (
+              <CertimContextualCard
+                className="mb-3"
+                form="priority"
+                title={`${overdueCount} ${overdueCount === 1 ? 'empréstimo em atraso' : 'empréstimos em atraso'}`}
+                evidence={`Saldo total em aberto: ${formatCurrency(summary.open)}.`}
+                actionLabel="Ver agenda"
+                onAction={() => router.push('/agenda')}
+              />
+            )
+          }
+          if (pendingCount > 0) {
+            return (
+              <CertimContextualCard
+                className="mb-3"
+                form="compact"
+                title={`${pendingCount} ${pendingCount === 1 ? 'alteração aguardando sincronização' : 'alterações aguardando sincronização'}`}
+              />
+            )
+          }
+          if (summary.open > 0) {
+            return (
+              <CertimContextualCard
+                className="mb-3"
+                form="contextual"
+                title={`${formatCurrency(summary.open)} em saldo de empréstimos`}
+                evidence={`${summary.active} ${summary.active === 1 ? 'contrato ativo' : 'contratos ativos'} neste contexto.`}
+                actionLabel="Ver projeções"
+                onAction={() => router.push('/projections')}
+              />
+            )
+          }
+          return null
+        })()}
 
         {showSearch && (
           <div className="mb-4 animate-in slide-in-from-top-2 duration-200">
@@ -232,7 +269,7 @@ export default function LoansPage() {
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-teal-100">Carteira de empréstimos</p>
-                <p className="mt-1 text-[23px] font-black tracking-tight">{formatCurrency(summary.open)}</p>
+                <p className="mt-1 text-[23px] font-bold tracking-tight">{formatCurrency(summary.open)}</p>
                 <p className="mt-0.5 text-[12px] font-medium text-teal-100/90">Saldo ainda em aberto</p>
               </div>
               <div className="flex h-11 w-11 items-center justify-center rounded-[16px] bg-white/15 ring-1 ring-white/15">
@@ -242,15 +279,15 @@ export default function LoansPage() {
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Ativos</p>
-                <p className="mt-1 text-[17px] font-black">{summary.active}</p>
+                <p className="mt-1 text-[17px] font-bold">{summary.active}</p>
               </div>
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Principal</p>
-                <p className="mt-1 truncate text-[13px] font-black">{formatCurrency(summary.principal)}</p>
+                <p className="mt-1 truncate text-[13px] font-bold">{formatCurrency(summary.principal)}</p>
               </div>
               <div className="rounded-[18px] bg-white/10 px-3 py-3 ring-1 ring-white/10">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Pago</p>
-                <p className="mt-1 truncate text-[13px] font-black">{formatCurrency(summary.paid)}</p>
+                <p className="mt-1 truncate text-[13px] font-bold">{formatCurrency(summary.paid)}</p>
               </div>
             </div>
           </section>
@@ -303,7 +340,7 @@ export default function LoansPage() {
                         </div>
                       </div>
                       <div className="text-right flex-shrink-0">
-                        <p className="font-black text-[18px] text-gray-800 dark:text-gray-100">{formatCurrency(loan.amount || 0)}</p>
+                        <p className="font-bold text-[18px] text-gray-800 dark:text-gray-100">{formatCurrency(loan.amount || 0)}</p>
                         {visualStatus !== "paid" && <p className="text-[11px] font-bold text-gray-400 dark:text-gray-500 mt-1">Resta: {formatCurrency(remaining)}</p>}
                       </div>
                     </div>
@@ -325,7 +362,7 @@ export default function LoansPage() {
                       <div className="mt-4 pt-4 border-t border-gray-50 dark:border-slate-700/50">
                         <div className="flex items-center justify-between mb-3">
                           <span className="text-[11px] font-bold uppercase tracking-widest text-gray-400">Pagamentos ({payments.length})</span>
-                          <span className="text-[13px] font-black text-teal-600 dark:text-teal-400">{formatCurrency(totalPaid)}</span>
+                          <span className="text-[13px] font-bold text-teal-600 dark:text-teal-400">{formatCurrency(totalPaid)}</span>
                         </div>
                         <div className="space-y-2 max-h-32 overflow-y-auto pr-1">
                           {payments.slice(0, isExpanded ? undefined : 2).map((p: Payment) => (
@@ -368,7 +405,7 @@ export default function LoansPage() {
             <div className="w-16 h-16 bg-red-50 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner">
               <Trash2 size={28} className="text-red-500" />
             </div>
-            <h3 className="text-[20px] font-black text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Excluir Empréstimo</h3>
+            <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Excluir Empréstimo</h3>
             <p className="text-[14px] text-gray-500 dark:text-gray-400 mb-8 text-center font-medium px-4">Tem certeza que deseja excluir este empréstimo e todos os seus pagamentos?</p>
             <div className="flex gap-3">
               <button type="button" onClick={() => setDeleteModal(null)} className="flex-1 py-4 rounded-[20px] bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-gray-300 font-bold text-[15px] hover:bg-gray-200 dark:hover:bg-slate-600 transition-colors active:scale-[0.98]">

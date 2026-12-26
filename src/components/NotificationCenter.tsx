@@ -334,11 +334,11 @@ export default function NotificationCenter({
 
         <div className="flex-shrink-0 grid grid-cols-2 gap-2 px-5 py-3 border-b border-gray-100 dark:border-slate-700/50 bg-gray-50/50 dark:bg-slate-800/50">
           <div className="text-center">
-            <span className="text-[13px] font-black text-red-500">{criticalCount}</span>
+            <span className="text-[13px] font-bold text-red-500">{criticalCount}</span>
             <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mt-0.5">Avisos críticos</p>
           </div>
           <div className="text-center">
-            <span className="text-[13px] font-black text-orange-500">{warningCount}</span>
+            <span className="text-[13px] font-bold text-orange-500">{warningCount}</span>
             <p className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400 mt-0.5">Avisos de atenção</p>
           </div>
         </div>

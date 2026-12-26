@@ -1,8 +1,9 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, FileSpreadsheet, ShieldCheck, ArrowRightLeft, RotateCcw, Download, AlertTriangle } from 'lucide-react'
+import { ShieldCheck, ArrowRightLeft, RotateCcw, Download, AlertTriangle } from 'lucide-react'
 import { formatCents } from '@/lib/commercialSettlement'
 import { normalizeSales, normalizeReceipts, reconcile, summary, type SaleResult, type Receipt, type Match } from '@/lib/commercialBatch'
 import { parseCsv, mapSales, mapReceipts, type TablePreview } from '@/lib/commercialImport'
@@ -112,8 +113,15 @@ export default function CommercialOperationPage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Falha na restauração'); haptic.error() }
   }
 
-  return <main className="mx-auto min-h-screen max-w-2xl space-y-4 px-4 pb-28 pt-5 text-slate-900 dark:text-slate-100">
-    <header className="flex items-center gap-3"><button type="button" aria-label="Voltar" onClick={() => router.push('/commercial')} className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"><ArrowLeft size={19}/></button><div className="min-w-0 flex-1"><h1 className="text-xl font-bold">Operação comercial</h1><p className="text-xs text-slate-500">Importação e conciliação em simulação</p></div><FileSpreadsheet className="text-teal-500"/></header>
+  return <main className="mx-auto min-h-screen max-w-2xl space-y-4 px-4 pb-28 text-slate-900 dark:text-slate-100">
+    <PageHeader
+      variant="internal"
+      title="Operação comercial"
+      subtitle="Importação e conciliação em simulação"
+      onBack={() => router.push('/commercial')}
+      certimHref="/search"
+      className="-mx-4"
+    />
     <section className="flex gap-3 rounded-3xl border border-teal-500/30 bg-teal-500/5 p-4"><ShieldCheck className="shrink-0 text-teal-500"/><p className="text-sm">Laboratório local: CSV não é enviado ao servidor. Nada altera saldo, extratos, vendas reais ou plataformas. Os dados não são enviados ao servidor. Exporte a sessão para preservá-la.</p></section>
     <section className="grid grid-cols-2 gap-2">{[['Bruto', totals.grossCents], ['A receber simulado', totals.payableCents], ['Repasses importados', totals.receivedCents], ['Diferença agregada', totals.differenceCents]].map(([name, value]) => <div className={panel} key={String(name)}><p className="text-xs text-slate-500">{name}</p><p className="mt-2 break-words text-lg font-bold tabular-nums">{formatCents(Number(value))}</p></div>)}</section>
     <section className={`${panel} space-y-3`}><h2 className="font-bold">1. Importar CSV com prévia</h2><div className="grid grid-cols-2 gap-2">{(['sales','receipts'] as const).map(value => <button type="button" key={value} onClick={() => { setMode(value); setTable(null); setMapping({}); setError('') }} className={`rounded-xl p-3 text-sm font-semibold ${mode === value ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-800'}`}>{value === 'sales' ? 'Vendas' : 'Repasses'}</button>)}</div><p className="text-xs text-slate-500">Máximo 2 MB / 5.000 linhas. CSV separado por ponto e vírgula, vírgula ou tabulação. Datas AAAA-MM-DD e valores no formato brasileiro.</p><input type="file" accept=".csv,text/csv,text/plain" aria-label="Selecionar CSV" className="block w-full text-sm" onChange={e => void openFile(e.target.files?.[0])}/>

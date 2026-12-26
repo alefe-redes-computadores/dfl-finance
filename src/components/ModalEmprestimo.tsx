@@ -125,7 +125,7 @@ export default function ModalEmprestimo({ isOpen, onClose, onSave }: ModalEmpres
         role="dialog"
         aria-modal="true"
         aria-label="Novo empréstimo"
-        className="app-sheet-panel max-h-[90dvh] overflow-y-auto bg-[#f6f7f8] p-5 pb-8 dark:bg-slate-900 animate-in slide-in-from-bottom-8 duration-300"
+        className="app-sheet-panel max-h-[90dvh] overflow-y-auto bg-[#F7F6F2] p-5 pb-8 dark:bg-slate-900 animate-in slide-in-from-bottom-8 duration-300"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-5 h-1.5 w-12 rounded-full bg-gray-200 dark:bg-slate-700" />
@@ -135,7 +135,7 @@ export default function ModalEmprestimo({ isOpen, onClose, onSave }: ModalEmpres
             <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400">
               <HandCoins size={21} />
             </div>
-            <h2 className="text-[22px] font-black tracking-tight text-gray-900 dark:text-white">Novo empréstimo</h2>
+            <h2 className="text-[22px] font-bold tracking-tight text-gray-900 dark:text-white">Novo empréstimo</h2>
             <p className="mt-1 text-[13px] text-gray-500 dark:text-gray-400">Crie o registro e vincule esta transação ao empréstimo.</p>
           </div>
           <button onClick={close} disabled={saving} aria-label="Fechar" className="h-10 w-10 rounded-full bg-white dark:bg-slate-800 border border-black/5 dark:border-white/10 text-gray-500 flex items-center justify-center active:scale-95 disabled:opacity-50">
@@ -161,7 +161,7 @@ export default function ModalEmprestimo({ isOpen, onClose, onSave }: ModalEmpres
             <label className="block">
               <span className="mb-2 block text-[12px] font-semibold text-gray-500 dark:text-gray-400">Valor</span>
               <div className="h-12 rounded-[16px] border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900 px-4 flex items-center">
-                <MoneyInput value={amount} onChange={setAmount} placeholder="0,00" className="w-full bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 text-[16px] font-black text-gray-900 dark:text-white" />
+                <MoneyInput value={amount} onChange={setAmount} placeholder="0,00" className="w-full bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-teal-500/20 focus-visible:ring-offset-0 text-[16px] font-bold text-gray-900 dark:text-white" />
               </div>
             </label>
 
@@ -206,11 +206,11 @@ export default function ModalEmprestimo({ isOpen, onClose, onSave }: ModalEmpres
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-teal-700 dark:text-teal-300">Resumo</p>
               <p className="mt-1 text-[13px] font-semibold text-gray-700 dark:text-gray-200">{direction === 'lent' ? 'Valor a receber' : 'Valor a pagar'}</p>
             </div>
-            <p className="text-[20px] font-black text-teal-700 dark:text-teal-300">{amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</p>
+            <p className="text-[20px] font-bold text-teal-700 dark:text-teal-300">{amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</p>
           </div>
         </div>
 
-        <button onClick={() => { vibrate([10]); handleSave() }} disabled={saving} className="mt-4 h-14 w-full rounded-[20px] bg-teal-600 hover:bg-teal-700 text-white font-black text-[15px] shadow-lg shadow-teal-600/20 flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60">
+        <button onClick={() => { vibrate([10]); handleSave() }} disabled={saving} className="mt-4 h-14 w-full rounded-[20px] bg-teal-600 hover:bg-teal-700 text-white font-bold text-[15px] shadow-lg shadow-teal-600/20 flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60">
           {saving ? <Loader2 size={20} className="animate-spin" /> : <HandCoins size={19} />}
           {saving ? 'Salvando...' : 'Criar e vincular'}
         </button>

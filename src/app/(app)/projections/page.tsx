@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
+import PageHeader from '@/components/PageHeader'
 import {
   ChevronLeft, RefreshCw, TrendingUp, TrendingDown, Wallet,
   Calendar, BarChart3, LineChart, AlertCircle, Info, Loader2
@@ -136,20 +137,23 @@ export default function ProjectionsPage() {
       )
     })
 
-    const currentBalance = (localAccounts || [])
+    const roundCents = (n: number) => Math.round(n * 100)
+    const fromCents = (c: number) => Math.round(c) / 100
+
+    const currentBalanceCents = (localAccounts || [])
       .filter((account: any) => !account.is_archived)
       .reduce(
-        (sum: number, account: any) =>
-          sum + (Number(account.balance) || 0),
+        (sum: number, account: any) => sum + roundCents(Number(account.balance) || 0),
         0
       )
 
     const now = new Date()
-    const months = new Map<string, { income: number; expense: number }>()
+    const currentMonthKey = format(now, 'yyyy-MM')
+    const months = new Map<string, { incomeCents: number; expenseCents: number }>()
 
     for (let offset = 1; offset <= 6; offset++) {
       const date = subMonths(now, offset)
-      months.set(format(date, 'yyyy-MM'), { income: 0, expense: 0 })
+      months.set(format(date, 'yyyy-MM'), { incomeCents: 0, expenseCents: 0 })
     }
 
     txs.forEach((tx: any) => {
@@ -157,57 +161,96 @@ export default function ProjectionsPage() {
       const data = months.get(month)
       if (!data) return
 
+      const cents = roundCents(Number(tx.amount) || 0)
       if (tx.type === 'income') {
-        data.income += Number(tx.amount) || 0
+        data.incomeCents += cents
       } else if (tx.type === 'expense' || tx.type === 'sangria') {
-        data.expense += Number(tx.amount) || 0
+        data.expenseCents += cents
       }
     })
 
+    // Collect known future commitments by month (card installments & pending scheduled items)
+    // without double-counting historical realized transactions.
+    const futureByMonth = new Map<string, { incomeCents: number; expenseCents: number }>()
+    for (const tx of localTransactions || []) {
+      if (!tx || tx.goal_id || tx.transfer_group_id || tx.type === 'transfer') continue
+      if (tx.invoice_id && !tx.credit_card_id) continue
+      const txMonth = String(tx.date || '').slice(0, 7)
+      if (!txMonth || txMonth <= currentMonthKey) continue
+      const isCardInstallment = Boolean(
+        tx.credit_card_id && tx.type === 'expense' && (tx.status === 'done' || tx.status === 'pending')
+      )
+      const isPendingCashItem =
+        tx.status === 'pending' &&
+        tx.affects_balance !== false &&
+        (tx.type === 'income' || tx.type === 'expense' || tx.type === 'sangria')
+      if (!isCardInstallment && !isPendingCashItem) continue
+      const bucket = futureByMonth.get(txMonth) || { incomeCents: 0, expenseCents: 0 }
+      const cents = roundCents(Number(tx.amount) || 0)
+      if (tx.type === 'income') {
+        bucket.incomeCents += cents
+      } else {
+        bucket.expenseCents += cents
+      }
+      futureByMonth.set(txMonth, bucket)
+    }
+
     const history = Array.from(months.values())
-    const avgIncome =
-      history.reduce((sum, item) => sum + item.income, 0) /
-      Math.max(history.length, 1)
-    const avgExpense =
-      history.reduce((sum, item) => sum + item.expense, 0) /
-      Math.max(history.length, 1)
+    const avgIncomeCents = Math.round(
+      history.reduce((sum, item) => sum + item.incomeCents, 0) /
+        Math.max(history.length, 1)
+    )
+    const avgExpenseCents = Math.round(
+      history.reduce((sum, item) => sum + item.expenseCents, 0) /
+        Math.max(history.length, 1)
+    )
 
     const monthsToProject = Number.parseInt(period, 10) || 6
     const projectionData = []
-    let balance = currentBalance
+    let balanceCents = currentBalanceCents
 
     projectionData.push({
       month: format(now, 'yyyy-MM-dd'),
       label: 'Hoje',
       income: 0,
       expense: 0,
-      balance: currentBalance,
-      currentBalance,
+      balance: fromCents(currentBalanceCents),
+      currentBalance: fromCents(currentBalanceCents),
+      knownExpense: 0,
+      knownIncome: 0,
     })
 
     for (let i = 1; i <= monthsToProject; i++) {
       const date = addMonths(now, i)
-      const monthLabel = format(date, "MMM 'yy", { locale: ptBR })
+      const monthKey = format(date, 'yyyy-MM')
+      const monthLabel = format(date, 'MMM/yy', { locale: ptBR })
+      const committed = futureByMonth.get(monthKey) || { incomeCents: 0, expenseCents: 0 }
 
-      let income = avgIncome
-      let expense = avgExpense
+      let incomeCents = avgIncomeCents
+      let expenseCents = avgExpenseCents
 
       if (scenario === 'optimistic') {
-        income *= 1.1
-        expense *= 0.9
+        incomeCents = Math.round(incomeCents * 1.1)
+        expenseCents = Math.round(expenseCents * 0.9)
       } else if (scenario === 'pessimistic') {
-        income *= 0.9
-        expense *= 1.1
+        incomeCents = Math.round(incomeCents * 0.9)
+        expenseCents = Math.round(expenseCents * 1.1)
       }
 
-      balance += income - expense
+      // Include known future obligations (e.g. installments) explicitly without double-counting.
+      const totalIncomeCents = Math.max(incomeCents, committed.incomeCents)
+      const totalExpenseCents = expenseCents + committed.expenseCents
+
+      balanceCents += totalIncomeCents - totalExpenseCents
 
       projectionData.push({
-        month: format(date, 'yyyy-MM'),
+        month: monthKey,
         label: monthLabel,
-        income,
-        expense,
-        balance,
+        income: fromCents(totalIncomeCents),
+        expense: fromCents(totalExpenseCents),
+        balance: fromCents(balanceCents),
+        knownIncome: fromCents(committed.incomeCents),
+        knownExpense: fromCents(committed.expenseCents),
         currentBalance: undefined,
       })
     }
@@ -260,7 +303,7 @@ export default function ProjectionsPage() {
     : 0
 
   return (
-    <div ref={containerRef} className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300">
+    <div ref={containerRef} className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans transition-colors duration-300">
       {loadingPulse && (
         <div className="fixed top-20 right-4 z-50">
           <div className="w-3 h-3 bg-teal-500 rounded-full animate-pulse shadow-lg shadow-teal-500/50" />
@@ -276,26 +319,27 @@ export default function ProjectionsPage() {
         </div>
       )}
 
-      <div className="bg-white dark:bg-slate-800 px-4 pt-6 pb-4 shadow-sm border-b border-gray-50 dark:border-slate-700">
-        <div className="flex items-center justify-between mb-4">
-          <button onClick={() => router.back()} className="p-2 -ml-2 text-gray-800 dark:text-gray-200 hover:text-gray-500 transition-colors active:scale-[0.95]">
-            <ChevronLeft size={24} />
-          </button>
-          <h1 className="text-lg font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
-            <LineChart size={20} className="text-teal-500" />
-            Projeções
-          </h1>
+      <PageHeader
+        variant="internal"
+        title="Projeções"
+        subtitle="Estimativa baseada nos últimos 6 meses"
+        certimHref="/search"
+        rightSlot={
           <button
+            type="button"
             onClick={() => {
               vibrate([10])
               setLoadingPulse(true)
               setTimeout(() => setLoadingPulse(false), 500)
             }}
-            className="p-2 text-gray-400 hover:text-teal-600 transition-colors active:scale-[0.95]"
+            aria-label="Atualizar projeções"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
           >
-            <RefreshCw size={20} className={loadingPulse || isChangingScenario ? 'animate-spin' : ''} />
+            <RefreshCw size={18} className={loadingPulse || isChangingScenario ? 'animate-spin' : ''} />
           </button>
-        </div>
+        }
+      />
+      <div className="px-4 pt-3">
         <ContextToggle />
       </div>
 

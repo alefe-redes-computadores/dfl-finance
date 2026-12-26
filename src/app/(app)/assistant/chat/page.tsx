@@ -1,6 +1,8 @@
 // src/app/(app)/assistant/chat/page.tsx
 'use client'
 
+import PageHeader from '@/components/PageHeader'
+
 import {
   Suspense,
   useEffect,
@@ -52,6 +54,10 @@ import {
   type AssistantErrorCode,
   type FinancialAssistantContext,
 } from '@/lib/services/chatService'
+import {
+  answerFinancialReadOnlyQuestion,
+  interpretFinancialReadOnlyQuestion,
+} from '@/lib/financialReadOnlyQuestions'
 
 interface Message {
   id: string
@@ -85,7 +91,7 @@ function AssistantChatContent() {
   } = useUserSettings()
 
   const aiEnabled =
-    assistantSettings?.preferences.ai_enabled ?? true
+    assistantSettings?.preferences.ai_enabled ?? false
 
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -574,18 +580,19 @@ function AssistantChatContent() {
       return
     }
 
-    if (!aiEnabled) {
+    const userMessage = input.trim()
+    const localQuestion = interpretFinancialReadOnlyQuestion(userMessage)
+
+    if (!aiEnabled && !localQuestion) {
       errorHaptic()
 
       showToast(
-        'Ative o Chat inteligente nas configurações para conversar.',
+        'Ative o Chat inteligente nas configurações para perguntas abertas.',
         'warning'
       )
 
       return
     }
-
-    const userMessage = input.trim()
 
     setInput('')
     setFailedRequest(false)
@@ -618,6 +625,61 @@ function AssistantChatContent() {
       ] as Message[]
 
       setMessages(history)
+
+      if (localQuestion) {
+        const answer = answerFinancialReadOnlyQuestion(
+          localQuestion,
+          (tx.data || []) as any[],
+          (categories.data || []) as any[],
+          effectiveContext as 'dfl' | 'personal'
+        )
+        const brl = (v: number) =>
+          `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        const lines: string[] = [`**${answer.title}** (${effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'})`, answer.detail]
+        if (answer.state === 'ready') {
+          if (answer.breakdown && answer.breakdown.length > 0) {
+            lines.push('')
+            lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+            for (const item of answer.breakdown) {
+              lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
+            }
+          } else if (localQuestion.kind === 'projection') {
+            lines.push('')
+            lines.push(`- Despesas projetadas: **${brl(answer.expense)}**`)
+            lines.push(`- Receitas projetadas: **${brl(answer.income)}**`)
+            lines.push(`- Saldo projetado: **${brl(answer.net)}**`)
+            lines.push(`- Base: ${answer.count} lançamento${answer.count === 1 ? '' : 's'} realizado${answer.count === 1 ? '' : 's'} local${answer.count === 1 ? '' : 'is'}.`)
+          } else if (localQuestion.kind === 'income') {
+            lines.push('')
+            lines.push(`Total de receitas: **${brl(answer.income)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+          } else if (localQuestion.kind === 'flow') {
+            lines.push('')
+            lines.push(`- Receitas: **${brl(answer.income)}**`)
+            lines.push(`- Despesas: **${brl(answer.expense)}**`)
+            lines.push(`- Saldo líquido: **${brl(answer.net)}**`)
+          } else {
+            lines.push('')
+            lines.push(`Total${answer.category ? ` em ${answer.category}` : ''}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+          }
+        }
+        lines.push('')
+        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini)._')
+
+        const assistantPayload = {
+          id: crypto.randomUUID(),
+          user_id: user.id,
+          session_id: currentSessionId,
+          role: 'assistant' as const,
+          content: lines.join('\n'),
+          created_at: new Date().toISOString(),
+          sync_status: 'pending',
+          sync_attempts: 0,
+        }
+        await persistMessage(assistantPayload)
+        setMessages([...history, assistantPayload] as Message[])
+        success()
+        return
+      }
 
       await requestAssistant(
         history,
@@ -762,68 +824,48 @@ function AssistantChatContent() {
 
   if (loading) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] p-5 dark:bg-slate-950">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] p-5 dark:bg-[#0E151B]">
         <div className="h-32 animate-pulse rounded-[28px] bg-white dark:bg-slate-900" />
       </div>
     )
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] px-4 pb-36 pt-4 font-sans dark:bg-slate-950">
-      <div className="sticky top-0 z-30 pb-3">
-        <div className="rounded-[24px] border border-gray-200/70 bg-white/95 px-4 py-4 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/95">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex h-10 w-10 items-center justify-center rounded-[15px] bg-gray-50 text-gray-500 active:scale-95 dark:bg-slate-800 dark:text-gray-300"
-            >
-              <ChevronLeft size={20} />
-            </button>
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-36 font-sans dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Certim"
+        subtitle="Assistente financeiro no contexto atual"
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => {
+              vibrate([4])
+              setShowClearSheet(true)
+            }}
+            disabled={messages.length === 0}
+            aria-label="Limpar conversa"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-400 active:scale-95 disabled:opacity-30 dark:border-white/10 dark:bg-[#131C24]"
+          >
+            <Trash2 size={17} />
+          </button>
+        }
+      />
 
-            <div className="min-w-0 flex-1 text-center">
-              <div className="flex items-center justify-center gap-2">
-                <Sparkles
-                  size={17}
-                  className="text-teal-600"
-                />
-
-                <h1 className="text-[18px] font-bold text-gray-900 dark:text-white">
-                  Assistente financeiro
-                </h1>
-              </div>
-
-              <p className="mt-0.5 text-[11px] text-gray-400">
-                Inteligência do contexto atual
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                vibrate([4])
-                setShowClearSheet(true)
-              }}
-              disabled={messages.length === 0}
-              className="flex h-10 w-10 items-center justify-center rounded-[15px] bg-gray-50 text-gray-400 active:scale-95 disabled:opacity-30 dark:bg-slate-800"
-            >
-              <Trash2 size={17} />
-            </button>
-          </div>
-
+      <div className="px-4 pt-3">
+        <div className="mb-3 space-y-2.5">
           <ContextToggle />
 
-          <div className="mt-3 flex items-start gap-2 rounded-[16px] bg-gray-50 px-3 py-2.5 dark:bg-slate-800/70">
+          <div className="flex items-start gap-2 rounded-[16px] border border-emerald-500/15 bg-emerald-500/[0.06] px-3 py-2.5 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.08]">
             <Info
               size={14}
-              className="mt-0.5 shrink-0 text-teal-600 dark:text-teal-400"
+              className="mt-0.5 shrink-0 text-[#0F766E] dark:text-[#50C9A0]"
             />
-            <p className="text-[10px] leading-4 text-gray-500 dark:text-gray-400">
+            <p className="text-[11px] leading-4 text-slate-600 dark:text-slate-300">
               Respostas geradas com Gemini usando o contexto financeiro estruturado pelo DFL Finance. Os cálculos e sinais vêm do aplicativo.
             </p>
           </div>
         </div>
-      </div>
 
       <div className="space-y-3">
         {messages.length === 0 &&
@@ -1093,7 +1135,7 @@ function AssistantChatContent() {
               }`}
             />
             <span className="truncate">
-              Gemini + inteligência financeira do DFL
+              Certim local + Gemini opcional
             </span>
           </span>
 
@@ -1104,7 +1146,7 @@ function AssistantChatContent() {
                 : 'text-gray-500 dark:text-gray-400'
             }`}
           >
-            {isSending ? 'Analisando…' : 'Pronto'}
+            {isSending ? 'Analisando…' : 'Certim local'}
           </span>
         </div>
 
@@ -1219,6 +1261,7 @@ function AssistantChatContent() {
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }
@@ -1227,7 +1270,7 @@ export default function AssistantChatPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] p-5 dark:bg-slate-950">
+        <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] p-5 dark:bg-[#0E151B]">
           <div className="h-32 animate-pulse rounded-[28px] bg-white dark:bg-slate-900" />
         </div>
       }

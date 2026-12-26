@@ -1,4 +1,5 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useEffect, useMemo, useState, Suspense, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -85,28 +86,13 @@ function Header({
   onBack: () => void
 }) {
   return (
-    <div className="sticky top-0 z-20 -mx-4 mb-6 border-b border-black/5 dark:border-white/10 bg-gray-50/92 dark:bg-slate-900/92 px-4 pb-4 pt-4 backdrop-blur-xl">
-      <div className="flex items-center justify-between">
-        <button
-          onClick={onBack}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-gray-800 shadow-sm ring-1 ring-black/5 transition-transform active:scale-95 dark:bg-slate-800 dark:text-gray-100 dark:ring-white/10"
-          aria-label="Voltar"
-        >
-          <ChevronLeft size={22} />
-        </button>
-
-        <div className="text-center">
-          <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-gray-400 dark:text-gray-500">
-            Goals
-          </p>
-          <h1 className="text-[18px] font-bold text-gray-900 dark:text-gray-100">
-            {title}
-          </h1>
-        </div>
-
-        <div className="h-11 w-11" />
-      </div>
-    </div>
+    <PageHeader
+      variant="form"
+      title={title}
+      subtitle="Objetivo financeiro"
+      onBack={onBack}
+      className="-mx-4 mb-4"
+    />
   )
 }
 
@@ -163,7 +149,7 @@ function GoalPreview({
 
 function LoadingState() {
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-gray-50 transition-colors duration-300 dark:bg-slate-900">
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
       <div className="sticky top-0 z-10 border-b border-gray-100 bg-gray-50/90 px-4 pb-4 pt-6 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
         <div className="flex items-center justify-between">
           <div className="h-10 w-10 animate-pulse rounded-full bg-gray-200 dark:bg-slate-700" />
@@ -181,7 +167,7 @@ function LoadingState() {
 
 function NotFoundState({ onBack }: { onBack: () => void }) {
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-gray-50 px-4 dark:bg-slate-900">
+    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-[#F7F6F2] px-4 dark:bg-[#0E151B]">
       <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/20">
         <Target size={32} className="text-red-500" />
       </div>
@@ -412,7 +398,7 @@ function NewGoalContent() {
 
   if (!initialized) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-gray-50 transition-colors duration-300 dark:bg-slate-900">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
         <div className="px-4 pt-6">
           <Skeleton count={5} />
         </div>
@@ -486,7 +472,7 @@ function NewGoalContent() {
           description: `Contribuição inicial para ${name.trim()}`,
           date: format(new Date(), 'yyyy-MM-dd'),
           status: 'done',
-          affects_balance: true,
+          affects_balance: false,
           goal_id: goalId,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
@@ -509,7 +495,7 @@ function NewGoalContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 transition-colors duration-300 dark:bg-slate-900">
+    <div className="min-h-screen bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
       <div className="mx-auto max-w-md px-4 pb-32 pt-2 font-sans">
         <Header
           title={editId ? 'Editar Meta' : 'Nova Meta'}
@@ -737,7 +723,7 @@ function NewGoalContent() {
 export default function NewGoalPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <Loader2 className="animate-spin text-teal-600" size={32} />
       </div>
     }>

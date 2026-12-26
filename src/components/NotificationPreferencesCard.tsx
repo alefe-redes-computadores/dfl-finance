@@ -186,7 +186,7 @@ function NotificationPreferencesPanel() {
 
   return (
     <div className="space-y-3.5 text-slate-900 dark:text-slate-100" aria-label="Preferências de notificações">
-      <div className="flex items-center gap-3 px-1 pb-1"><div className="min-w-0 flex-1"><h2 className="text-[15px] font-black">Meus alertas</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Você decide o que receber e quando.</p></div><BellRing className="text-teal-500" size={23}/></div>
+      <div className="flex items-center gap-3 px-1 pb-1"><div className="min-w-0 flex-1"><h2 className="text-[15px] font-bold">Meus alertas</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Você decide o que receber e quando.</p></div><BellRing className="text-teal-500" size={23}/></div>
 
       {onboarding && <section className="rounded-[25px] bg-slate-950 p-4 text-white dark:border dark:border-teal-500/20">
         <div className="flex items-center gap-2 text-teal-300"><Sparkles size={19}/><span className="text-xs font-bold">Bem-vindo aos alertas do Finance</span></div>
@@ -272,7 +272,7 @@ function NotificationPreferencesPanel() {
       </details>
 
       <div className="px-1 pt-1">
-        <h2 className="text-[15px] font-black">Escolha seus lembretes</h2>
+        <h2 className="text-[15px] font-bold">Escolha seus lembretes</h2>
         <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">Antecedências diferentes, repetição após o vencimento e valor mínimo por assunto. Toque na categoria para personalizar.</p>
       </div>
 

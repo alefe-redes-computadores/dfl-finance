@@ -1,6 +1,7 @@
 'use client'
 
 import { toLocalCivilDate } from '@/lib/civilDate'
+import PageHeader from '@/components/PageHeader'
 
 import { Suspense, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -116,46 +117,33 @@ function HeaderBar({
   onDelete: () => void
 }) {
   return (
-    <div className="sticky top-0 z-30 border-b border-gray-100 bg-white/90 px-4 pb-4 pt-6 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
-      <div className="flex items-center justify-between">
-        <div className="flex min-w-0 items-center gap-3">
+    <PageHeader
+      variant="internal"
+      title={title}
+      subtitle="Detalhes da meta"
+      onBack={onBack}
+      rightSlot={
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
-            onClick={onBack}
-            className="rounded-full p-2 text-gray-800 transition-transform active:scale-95 dark:text-gray-200"
-            aria-label="Voltar"
-          >
-            <ChevronLeft size={24} />
-          </button>
-
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-gray-400 dark:text-gray-500">
-              Goal details
-            </p>
-            <h1 className="max-w-[180px] truncate text-[18px] font-bold text-gray-800 dark:text-gray-100">
-              {title}
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 gap-1">
-          <button
+            type="button"
             onClick={onEdit}
-            className="rounded-full bg-gray-50 p-2.5 text-teal-700 transition-all active:scale-95 hover:bg-teal-50 dark:bg-slate-800 dark:text-teal-400 dark:hover:bg-teal-900/30"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-teal-700 transition-all active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-teal-400"
             aria-label="Editar meta"
           >
             <Edit2 size={18} />
           </button>
 
           <button
+            type="button"
             onClick={onDelete}
-            className="rounded-full bg-red-50 p-2.5 text-red-500 transition-all active:scale-95 hover:bg-red-100 dark:bg-red-500/10 dark:hover:bg-red-500/20"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-red-50 text-red-500 transition-all active:scale-95 dark:bg-red-500/10"
             aria-label="Excluir meta"
           >
             <Trash2 size={18} />
           </button>
         </div>
-      </div>
-    </div>
+      }
+    />
   )
 }
 
@@ -227,7 +215,7 @@ function StatBlock({
         {label}
       </p>
       <p
-        className={`text-[15px] font-black ${
+        className={`text-[15px] font-bold ${
           tone === 'success'
             ? 'text-emerald-600'
             : tone === 'warning'
@@ -247,6 +235,8 @@ function ContributionModal({
   contribDate,
   contribNote,
   contribAmountNum,
+  mode = 'deposit',
+  maxWithdraw = 0,
   onClose,
   onAmountChange,
   onDateChange,
@@ -259,6 +249,8 @@ function ContributionModal({
   contribDate: string
   contribNote: string
   contribAmountNum: number
+  mode?: 'deposit' | 'withdraw'
+  maxWithdraw?: number
   onClose: () => void
   onAmountChange: (e: React.ChangeEvent<HTMLInputElement>) => void
   onDateChange: (value: string) => void
@@ -267,6 +259,8 @@ function ContributionModal({
   vibrate: (pattern: number | number[]) => void
 }) {
   if (!open) return null
+  const isWithdraw = mode === 'withdraw'
+  const exceedsReserve = isWithdraw && Math.round(contribAmountNum * 100) > Math.round(maxWithdraw * 100)
 
   return createPortal(
     <div
@@ -282,8 +276,8 @@ function ContributionModal({
         <div className="mx-auto mb-6 h-1.5 w-12 rounded-full bg-gray-200 dark:bg-slate-700" />
 
         <div className="mb-6 flex items-center justify-between">
-          <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100">
-            Registrar Contribuição
+          <h3 className="text-[20px] font-semibold text-gray-800 dark:text-gray-100">
+            {isWithdraw ? 'Retirar da Meta' : 'Registrar Contribuição'}
           </h3>
           <button
             onClick={() => {
@@ -299,7 +293,7 @@ function ContributionModal({
 
         <div className="mb-6 space-y-4">
           <div className="rounded-[20px] border border-gray-100 bg-gray-50 p-4 dark:border-slate-700/50 dark:bg-slate-700/40">
-            <label className="mb-2 block text-[11px] font-bold uppercase tracking-widest text-gray-500">
+            <label className="mb-2 block text-[11px] font-semibold uppercase tracking-widest text-gray-500">
               Valor
             </label>
             <div className="flex items-center gap-2">
@@ -309,37 +303,47 @@ function ContributionModal({
                 inputMode="numeric"
                 value={contribAmount}
                 onChange={onAmountChange}
-                className="w-full bg-transparent text-[24px] font-black text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
+                className="w-full bg-transparent text-[24px] font-semibold text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
                 placeholder="0,00"
                 autoFocus
               />
             </div>
+            {isWithdraw && (
+              <p className={`mt-2 text-[11px] font-medium ${exceedsReserve ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                {exceedsReserve
+                  ? `Valor acima da reserva disponível (R$ ${maxWithdraw.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`
+                  : `Disponível para retirada: R$ ${maxWithdraw.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.`}
+              </p>
+            )}
           </div>
 
           <div className="rounded-[20px] border border-gray-100 bg-gray-50 p-4 dark:border-slate-700/50 dark:bg-slate-700/40">
-            <label className="mb-2 block text-[11px] font-bold uppercase tracking-widest text-gray-500">
+            <label className="mb-2 block text-[11px] font-semibold uppercase tracking-widest text-gray-500">
               Data
             </label>
             <input
               type="date"
               value={contribDate}
               onChange={(e) => onDateChange(e.target.value)}
-              className="w-full bg-transparent text-[15px] font-bold text-gray-800 outline-none dark:text-gray-100"
+              className="w-full bg-transparent text-[15px] font-semibold text-gray-800 outline-none dark:text-gray-100"
             />
           </div>
 
           <div className="rounded-[20px] border border-gray-100 bg-gray-50 p-4 dark:border-slate-700/50 dark:bg-slate-700/40">
-            <label className="mb-2 block text-[11px] font-bold uppercase tracking-widest text-gray-500">
+            <label className="mb-2 block text-[11px] font-semibold uppercase tracking-widest text-gray-500">
               Observação (Opcional)
             </label>
             <input
               type="text"
               value={contribNote}
               onChange={(e) => onNoteChange(e.target.value)}
-              placeholder="Ex: Economia da semana"
-              className="w-full bg-transparent text-[15px] font-bold text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
+              placeholder={isWithdraw ? 'Ex: Uso parcial da reserva' : 'Ex: Economia da semana'}
+              className="w-full bg-transparent text-[15px] font-semibold text-gray-800 outline-none placeholder:text-gray-300 dark:text-gray-100 dark:placeholder:text-gray-600"
             />
           </div>
+          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            Reserva virtual: não cria receita nem despesa artificial no fluxo de caixa.
+          </p>
         </div>
 
         <button
@@ -347,10 +351,14 @@ function ContributionModal({
             vibrate([10, 50])
             onConfirm()
           }}
-          disabled={contribAmountNum <= 0}
-          className="w-full rounded-[24px] bg-teal-600 py-4 text-[16px] font-bold text-white shadow-lg shadow-teal-600/30 transition-transform active:scale-[0.98] disabled:opacity-50 hover:bg-teal-700"
+          disabled={contribAmountNum <= 0 || exceedsReserve}
+          className={`w-full rounded-[24px] py-4 text-[16px] font-semibold text-white shadow-lg transition-transform active:scale-[0.98] disabled:opacity-50 ${
+            isWithdraw
+              ? 'bg-amber-600 shadow-amber-600/25 hover:bg-amber-700'
+              : 'bg-teal-600 shadow-teal-600/30 hover:bg-teal-700'
+          }`}
         >
-          Confirmar Contribuição
+          {isWithdraw ? 'Confirmar Retirada' : 'Confirmar Contribuição'}
         </button>
       </div>
     </div>,
@@ -371,6 +379,7 @@ function GoalDetailContent() {
 
   const [refreshing] = useState(false)
   const [showContributionModal, setShowContributionModal] = useState(false)
+  const [contribMode, setContribMode] = useState<'deposit' | 'withdraw'>('deposit')
   const [showDeleteSheet, setShowDeleteSheet] = useState(false)
   const [contribAmount, setContribAmount] = useState('')
   const [contribAmountNum, setContribAmountNum] = useState(0)
@@ -414,6 +423,12 @@ function GoalDetailContent() {
       showToast('Digite um valor válido.', 'warning')
       return
     }
+    const isWithdraw = contribMode === 'withdraw'
+    if (isWithdraw && Math.round(contribAmountNum * 100) > Math.round(saved * 100)) {
+      errorHaptic()
+      showToast('Valor acima da reserva disponível na meta.', 'warning')
+      return
+    }
 
     try {
       const txId = crypto.randomUUID()
@@ -422,12 +437,16 @@ function GoalDetailContent() {
         id: txId,
         user_id: user.id,
         context: effectiveContext || 'dfl',
-        type: 'income',
+        type: isWithdraw ? 'expense' : 'income',
         amount: contribAmountNum,
-        description: contribNote || `Contribuição para ${goal.name}`,
+        description:
+          contribNote ||
+          (isWithdraw
+            ? `Retirada da meta ${goal.name}`
+            : `Contribuição para ${goal.name}`),
         date: contribDate,
         status: 'done',
-        affects_balance: true,
+        affects_balance: false,
         goal_id: id,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -439,7 +458,12 @@ function GoalDetailContent() {
       if (!res.success) throw new Error(res.error)
 
       success()
-      showToast('Contribuição registrada!', 'success')
+      showToast(
+        isWithdraw
+          ? 'Retirada registrada (sem afetar caixa).'
+          : 'Contribuição registrada (sem afetar caixa).',
+        'success'
+      )
       setShowContributionModal(false)
       setContribAmount('')
       setContribAmountNum(0)
@@ -488,14 +512,20 @@ const formatCurrency = (val: number) =>
     })}`
 
   const saved = useMemo(() => {
-    return (transactions || [])
-      .filter((tx: any) => tx.type === 'income' && tx.status === 'done')
-      .reduce((sum: number, tx: any) => sum + (Number(tx.amount) || 0), 0)
+    const savedCents = (transactions || [])
+      .filter((tx: any) => tx.status === 'done')
+      .reduce((sum: number, tx: any) => {
+        const cents = Math.round((Number(tx.amount) || 0) * 100)
+        if (tx.type === 'income') return sum + cents
+        if (tx.type === 'expense') return sum - cents
+        return sum
+      }, 0)
+    return Math.max(0, savedCents) / 100
   }, [transactions])
 
   if (loading && !goal) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-gray-50 transition-colors duration-300 dark:bg-slate-900">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] transition-colors duration-300 dark:bg-[#0E151B]">
         <div className="sticky top-0 z-30 border-b border-gray-100 bg-white/90 px-4 pb-4 pt-6 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
           <div className="h-10 w-10 animate-pulse rounded-full bg-gray-200 dark:bg-slate-700" />
         </div>
@@ -506,7 +536,7 @@ const formatCurrency = (val: number) =>
 
   if (notFound) {
     return (
-      <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-gray-50 px-4 dark:bg-slate-900">
+      <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center bg-[#F7F6F2] px-4 dark:bg-[#0E151B]">
         <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/20">
           <Target size={32} className="text-red-500" />
         </div>
@@ -547,7 +577,7 @@ const formatCurrency = (val: number) =>
   const isOverdue = daysLeft < 0 && !isCompleted
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-gray-50 pb-24 font-sans transition-colors duration-300 dark:bg-slate-900">
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-24 font-sans transition-colors duration-300 dark:bg-[#0E151B]">
       {refreshing && (
         <div className="pointer-events-none fixed left-0 right-0 top-0 z-50 flex justify-center pt-6">
           <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 shadow-[0_4px_20px_rgba(0,0,0,0.1)] animate-in slide-in-from-top-2 duration-300 dark:bg-slate-800">
@@ -598,7 +628,7 @@ const formatCurrency = (val: number) =>
               </div>
 
               <div className="min-w-0">
-                <p className="truncate text-[18px] font-black leading-tight text-gray-800 dark:text-gray-100">
+                <p className="truncate text-[18px] font-bold leading-tight text-gray-800 dark:text-gray-100">
                   {goal.name}
                 </p>
                 <p className="mt-1 text-[11px] font-medium text-gray-400 dark:text-gray-500">
@@ -663,18 +693,36 @@ const formatCurrency = (val: number) =>
           </div>
         </SurfaceCard>
 
-        {!isCompleted && (
-          <button
-            onClick={() => {
-              vibrate([5])
-              setShowContributionModal(true)
-            }}
-            className="flex w-full items-center justify-center gap-2 rounded-[24px] bg-teal-600 py-4 text-[15px] font-bold text-white shadow-lg shadow-teal-600/30 transition-transform active:scale-[0.98] hover:bg-teal-700"
-          >
-            <Plus size={18} />
-            Registrar Contribuição
-          </button>
-        )}
+        <div className={`grid gap-2.5 ${!isCompleted && saved > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {!isCompleted && (
+            <button
+              type="button"
+              onClick={() => {
+                vibrate([5])
+                setContribMode('deposit')
+                setShowContributionModal(true)
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-[22px] bg-teal-600 px-3 py-3.5 text-[14px] font-semibold text-white shadow-lg shadow-teal-600/25 transition-transform active:scale-[0.98] hover:bg-teal-700"
+            >
+              <Plus size={17} />
+              <span>Contribuir</span>
+            </button>
+          )}
+          {saved > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                vibrate([5])
+                setContribMode('withdraw')
+                setShowContributionModal(true)
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-[22px] border border-amber-500/35 bg-amber-50 px-3 py-3.5 text-[14px] font-semibold text-amber-800 transition-transform active:scale-[0.98] dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300"
+            >
+              <ArrowDown size={17} />
+              <span>Retirar</span>
+            </button>
+          )}
+        </div>
 
         <SurfaceCard className="p-6">
           <div className="mb-4 flex items-center justify-between">
@@ -736,7 +784,7 @@ const formatCurrency = (val: number) =>
                     </div>
 
                     <p
-                      className={`flex-shrink-0 text-[15px] font-black ${
+                      className={`flex-shrink-0 text-[15px] font-bold ${
                         isIncome ? 'text-emerald-600' : 'text-red-500'
                       }`}
                     >
@@ -801,6 +849,8 @@ const formatCurrency = (val: number) =>
         contribDate={contribDate}
         contribNote={contribNote}
         contribAmountNum={contribAmountNum}
+        mode={contribMode}
+        maxWithdraw={saved}
         onClose={() => setShowContributionModal(false)}
         onAmountChange={handleContribAmountChange}
         onDateChange={setContribDate}

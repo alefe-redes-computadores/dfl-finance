@@ -34,6 +34,7 @@ export function getContactRelationshipType(
     explicit === 'both' || explicit === 'other'
   ) return explicit
 
+  if (contact?.type === 'client') return 'customer'
   if (contact?.type === 'customer' || contact?.type === 'supplier' || contact?.type === 'both') {
     return contact.type
   }

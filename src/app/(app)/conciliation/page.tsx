@@ -8,7 +8,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import {
   AlertCircle,
   ArrowDownRight,
-  ArrowLeft,
   ArrowUpRight,
   CalendarDays,
   Check,
@@ -25,6 +24,8 @@ import {
   WalletCards,
   X,
 } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { db } from '@/lib/db'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useContext_ } from '@/components/ContextToggle'
@@ -38,6 +39,7 @@ import Skeleton from '@/components/Skeleton'
 import { belongsInFinancialInbox, inboxState, pendingDueDate, needsFinancialReview, financialReviewReason } from '@/lib/inboxPolicy'
 import { filterConciliationView, type InboxDirection } from '@/lib/conciliationViewPolicy'
 import { sortConciliationView, type InboxSort } from '@/lib/conciliationViewSort'
+import { StatementConciliationPanel } from '@/components/StatementConciliationPanel'
 
 function safeNum(value: unknown) {
   const parsed = Number(value)
@@ -91,6 +93,7 @@ export default function ConciliationPage() {
   const { user } = useAuth()
   const { context, appMode } = useContext_()
   const effectiveContext = appMode === 'personal_only' ? 'personal' : context
+  const [activeTab, setActiveTab] = useState<'inbox' | 'statement'>('inbox')
   const { showToast } = useToast()
   const { light, success, error: errorHaptic } = useHapticFeedback()
   const [processingId, setProcessingId] = useState<string | null>(null)
@@ -260,38 +263,68 @@ export default function ConciliationPage() {
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] bg-[#f6f7f8] px-4 pt-6 dark:bg-slate-950">
+      <div className="min-h-[100dvh] bg-[#F7F6F2] px-4 pt-6 dark:bg-[#0E151B]">
         <Skeleton count={6} />
       </div>
     )
   }
 
   return (
-    <div className="mx-auto min-h-[100dvh] max-w-md bg-[#f6f7f8] pb-28 transition-colors dark:bg-slate-950">
-      <header className="sticky top-0 z-30 border-b border-black/5 bg-[#f6f7f8]/92 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-white/5 dark:bg-slate-950/92">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => router.push('/more')}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] border border-black/5 bg-white text-gray-600 active:scale-95 dark:border-white/5 dark:bg-slate-900 dark:text-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 touch-manipulation"
-           type="button" aria-label="Voltar para Mais opções" title="Voltar para Mais opções">
-            <ArrowLeft size={19} />
-          </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-[20px] font-black tracking-tight text-gray-900 dark:text-white">
-              Inbox financeira
-            </h1>
-            <p className="text-[11px] font-medium text-gray-400">
-              Revise o que precisa da sua decisão
-            </p>
-          </div>
-          <div className="flex h-10 min-w-10 items-center justify-center rounded-[16px] bg-sky-50 px-3 text-[12px] font-black text-sky-700 dark:bg-sky-500/10 dark:text-sky-400">
+    <div className="mx-auto min-h-[100dvh] max-w-md bg-[#F7F6F2] pb-28 transition-colors dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Inbox financeira"
+        subtitle="Revise pendências e confirmações · extrato bancário em Importar"
+        onBack={() => router.push('/more')}
+        backLabel="Voltar para Mais opções"
+        certimHref="/search"
+        rightSlot={
+          <div className="flex h-10 min-w-10 items-center justify-center rounded-[14px] bg-emerald-500/10 px-3 text-[12px] font-semibold text-emerald-700 dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]">
             {transactions.length}
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      <main className="space-y-4 px-4 pt-4">
-        <section aria-label="Encontrar pendências" className="rounded-2xl border border-gray-100 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+      <main className="space-y-4 px-4 pt-3">
+        <div role="tablist" aria-label="Modo de conciliação" className="grid grid-cols-2 gap-1.5 rounded-[16px] bg-black/5 p-1 dark:bg-white/5">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'inbox'}
+            onClick={() => setActiveTab('inbox')}
+            className={`min-h-10 rounded-[12px] text-[12px] font-semibold transition ${
+              activeTab === 'inbox'
+                ? 'bg-white text-slate-900 shadow-sm dark:bg-[#131C24] dark:text-[#F3F5F7]'
+                : 'text-slate-500 dark:text-[#9DB4CA]'
+            }`}
+          >
+            Inbox ({transactions.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'statement'}
+            onClick={() => setActiveTab('statement')}
+            className={`min-h-10 rounded-[12px] text-[12px] font-semibold transition ${
+              activeTab === 'statement'
+                ? 'bg-white text-emerald-700 shadow-sm dark:bg-[#131C24] dark:text-[#50C9A0]'
+                : 'text-slate-500 dark:text-[#9DB4CA]'
+            }`}
+          >
+            Extrato × Lançamentos
+          </button>
+        </div>
+
+        {activeTab === 'statement' ? (
+          <StatementConciliationPanel />
+        ) : (
+        <>
+        <CertimContextualCard
+          form={transactions.length > 0 ? 'contextual' : 'silent'}
+          title={transactions.length > 0 ? `${transactions.length} lançamento(s) aguardando revisão` : undefined}
+          evidence={transactions.length > 0 ? 'Revise categoria, conta e descrição antes de confirmar. Nada é alterado automaticamente.' : undefined}
+        />
+        <section aria-label="Encontrar pendências" className="rounded-2xl border border-black/5 bg-white p-3 dark:border-white/10 dark:bg-[#131C24]">
           <label htmlFor="conciliation-search" className="text-[11px] font-bold text-gray-600 dark:text-slate-300">
             Buscar nesta Inbox
           </label>
@@ -354,7 +387,7 @@ export default function ConciliationPage() {
                 <Inbox size={21} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-black text-gray-900 dark:text-white">O que precisa de você</p>
+                <p className="text-[14px] font-bold text-gray-900 dark:text-white">O que precisa de você</p>
                 <p className="mt-0.5 text-[11px] leading-4 text-gray-400">
                   WhatsApp, comprovantes, importações e pendências atuais ficam aqui. O futuro confirmado continua no planejamento. Importações futuras também pedem revisão aqui.
                 </p>
@@ -374,20 +407,20 @@ export default function ConciliationPage() {
                   className={`min-w-0 rounded-[17px] p-3 text-left active:scale-[0.98] ${cls}`}
                 >
                   <Icon size={16} />
-                  <p className="mt-2 text-[19px] font-black leading-none">{value}</p>
-                  <p className="mt-1 truncate text-[9px] font-black uppercase tracking-wide opacity-70">{label}</p>
+                  <p className="mt-2 text-[19px] font-bold leading-none">{value}</p>
+                  <p className="mt-1 truncate text-[9px] font-bold uppercase tracking-wide opacity-70">{label}</p>
                 </button>
               ))}
             </div>
 
             <div className="mt-3 grid grid-cols-2 gap-2">
               <div className="min-w-0 rounded-[17px] border border-red-100 bg-red-50/40 p-3 dark:border-red-500/10 dark:bg-red-500/5">
-                <p className="text-[9px] font-black uppercase tracking-wide text-red-500/70">A pagar</p>
-                <p className="mt-1 truncate text-[13px] font-black text-red-600 dark:text-red-400">{formatMoney(stats.payable)}</p>
+                <p className="text-[9px] font-bold uppercase tracking-wide text-red-500/70">A pagar</p>
+                <p className="mt-1 truncate text-[13px] font-bold text-red-600 dark:text-red-400">{formatMoney(stats.payable)}</p>
               </div>
               <div className="min-w-0 rounded-[17px] border border-emerald-100 bg-emerald-50/40 p-3 dark:border-emerald-500/10 dark:bg-emerald-500/5">
-                <p className="text-[9px] font-black uppercase tracking-wide text-emerald-600/70">A receber</p>
-                <p className="mt-1 truncate text-[13px] font-black text-emerald-700 dark:text-emerald-400">{formatMoney(stats.receivable)}</p>
+                <p className="text-[9px] font-bold uppercase tracking-wide text-emerald-600/70">A receber</p>
+                <p className="mt-1 truncate text-[13px] font-bold text-emerald-700 dark:text-emerald-400">{formatMoney(stats.receivable)}</p>
               </div>
             </div>
           </div>
@@ -420,7 +453,7 @@ export default function ConciliationPage() {
             <div className="flex h-14 w-14 items-center justify-center rounded-[20px] bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
               <Check size={24} />
             </div>
-            <h2 className="mt-4 text-[16px] font-black text-gray-900 dark:text-white">
+            <h2 className="mt-4 text-[16px] font-bold text-gray-900 dark:text-white">
               {transactions.length === 0 ? 'Inbox em dia' : 'Nenhum resultado para os filtros'}
             </h2>
             <p className="mt-1 max-w-[250px] text-[11px] leading-5 text-gray-400">
@@ -477,7 +510,7 @@ export default function ConciliationPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="truncate text-[13px] font-black text-gray-900 dark:text-white">
+                            <p className="truncate text-[13px] font-bold text-gray-900 dark:text-white">
                               {tx.description || 'Transação sem descrição'}
                             </p>
                             <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[10px] font-semibold text-gray-400">
@@ -489,7 +522,7 @@ export default function ConciliationPage() {
                               </span>
                             </div>
                           </div>
-                          <p className={`shrink-0 text-[14px] font-black ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white'}`}>
+                          <p className={`shrink-0 text-[14px] font-bold ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white'}`}>
                             {formatMoney(safeNum(tx.amount))}
                           </p>
                         </div>
@@ -527,7 +560,7 @@ export default function ConciliationPage() {
                       type="button"
                       onClick={() => openReview(tx)}
                       disabled={busy}
-                      className="flex h-10 items-center justify-center gap-2 rounded-[15px] bg-gray-50 text-[11px] font-black text-gray-600 active:scale-[0.98] disabled:opacity-50 dark:bg-slate-800 dark:text-gray-300"
+                      className="flex h-10 items-center justify-center gap-2 rounded-[15px] bg-gray-50 text-[11px] font-bold text-gray-600 active:scale-[0.98] disabled:opacity-50 dark:bg-slate-800 dark:text-gray-300"
                     >
                       <Pencil size={14} /> Revisar
                     </button>
@@ -535,7 +568,7 @@ export default function ConciliationPage() {
                       type="button"
                       onClick={() => void conciliate(tx)}
                       disabled={busy || inboxState(tx, today).future || !pendingDueDate(tx)}
-                      className="flex h-10 items-center justify-center gap-2 rounded-[15px] bg-gray-900 text-[11px] font-black text-white active:scale-[0.98] disabled:opacity-50 dark:bg-white dark:text-gray-900"
+                      className="flex h-10 items-center justify-center gap-2 rounded-[15px] bg-gray-900 text-[11px] font-bold text-white active:scale-[0.98] disabled:opacity-50 dark:bg-white dark:text-gray-900"
                     >
                       <Check size={14} /> {busy ? 'Conciliando…' : inboxState(tx, today).future ? 'Revisar para planejar' : !pendingDueDate(tx) ? 'Revisar data' : 'Conciliar'}
                     </button>
@@ -559,6 +592,8 @@ export default function ConciliationPage() {
             )}
           </section>
         )}
+        </>
+        )}
       </main>
 
       {review && createPortal(
@@ -577,7 +612,7 @@ export default function ConciliationPage() {
                 <SearchCheck size={20} />
               </div>
               <div className="min-w-0 flex-1">
-                <h2 className="text-[17px] font-black text-gray-900 dark:text-white">Revisar pendência</h2>
+                <h2 className="text-[17px] font-bold text-gray-900 dark:text-white">Revisar pendência</h2>
                 <p className="mt-0.5 text-[11px] leading-4 text-gray-400">
                   Corrija os dados antes de movimentar o saldo.
                 </p>
@@ -593,7 +628,7 @@ export default function ConciliationPage() {
 
             <div className="mt-5 space-y-3">
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-black uppercase tracking-wide text-gray-400">Descrição</span>
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-gray-400">Descrição</span>
                 <input
                   value={review.description}
                   onChange={(e) => setReview({ ...review, description: e.target.value })}
@@ -603,26 +638,26 @@ export default function ConciliationPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="block min-w-0">
-                  <span className="mb-1.5 block text-[10px] font-black uppercase tracking-wide text-gray-400">Valor</span>
+                  <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-gray-400">Valor</span>
                   <div className="relative">
                     <CircleDollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input
                       inputMode="decimal"
                       value={review.amount}
                       onChange={(e) => setReview({ ...review, amount: e.target.value })}
-                      className="h-12 w-full min-w-0 rounded-[17px] border border-gray-200 bg-gray-50 pl-9 pr-3 text-[13px] font-black text-gray-800 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-gray-100"
+                      className="h-12 w-full min-w-0 rounded-[17px] border border-gray-200 bg-gray-50 pl-9 pr-3 text-[13px] font-bold text-gray-800 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-gray-100"
                     />
                   </div>
                 </label>
 
                 <label className="block min-w-0">
-                  <span className="mb-1.5 block text-[10px] font-black uppercase tracking-wide text-gray-400">Data</span>
+                  <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-gray-400">Data</span>
                   <PremiumDateField label="Data da conciliação" value={review.date} onChange={date => setReview({ ...review, date })} />
                 </label>
               </div>
 
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-black uppercase tracking-wide text-gray-400">Conta</span>
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-gray-400">Conta</span>
                 <div className="relative">
                   <Landmark size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <select
@@ -639,7 +674,7 @@ export default function ConciliationPage() {
               </label>
 
               <label className="block">
-                <span className="mb-1.5 block text-[10px] font-black uppercase tracking-wide text-gray-400">Categoria</span>
+                <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-gray-400">Categoria</span>
                 <div className="relative">
                   <WalletCards size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <select
@@ -663,7 +698,7 @@ export default function ConciliationPage() {
                 type="button"
                 disabled={Boolean(processingId)}
                 onClick={() => setReview(null)}
-                className="h-12 rounded-[18px] bg-gray-100 text-[12px] font-black text-gray-600 disabled:opacity-50 dark:bg-slate-800 dark:text-gray-300"
+                className="h-12 rounded-[18px] bg-gray-100 text-[12px] font-bold text-gray-600 disabled:opacity-50 dark:bg-slate-800 dark:text-gray-300"
               >
                 Cancelar
               </button>
@@ -671,7 +706,7 @@ export default function ConciliationPage() {
                 type="button"
                 disabled={Boolean(processingId)}
                 onClick={() => void saveReview()}
-                className="flex h-12 items-center justify-center gap-2 rounded-[18px] bg-teal-600 text-[12px] font-black text-white disabled:opacity-50"
+                className="flex h-12 items-center justify-center gap-2 rounded-[18px] bg-teal-600 text-[12px] font-bold text-white disabled:opacity-50"
               >
                 <Check size={15} /> {processingId ? 'Salvando…' : 'Salvar revisão'}
               </button>
