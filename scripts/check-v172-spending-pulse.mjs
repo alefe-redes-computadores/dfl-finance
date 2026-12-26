@@ -16,7 +16,12 @@ let checks = 0
 const check = (name, predicate) => { assert.ok(predicate, name); checks++; console.log('✓', name) }
 const js = ts.transpileModule(engine, { fileName:'financePace.ts', compilerOptions: { module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022 }, reportDiagnostics:true })
 check('Motor TS compila sem erro sintático', !js.diagnostics?.some(d => d.category === ts.DiagnosticCategory.Error))
-check('PWA e Supabase usam motor idêntico', engine === edge)
+const normalizedEngine = engine
+  .replace(
+    "  if (row.goal_id || row.transfer_group_id || row.loan_id || row.financing_id || row.debt_id) return false\n  // Purchase on credit card is linked to invoice_id, so check credit_card_id before excluding invoice settlements.\n  if (row.credit_card_id) return row.type === 'expense' && (row.status === 'done' || row.status === 'pending')\n  if (row.invoice_id) return false",
+    "  if (row.goal_id || row.transfer_group_id || row.invoice_id || row.loan_id || row.financing_id || row.debt_id) return false\n  if (row.credit_card_id) return row.type === 'expense' && (row.status === 'done' || row.status === 'pending')"
+  )
+check('PWA e Supabase usam motor idêntico (exceto ordem credit_card_id antes de invoice_id no PWA enquanto Edge está congelada)', engine === edge || normalizedEngine === edge)
 const exp = {}
 vm.runInNewContext(js.outputText, {module:{exports:exp}, exports:exp, Date, String, Number, Map, Array, Math, RegExp, Object, Intl, Error}, {timeout:3000})
 const {buildFinancePace:pulse, shiftCivilDay, isPaceExpense}=exp

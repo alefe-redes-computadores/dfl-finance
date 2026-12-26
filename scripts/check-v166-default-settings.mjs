@@ -22,7 +22,7 @@ const cases=[
  ['Central IA com preferência real',page.includes('toggleOption(item.key)')],
  ['Novo cadastro opção padrão',account.includes('Definir como padrão neste contexto')],
  ['Cadastro persiste após conta criada',account.includes('defaultAccountPatch(settings, effectiveContext, newId)')],
- ['Detalhes alterna padrão',detail.includes('☆ Definir como padrão')],
+ ['Detalhes alterna padrão',detail.includes("'Definir como padrão'")],
  ['Lista exibe etiqueta',list.includes('=== defaultAccountId')&&list.includes('>Padrão</span>')],
  ['Transação respeita escolha manual',tx.includes('manualAccountRef.current || creditCardId || accountId')],
  ['Transação usa padrão validado',tx.includes('validDefaultAccountId(settings, effectiveContext, accounts || [])')],

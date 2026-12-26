@@ -116,7 +116,7 @@ const chat=read('src/app/(app)/assistant/chat/page.tsx')
 const ui=read('src/components/FinancialReadOnlyAnswer.tsx')
 const ci=read('.github/workflows/android-build.yml')
 for(const [label,pass] of [
-  ['Pergunta so local se inequivoca',screen.includes('interpretFinancialReadOnlyQuestion(trimmedQuery)')],
+  ['Pergunta so local se inequivoca',screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)') && screen.includes('const effectiveQuery = followUp ? followUp.rewrittenQuery : trimmedQuery')],
   ['Busca preserva motor R429',screen.includes('resolveExtendedFinancialCommands(trimmedQuery)')],
   ['Busca preserva motor R428',screen.includes('isFinancialCommandOnlyQuery(trimmedQuery, commands.map(command => command.id))')],
   ['Busca preserva isolamento R424',screen.includes("if (searchPhase !== 'ready') return []")],
