@@ -58,6 +58,7 @@ import {
   type CertimConversationMemory,
 } from '@/lib/certimConversation'
 import FinancialReadOnlyAnswer from '@/components/FinancialReadOnlyAnswer'
+import { HmlEnvironmentBadge } from '@/components/HmlEnvironmentBadge'
 import { stageAssistantQuestionHandoff } from '@/lib/assistantChatHandoff'
 import { resolveFinancialHelp } from '@/lib/financialCommandHelp'
 import FinancialCommandHelp from '@/components/FinancialCommandHelp'
@@ -691,6 +692,9 @@ export default function Page() {
   return (
     <div className="app-premium-page flex flex-col px-4 pb-5 pt-3">
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col">
+        <div className="mb-1 flex w-full empty:hidden">
+          <HmlEnvironmentBadge className="px-2 py-0.5 text-[10px]" />
+        </div>
         <header className="app-premium-header mb-5">
           <button
             type="button"

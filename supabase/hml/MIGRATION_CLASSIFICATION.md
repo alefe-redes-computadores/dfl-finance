@@ -16,6 +16,8 @@ Este registro separa explicitamente o que pertence **exclusivamente ao ambiente 
   - `public.goals`: adiciona `saved_amount numeric NOT NULL DEFAULT 0`, `category_id uuid`, `description text`
   - `public.credit_cards`: adiciona `brand text`
   - `public.notifications`: adiciona `is_read boolean NOT NULL DEFAULT false`
+- `12_hml_fix_subscriptions_due_day_null.sql` (causa raiz da segunda regressão `FIN-01 P0` na fila de 9 do Muse: `ERROR 23502: null value in column "due_day" of relation "subscriptions"`; aplicada em `lsjlbssmasghzrbfnlkl` com prova `ROLLBACK`: `due_day=15` derivado de `next_due_date`, `due_day=1` fallback, replay idêntico):
+  - Sanitiza `subscriptions.due_day` nulo dentro de `public.dfl_commit_financial_batch`, permitindo drenagem atômica da fila já enfileirada sem limpeza.
 - **Pendente de exportação somente leitura do banco de referência (fora do repositório):**
   - `public.dfl_commercial_import_batch`
   - `public.dfl_commercial_allocate_idempotent`

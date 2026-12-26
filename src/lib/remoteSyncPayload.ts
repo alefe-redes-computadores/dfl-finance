@@ -142,5 +142,13 @@ export function sanitizeRemotePayload(
     if (result.remaining_amount != null) result.outstanding_balance = result.remaining_amount
     if (result.description) result.name = result.description
   }
+  if (table === 'subscriptions') {
+    const rawDue = result.due_day
+    if (rawDue === null || rawDue === undefined || rawDue === '' || !Number.isFinite(Number(rawDue))) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(result.next_due_date || ''))
+      const day = m ? Number(m[3]) : 1
+      result.due_day = day >= 1 && day <= 31 ? day : 1
+    }
+  }
   return result
 }

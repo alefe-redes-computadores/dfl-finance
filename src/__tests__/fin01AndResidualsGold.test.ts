@@ -73,4 +73,28 @@ describe('FIN-01 P0 / FIN-22 / FIN-25 / defaultAccount regression guards', () =>
     expect(searchSrc).toContain('followUp?.targetContext')
     expect(searchSrc).toContain('setContext(followUp.targetContext!)')
   })
+
+  test('FIN-01 Delta 12: sanitizeRemotePayload derives subscriptions.due_day instead of sending null', () => {
+    const { sanitizeRemotePayload } = require('@/lib/remoteSyncPayload')
+    const withDate = sanitizeRemotePayload(
+      { name: 'Test', due_day: null, next_due_date: '2027-01-15' },
+      'sub-1',
+      'user-1',
+      'subscriptions'
+    )
+    expect(withDate.due_day).toBe(15)
+    const noDate = sanitizeRemotePayload(
+      { name: 'Test', due_day: null, next_due_date: null },
+      'sub-2',
+      'user-1',
+      'subscriptions'
+    )
+    expect(noDate.due_day).toBe(1)
+  })
+
+  test('FIN-34: debts/details only displays Quitado when isPaid is true', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/debts/details/page.tsx'), 'utf8')
+    expect(src).toContain('Em aberto · sem vencimento')
+    expect(src).toContain(': isPaid ?')
+  })
 })

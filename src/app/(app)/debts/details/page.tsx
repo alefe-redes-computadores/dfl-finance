@@ -995,9 +995,13 @@ function DebtDetailContent() {
                 <Calendar size={12} />
                 Vence {format(new Date(`${debt.due_date}T12:00:00`), 'dd/MM')}
               </span>
-            ) : (
-              <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+            ) : isPaid ? (
+              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                 Quitado
+              </span>
+            ) : (
+              <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                Em aberto · sem vencimento
               </span>
             )}
           </div>

@@ -149,7 +149,7 @@ function NewSubscriptionContent() {
         due_day:
           derivedDueDay ??
           subscription?.due_day ??
-          null,
+          1,
         payment_method: paymentMethod.trim() || null,
         notes: notes.trim() || null,
         status,
