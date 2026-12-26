@@ -97,4 +97,14 @@ describe('FIN-01 P0 / FIN-22 / FIN-25 / defaultAccount regression guards', () =>
     expect(src).toContain('Em aberto · sem vencimento')
     expect(src).toContain(': isPaid ?')
   })
+
+  test('FIN-35: goals/details supports virtual deposit and withdraw with affects_balance false and excludes both from revenue/expense', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/goals/details/page.tsx'), 'utf8')
+    expect(src).toContain("setContribMode('withdraw')")
+    expect(src).toContain('affects_balance: false')
+    expect(src).toContain("type: isWithdraw ? 'expense' : 'income'")
+    const { isRealizedFinancialTransaction } = require('@/lib/financialMetrics')
+    expect(isRealizedFinancialTransaction({ type: 'income', status: 'done', goal_id: 'g-1', amount: 100 })).toBe(false)
+    expect(isRealizedFinancialTransaction({ type: 'expense', status: 'done', goal_id: 'g-1', amount: 40 })).toBe(false)
+  })
 })
