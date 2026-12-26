@@ -286,7 +286,10 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     const aTop = answerFinancialReadOnlyQuestion(qTop!, txs as any, cats, 'dfl')
     expect(aTop.state).toBe('ready')
     expect(aTop.category).toBe('Alimentação')
-    expect(aTop.expense).toBe(120.5)
+    // GOLD-F10: top-category now returns full period expense total + itemized category breakdown
+    expect(aTop.expense).toBe(200.75)
+    expect(aTop.breakdown?.[0]?.name).toBe('Alimentação')
+    expect(aTop.breakdown?.[0]?.amount).toBe(120.5)
 
     // 2. Category continuity across follow-ups and context switch
     let mem = rememberCertimTurn(initialCertimMemory('dfl'), 'quanto gastei com alimentação este mês', 'dfl')
@@ -396,9 +399,23 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     expect(withFuture.availableLimit).toBe(640.5)
     expect(withFuture.isHighUtilization).toBe(true)
 
-    // GF02: natural projection and category phrasings resolve locally (never null)
+    // GF01/GOLD-F09 Scenario D: Pending PJ installment with affects_balance=true MUST NOT produce false R$ 0,00
+    const pjFutureInstallments = [
+      { id: 'pj-jan-2', credit_card_id: 'pj-card', invoice_id: null, type: 'expense', status: 'pending', affects_balance: true, date: '2027-01-03', amount: 450 },
+      { id: 'pj-feb-3', credit_card_id: 'pj-card', invoice_id: null, type: 'expense', status: 'pending', affects_balance: true, date: '2027-02-03', amount: 450 },
+      { id: 'pj-settled', credit_card_id: 'pj-card', invoice_id: null, type: 'expense', status: 'done', affects_balance: true, date: '2026-12-02', amount: 99.9 },
+    ]
+    const futureSnap = getCardLimitSnapshot(pjCard, pjFutureInstallments, [], new Date(2027, 0, 15, 12), refDate)
+    expect(futureSnap.currentInvoiceAmount).toBe(450)
+    expect(futureSnap.futureExposure).toBe(450)
+    expect(futureSnap.committedLimit).toBe(900)
+
+    // GF02/GOLD-F10: natural projection and category phrasings resolve locally (never null)
     expect(interpretFinancialReadOnlyQuestion('quanto gastei por categoria este mês', refDate)?.kind).toBe('top-category')
-    expect(interpretFinancialReadOnlyQuestion('projeção de fechamento do mês', refDate)?.kind).toBe('flow')
+    expect(interpretFinancialReadOnlyQuestion('quais meus gastos por categoria?', refDate)?.kind).toBe('top-category')
+    // Upgraded from generic 'flow' to explicit 'projection' kind with linear methodology
+    expect(interpretFinancialReadOnlyQuestion('projeção de fechamento do mês', refDate)?.kind).toBe('projection')
+    expect(interpretFinancialReadOnlyQuestion('como vai fechar o mês?', refDate)?.kind).toBe('projection')
 
     // GF06: zero contradiction when online queue is empty with server ACK timestamp
     const trust = homeTrustSignal({

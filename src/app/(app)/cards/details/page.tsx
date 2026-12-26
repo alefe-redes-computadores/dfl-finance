@@ -322,6 +322,34 @@ function CardDetailContent() {
 
   const futureExposure = limitSnapshot?.futureExposure ?? 0
 
+  const todayIso = useMemo(() => format(new Date(), 'yyyy-MM-dd'), [])
+  const isFutureCycle = Boolean(
+    cycleSnapshot?.billingCycle?.closingDate &&
+      cycleSnapshot.billingCycle.closingDate > todayIso
+  )
+  const invoiceHeading = useMemo(() => {
+    if (cycleSnapshot?.status === 'paid') return 'Fatura paga'
+    if (cycleSnapshot?.status === 'overdue') return 'Fatura vencida'
+    if (isFutureCycle) return 'Próxima fatura'
+    return 'Fatura atual'
+  }, [cycleSnapshot?.status, isFutureCycle])
+
+  const transactionsSumCents = useMemo(
+    () =>
+      transactions.reduce(
+        (sum: number, tx: any) =>
+          tx?.type === 'expense'
+            ? sum + Math.round((Number(tx.amount) || 0) * 100)
+            : sum,
+        0
+      ),
+    [transactions]
+  )
+  const unitemizedDiffCents = Math.max(
+    0,
+    Math.round((Number(totalFatura) || 0) * 100) - transactionsSumCents
+  )
+
   const isNearLimit = limitPercent >= 90
   const brandLabel = useMemo(() => getBrandLabel(card?.brand || null), [card?.brand])
   const monthLabel = useMemo(
@@ -527,19 +555,24 @@ function CardDetailContent() {
             <div className="mb-3 flex items-end justify-between gap-4">
               <div>
                 <p className="mb-1 text-[12px] font-medium text-gray-500 dark:text-gray-400">
-                  Fatura atual
+                  {invoiceHeading}
                 </p>
                 <p className="leading-none text-[26px] font-bold tracking-tight text-gray-900 dark:text-gray-100">
                   {formatCurrency(totalFatura)}
                 </p>
                 {cycleSnapshot?.status === 'paid' && (
                   <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                    Fatura paga
+                    Quitada
                   </p>
                 )}
                 {cycleSnapshot?.status === 'overdue' && (
                   <p className="mt-1 text-[11px] font-semibold text-red-500 dark:text-red-400">
-                    Fatura vencida
+                    Vencida
+                  </p>
+                )}
+                {cycleSnapshot?.status === 'open' && isFutureCycle && (
+                  <p className="mt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    Em formação
                   </p>
                 )}
               </div>
@@ -563,7 +596,7 @@ function CardDetailContent() {
 
             <div className="mt-2 flex items-center justify-between gap-3">
               <span className={`text-[12px] font-semibold ${limitColor.text}`}>
-                {limitPercent.toFixed(0)}% utilizado
+                {limitPercent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% utilizado
               </span>
 
               {available > 0 ? (
@@ -600,7 +633,8 @@ function CardDetailContent() {
           </div>
 
           {openFatura > 0 &&
-            cycleSnapshot?.status !== 'paid' && (
+            cycleSnapshot?.status !== 'paid' &&
+            !isFutureCycle && (
             <button
               onClick={() => {
                 vibrate([10])
@@ -616,6 +650,8 @@ function CardDetailContent() {
 
         <div className="flex items-center justify-center gap-3 py-1">
           <button
+            type="button"
+            aria-label="Mês anterior"
             onClick={() => {
               vibrate([5])
               setCurrentMonth((prev) => addMonths(prev, -1))
@@ -632,6 +668,8 @@ function CardDetailContent() {
           </div>
 
           <button
+            type="button"
+            aria-label="Próximo mês"
             onClick={() => {
               vibrate([5])
               setCurrentMonth((prev) => addMonths(prev, 1))
@@ -657,16 +695,21 @@ function CardDetailContent() {
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gray-50 dark:bg-slate-700/50">
                 <CreditCard size={20} className="text-gray-400" />
               </div>
-              <p className="text-[13px] font-medium text-gray-400 dark:text-gray-500">
-                Nenhuma transação neste período.
+              <p className="text-[13px] font-medium text-gray-500 dark:text-gray-400">
+                {cycleSnapshot?.status === 'paid'
+                  ? 'Fatura histórica paga (sem lançamentos detalhados nesta base).'
+                  : unitemizedDiffCents > 0
+                    ? 'Fatura registrada sem itens individuais vinculados.'
+                    : 'Nenhuma transação neste período.'}
               </p>
             </div>
           ) : (
             <div className="space-y-2">
               {transactions.map((tx: any) => {
                 const isPending =
+                  cycleSnapshot?.status !== 'paid' &&
                   tx.type === 'expense' &&
-                  tx.affects_balance !== true
+                  !(tx.affects_balance === true && tx.status === 'done')
 
                 return (
                   <button
@@ -712,6 +755,31 @@ function CardDetailContent() {
                   </button>
                 )
               })}
+            </div>
+          )}
+
+          {totalFatura > 0 && (
+            <div className="mt-4 space-y-2 border-t border-gray-100 pt-4 text-[12px] dark:border-slate-700/60">
+              {transactions.length > 0 && (
+                <div className="flex items-center justify-between text-gray-500 dark:text-gray-400">
+                  <span>Itens listados ({transactions.length})</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatCurrency(transactionsSumCents / 100)}
+                  </span>
+                </div>
+              )}
+              {unitemizedDiffCents > 0 && (
+                <div className="flex items-center justify-between text-amber-700 dark:text-amber-300">
+                  <span>Saldo anterior / itens não detalhados</span>
+                  <span className="font-semibold tabular-nums">
+                    {formatCurrency(unitemizedDiffCents / 100)}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between pt-1 text-[13px] font-bold text-gray-900 dark:text-gray-100">
+                <span>Total reconciliado</span>
+                <span className="tabular-nums">{formatCurrency(totalFatura)}</span>
+              </div>
             </div>
           )}
         </div>

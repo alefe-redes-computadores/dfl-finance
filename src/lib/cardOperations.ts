@@ -163,10 +163,22 @@ export interface OpenCardInvoiceSnapshot {
   transactionIds: string[]
 }
 
+export const isCardExpenseSettled = (
+  transaction: any,
+  paidInvoiceIds?: Set<string>
+): boolean => {
+  if (!transaction) return false
+  if (transaction.invoice_id && paidInvoiceIds?.has(String(transaction.invoice_id))) {
+    return true
+  }
+  return transaction.affects_balance === true && transaction.status === 'done'
+}
+
 export const getOpenCardInvoiceSnapshot = (
   card: any,
   transactions: any[],
-  referenceDate: Date
+  referenceDate: Date,
+  invoices: any[] = []
 ): OpenCardInvoiceSnapshot => {
   const billingCycle =
     getCardBillingCycleForMonth(
@@ -174,25 +186,48 @@ export const getOpenCardInvoiceSnapshot = (
       referenceDate
     )
 
+  const paidInvoiceIds = new Set<string>()
+  const invoiceClosingById = new Map<string, string>()
+  for (const inv of invoices || []) {
+    if (!inv || inv.credit_card_id !== card.id) continue
+    if (inv.id && inv.closing_date) {
+      invoiceClosingById.set(String(inv.id), String(inv.closing_date).slice(0, 10))
+    }
+    if (inv.status === 'paid' && inv.id) {
+      paidInvoiceIds.add(String(inv.id))
+    }
+  }
+
   const openTransactions =
     transactions.filter(
-      (transaction: any) =>
-        transaction.credit_card_id === card.id &&
-        transaction.type === 'expense' &&
-        transaction.affects_balance !== true &&
-        isTransactionInCardCycle(
+      (transaction: any) => {
+        if (
+          transaction.credit_card_id !== card.id ||
+          transaction.type !== 'expense' ||
+          isCardExpenseSettled(transaction, paidInvoiceIds)
+        ) {
+          return false
+        }
+        const linkedClosing = transaction.invoice_id
+          ? invoiceClosingById.get(String(transaction.invoice_id))
+          : null
+        if (linkedClosing) {
+          return linkedClosing === billingCycle.closingDate
+        }
+        return isTransactionInCardCycle(
           card,
           transaction.date,
           billingCycle.closingDate
         )
+      }
     )
 
   return {
     amount: openTransactions.reduce(
       (sum: number, transaction: any) =>
-        sum + safeNum(transaction.amount),
+        sum + Math.round(safeNum(transaction.amount) * 100),
       0
-    ),
+    ) / 100,
     billingCycle,
     transactionIds:
       openTransactions
@@ -247,7 +282,8 @@ export const getCardCycleFinancialSnapshot = (
     getOpenCardInvoiceSnapshot(
       card,
       transactions,
-      referenceDate
+      referenceDate,
+      invoices
     )
 
   const invoice =
@@ -337,7 +373,7 @@ export const getCardOutstandingExposure = (
       (transaction: any) =>
         transaction.credit_card_id === card.id &&
         transaction.type === 'expense' &&
-        transaction.affects_balance !== true
+        !isCardExpenseSettled(transaction)
     )
     .reduce(
       (sum: number, transaction: any) =>
@@ -408,8 +444,8 @@ export const getCardLimitSnapshot = (
     }
   }
   for (const tx of transactions || []) {
-    if (!tx || tx.credit_card_id !== card?.id || tx.type !== 'expense' || tx.affects_balance === true) continue
-    if (tx.invoice_id && paidInvoiceIds.has(String(tx.invoice_id))) continue
+    if (!tx || tx.credit_card_id !== card?.id || tx.type !== 'expense') continue
+    if (isCardExpenseSettled(tx, paidInvoiceIds)) continue
     const closing = (tx.invoice_id && invoiceClosingById.get(String(tx.invoice_id)))
       || (tx.date ? getCardBillingCycleForMonth(card, toCivilDate(tx.date) || referenceDate).closingDate : currentClosing)
     if (paidClosings.has(closing)) continue

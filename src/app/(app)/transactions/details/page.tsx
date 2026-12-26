@@ -1259,6 +1259,93 @@ function EditTransactionContent() {
 
   if (isTransfer && id && !isNew) return <TransferMovementDetails key={id} transactionId={id} />
 
+  if (tx && tx.goal_id && !isNew) {
+    const isContribution = tx.type === 'income'
+    const goalAmount = Number(tx.amount || 0).toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+    const formattedDate = tx.date
+      ? new Date(`${String(tx.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR', {
+          day: '2-digit',
+          month: 'long',
+          year: 'numeric',
+        })
+      : '—'
+    return (
+      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] font-sans pb-28 px-4">
+        <div className="app-topbar -mx-4 px-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              aria-label="Voltar"
+              onClick={() => router.replace('/transactions')}
+              className="h-10 w-10 rounded-full flex items-center justify-center text-gray-800 dark:text-gray-200 active:scale-95 transition-transform"
+            >
+              <ChevronLeft size={22} />
+            </button>
+            <h1 className="text-[18px] font-bold text-gray-900 dark:text-white">
+              {isContribution ? 'Contribuição de meta' : 'Retirada de meta'}
+            </h1>
+            <div className="w-10" />
+          </div>
+        </div>
+
+        <section className="mt-4 rounded-3xl border border-[#0F766E]/20 bg-white p-6 shadow-sm dark:border-[#50C9A0]/25 dark:bg-[#131C24]">
+          <span className="inline-flex items-center rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]">
+            Reserva virtual · Sem movimentação de caixa
+          </span>
+          <p className="mt-4 text-3xl font-bold tabular-nums text-[#0F766E] dark:text-[#50C9A0]">
+            R$ {goalAmount}
+          </p>
+          <p className="mt-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+            {tx.description || (isContribution ? 'Contribuição para meta' : 'Retirada de meta')}
+          </p>
+
+          <dl className="mt-5 space-y-3 border-t border-gray-100 pt-4 text-sm dark:border-white/10">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-gray-500 dark:text-gray-400">Meta vinculada</dt>
+              <dd className="text-right font-semibold text-gray-900 dark:text-white">
+                {linkedGoalName || 'Meta financeira'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-gray-500 dark:text-gray-400">Tipo</dt>
+              <dd className="font-semibold text-gray-900 dark:text-white">
+                {isContribution ? 'Contribuição' : 'Retirada'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-gray-500 dark:text-gray-400">Data</dt>
+              <dd className="font-semibold text-gray-900 dark:text-white">{formattedDate}</dd>
+            </div>
+          </dl>
+
+          <p className="mt-5 rounded-2xl bg-[#F7F6F2] p-3.5 text-xs leading-5 text-gray-600 dark:bg-[#0E151B] dark:text-gray-300">
+            Esta movimentação não entra em receitas, despesas, saldo em caixa ou orçamento realizado. Para ajustar ou remover esta reserva mantendo o histórico consistente, gerencie diretamente pela meta.
+          </p>
+
+          <div className="mt-5 flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => router.push(`/goals/details?id=${encodeURIComponent(String(tx.goal_id))}`)}
+              className="w-full min-h-12 rounded-2xl bg-[#0F766E] px-4 text-sm font-semibold text-white active:scale-[0.98] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+            >
+              Gerenciar meta
+            </button>
+            <button
+              type="button"
+              onClick={() => router.replace('/transactions')}
+              className="w-full min-h-11 rounded-2xl border border-black/10 px-4 text-sm font-semibold text-gray-700 active:scale-[0.98] dark:border-white/15 dark:text-gray-200"
+            >
+              Voltar ao extrato
+            </button>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
   return (
     <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] font-sans pb-36 relative transition-colors duration-300">
       {/* HEADER */}

@@ -54,6 +54,10 @@ import {
   type AssistantErrorCode,
   type FinancialAssistantContext,
 } from '@/lib/services/chatService'
+import {
+  answerFinancialReadOnlyQuestion,
+  interpretFinancialReadOnlyQuestion,
+} from '@/lib/financialReadOnlyQuestions'
 
 interface Message {
   id: string
@@ -576,18 +580,19 @@ function AssistantChatContent() {
       return
     }
 
-    if (!aiEnabled) {
+    const userMessage = input.trim()
+    const localQuestion = interpretFinancialReadOnlyQuestion(userMessage)
+
+    if (!aiEnabled && !localQuestion) {
       errorHaptic()
 
       showToast(
-        'Ative o Chat inteligente nas configurações para conversar.',
+        'Ative o Chat inteligente nas configurações para perguntas abertas.',
         'warning'
       )
 
       return
     }
-
-    const userMessage = input.trim()
 
     setInput('')
     setFailedRequest(false)
@@ -620,6 +625,61 @@ function AssistantChatContent() {
       ] as Message[]
 
       setMessages(history)
+
+      if (localQuestion) {
+        const answer = answerFinancialReadOnlyQuestion(
+          localQuestion,
+          (tx.data || []) as any[],
+          (categories.data || []) as any[],
+          effectiveContext as 'dfl' | 'personal'
+        )
+        const brl = (v: number) =>
+          `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        const lines: string[] = [`**${answer.title}** (${effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'})`, answer.detail]
+        if (answer.state === 'ready') {
+          if (answer.breakdown && answer.breakdown.length > 0) {
+            lines.push('')
+            lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+            for (const item of answer.breakdown) {
+              lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
+            }
+          } else if (localQuestion.kind === 'projection') {
+            lines.push('')
+            lines.push(`- Despesas projetadas: **${brl(answer.expense)}**`)
+            lines.push(`- Receitas projetadas: **${brl(answer.income)}**`)
+            lines.push(`- Saldo projetado: **${brl(answer.net)}**`)
+            lines.push(`- Base: ${answer.count} lançamento${answer.count === 1 ? '' : 's'} realizado${answer.count === 1 ? '' : 's'} local${answer.count === 1 ? '' : 'is'}.`)
+          } else if (localQuestion.kind === 'income') {
+            lines.push('')
+            lines.push(`Total de receitas: **${brl(answer.income)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+          } else if (localQuestion.kind === 'flow') {
+            lines.push('')
+            lines.push(`- Receitas: **${brl(answer.income)}**`)
+            lines.push(`- Despesas: **${brl(answer.expense)}**`)
+            lines.push(`- Saldo líquido: **${brl(answer.net)}**`)
+          } else {
+            lines.push('')
+            lines.push(`Total${answer.category ? ` em ${answer.category}` : ''}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+          }
+        }
+        lines.push('')
+        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini)._')
+
+        const assistantPayload = {
+          id: crypto.randomUUID(),
+          user_id: user.id,
+          session_id: currentSessionId,
+          role: 'assistant' as const,
+          content: lines.join('\n'),
+          created_at: new Date().toISOString(),
+          sync_status: 'pending',
+          sync_attempts: 0,
+        }
+        await persistMessage(assistantPayload)
+        setMessages([...history, assistantPayload] as Message[])
+        success()
+        return
+      }
 
       await requestAssistant(
         history,
@@ -1075,7 +1135,7 @@ function AssistantChatContent() {
               }`}
             />
             <span className="truncate">
-              Gemini + inteligência financeira do DFL
+              Certim local + Gemini opcional
             </span>
           </span>
 
@@ -1086,7 +1146,7 @@ function AssistantChatContent() {
                 : 'text-gray-500 dark:text-gray-400'
             }`}
           >
-            {isSending ? 'Analisando…' : 'Pronto'}
+            {isSending ? 'Analisando…' : 'Certim local'}
           </span>
         </div>
 

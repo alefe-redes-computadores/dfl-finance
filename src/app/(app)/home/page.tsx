@@ -276,13 +276,23 @@ function HomeContent() {
 
   useEffect(() => {
     if (user?.id && isOnline && isClient && !syncAttempted) {
+      const storageKey = `dfl_home_last_autosync_${user.id}`
+      const lastSyncAt = Number(window.sessionStorage.getItem(storageKey) || 0)
+      const isFresh = lastSyncAt > 0 && Date.now() - lastSyncAt < 60_000
+      if (isFresh && pendingCount === 0) {
+        setSyncAttempted(true)
+        return
+      }
       /*
        * V68: não esperamos 1,5 s para validar o número mais crítico.
        * accounts reconcilia primeiro; o sync completo continua depois.
        */
       reconcileBalance()
         .then(() => forceSync({ silentSuccess: true }))
-        .then(() => setSyncAttempted(true))
+        .then(() => {
+          window.sessionStorage.setItem(storageKey, String(Date.now()))
+          setSyncAttempted(true)
+        })
         .catch((err) => {
           console.error('Home: erro na sincronização de abertura:', err)
           setSyncAttempted(true)
@@ -293,6 +303,7 @@ function HomeContent() {
     isOnline,
     isClient,
     syncAttempted,
+    pendingCount,
     reconcileBalance,
     forceSync,
   ])
@@ -2429,6 +2440,7 @@ function HomeContent() {
                 ) : (
                   recentTransactions.map((tx: any, index: number) => {
                     const isPending = tx.status === "pending";
+                    const isVirtualReserve = Boolean(tx.goal_id);
                     const IconComp = tx.type === "transfer" ? ArrowRightLeft : getDynamicIcon(tx.categories?.icon);
 
                     const attachmentIcon = getAttachmentIcon(tx.receipt_url);
@@ -2440,7 +2452,11 @@ function HomeContent() {
                     let amountPrefix = "";
                     let defaultName = "Transação";
 
-                    if (isIncome) {
+                    if (isVirtualReserve) {
+                      amountColorClass = "text-[#0F766E] dark:text-[#50C9A0]";
+                      amountPrefix = "";
+                      defaultName = "Reserva de meta";
+                    } else if (isIncome) {
                       amountColorClass = "text-emerald-600 dark:text-emerald-400";
                       amountPrefix = "+";
                       defaultName = "Receita";
@@ -2464,7 +2480,7 @@ function HomeContent() {
                         key={tx.id}
                         onClick={() => goToTransaction(tx.id)}
                         className={`flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer transition-colors active:bg-gray-100 hover:bg-gray-50 dark:hover:bg-slate-700/50 ${
-                          isPending ? "bg-amber-50/50 dark:bg-amber-900/10" : ""
+                          isPending ? "bg-amber-50/50 dark:bg-amber-900/10" : isVirtualReserve ? "bg-[#0F766E]/[0.04] dark:bg-[#50C9A0]/[0.06]" : ""
                         } ${
                           index !== recentTransactions.length - 1 ? "border-b border-gray-100 dark:border-slate-700/50" : ""
                         }`}
@@ -2472,8 +2488,8 @@ function HomeContent() {
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <div className="flex h-10 w-10 items-center justify-center rounded-[12px] shrink-0"
                             style={{
-                              backgroundColor: tx.categories?.color ? `${tx.categories.color}15` : "#94a3b815",
-                              color: tx.categories?.color || "#64748b",
+                              backgroundColor: isVirtualReserve ? "rgba(15, 118, 110, 0.12)" : tx.categories?.color ? `${tx.categories.color}15` : "#94a3b815",
+                              color: isVirtualReserve ? "#0F766E" : tx.categories?.color || "#64748b",
                             }}
                           >
                             <IconComp size={18} />
@@ -2484,18 +2500,23 @@ function HomeContent() {
                               <p className="truncate text-[14px] font-semibold text-gray-900 dark:text-gray-100">
                                 {tx.description || tx.categories?.name || defaultName}
                               </p>
+                              {isVirtualReserve && (
+                                <span className="shrink-0 rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[#0F766E] dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]">
+                                  Reserva
+                                </span>
+                              )}
                               {attachmentIcon && <span className="shrink-0">{attachmentIcon}</span>}
                             </div>
 
                             <p className="mt-0.5 truncate text-[12px] font-medium text-gray-400 dark:text-gray-500">
                               {safeFormatDate(tx.date, "dd 'de' MMM")} •{" "}
-                              {tx.categories?.name || "Geral"}
+                              {isVirtualReserve ? "Reserva virtual" : tx.categories?.name || "Geral"}
                             </p>
                           </div>
                         </div>
 
-                        <p className={`shrink-0 whitespace-nowrap text-[15px] font-bold ${amountColorClass}`}>
-                          {amountPrefix} {hideBalance ? "••••" : formatCurrency(safeNumber(tx.amount))}
+                        <p className={`shrink-0 whitespace-nowrap text-[15px] font-bold tabular-nums ${amountColorClass}`}>
+                          {amountPrefix}{amountPrefix ? " " : ""}{hideBalance ? "••••" : formatCurrency(safeNumber(tx.amount))}
                         </p>
                       </div>
                     );

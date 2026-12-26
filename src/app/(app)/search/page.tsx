@@ -474,6 +474,14 @@ export default function Page() {
     ? null : interpretFinancialQuestion360(effectiveQuery),
     [effectiveQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent])
 
+  const certimContextRef = useRef(context as 'dfl' | 'personal')
+  useEffect(() => {
+    if (certimContextRef.current !== (context as 'dfl' | 'personal')) {
+      certimContextRef.current = context as 'dfl' | 'personal'
+      certimMemoryRef.current = initialCertimMemory(context as 'dfl' | 'personal')
+    }
+  }, [context])
+
   useEffect(() => {
     if (scopedIntent || readOnlyIntent || question360) {
       certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')

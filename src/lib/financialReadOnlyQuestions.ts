@@ -9,7 +9,7 @@ import {
   type FinancialTransactionLike,
 } from '@/lib/financialMetrics'
 
-export type ReadOnlyQuestionKind = 'expense' | 'income' | 'flow' | 'top-category' | 'category-expense'
+export type ReadOnlyQuestionKind = 'expense' | 'income' | 'flow' | 'top-category' | 'category-expense' | 'projection'
 export type ReadOnlyFinancialQuestion = {
   kind: ReadOnlyQuestionKind
   start: string
@@ -19,6 +19,7 @@ export type ReadOnlyFinancialQuestion = {
   category?: string
 }
 export type LocalNamedCategory = { id: string; name: string }
+export type ReadOnlyCategoryBreakdownItem = { id: string; name: string; amount: number; count: number }
 export type ReadOnlyFinancialAnswer = {
   state: 'ready' | 'no-data' | 'missing-category'
   title: string
@@ -28,6 +29,7 @@ export type ReadOnlyFinancialAnswer = {
   expense: number
   net: number
   category?: string
+  breakdown?: ReadOnlyCategoryBreakdownItem[]
 }
 
 function fold(value: string): string {
@@ -92,11 +94,11 @@ export function interpretFinancialReadOnlyQuestion(input: string, reference = ne
   if (year < 2000 || year > 2099 || month < 1 || month > 12) return null
   const span = monthAt(year, month)
   const expense = base.match(/^(?:quanto (?:eu )?(?:gastei|gasto)|total de despesas|quanto foram minhas despesas)(?: com (.{2,60}))?$/)
-  if (expense) return { ...span, kind: expense[1] ? 'category-expense' : 'expense', category: expense[1] }
+  if (expense && !/^por categoria/.test(expense[1] || '')) return { ...span, kind: expense[1] ? 'category-expense' : 'expense', category: expense[1] }
   if (/^(?:quanto (?:eu )?(?:recebi|ganhei)|total de receitas|quanto entrou)$/.test(base)) return { ...span, kind: 'income' }
   if (/^(?:como (?:estao|andam) (?:minhas )?financas|resumo financeiro|balanco financeiro)$/.test(base)) return { ...span, kind: 'flow' }
-  if (/^(?:qual (?:foi )?a categoria (?:com )?mais gastos|onde (?:eu )?mais gastei|(?:quanto (?:eu )?gastei )?por categoria|(?:gastos|despesas) por categoria)$/.test(base)) return { ...span, kind: 'top-category' }
-  if (/\b(?:projecao|previsao)(?: de fechamento| financeira| do mes| mensal)?\b|\bquanto vou (?:gastar|fechar|sobrar)\b/.test(base)) return { ...span, kind: 'flow' }
+  if (/\b(?:por categoria|categoria com mais gastos|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos|quais (?:foram )?(?:os |meus )?gastos por categoria)\b/.test(base)) return { ...span, kind: 'top-category' }
+  if (/\b(?:projecao|previsao|projeta|projetar)(?: de fechamento| financeira| do mes| mensal| o fechamento)?\b|\b(?:quanto|como) vai? fechar\b|\bquanto vou (?:gastar|fechar|sobrar)\b/.test(base)) return { ...span, kind: 'projection' }
   return null
 }
 
@@ -105,7 +107,8 @@ export function answerFinancialReadOnlyQuestion(
   question: ReadOnlyFinancialQuestion,
   transactions: readonly FinancialTransactionLike[],
   categories: readonly LocalNamedCategory[],
-  context: 'dfl' | 'personal'
+  context: 'dfl' | 'personal',
+  reference = new Date()
 ): ReadOnlyFinancialAnswer {
   const realized = filterRealizedFinancialTransactions([...transactions], {
     context, start: question.start, end: question.end,
@@ -127,17 +130,55 @@ export function answerFinancialReadOnlyQuestion(
   }
   if (question.kind === 'top-category') {
     const expenseTxs = realized.filter(isExpenseTransaction)
-    const totals = new Map<string, number>()
+    const totals = new Map<string, { cents: number; count: number }>()
     expenseTxs.forEach(tx => {
       const id = tx.category_id || ''
-      totals.set(id, (totals.get(id) || 0) + (Number(tx.amount) || 0))
+      const prev = totals.get(id) || { cents: 0, count: 0 }
+      totals.set(id, { cents: prev.cents + Math.round((Number(tx.amount) || 0) * 100), count: prev.count + 1 })
     })
-    const top = Array.from(totals.entries()).sort((a, b) => b[1] - a[1])[0]
-    if (!top) return { ...zero, state: 'no-data', title: 'Nenhuma despesa identificada', detail: `Não há despesas realizadas em ${question.periodLabel}.` }
-    const name = categories.find(c => c.id === top[0])?.name || 'Sem categoria'
-    return { ...zero, state: 'ready', title: 'Categoria com mais despesas', detail: `Maior total em ${question.periodLabel}, entre os lançamentos locais.`, expense: top[1], count: expenseTxs.filter(tx => (tx.category_id || '') === top[0]).length, category: name }
+    const sorted = Array.from(totals.entries()).sort((a, b) => b[1].cents - a[1].cents)
+    if (!sorted.length) return { ...zero, state: 'no-data', title: 'Nenhuma despesa identificada', detail: `Não há despesas realizadas em ${question.periodLabel}.` }
+    const breakdown: ReadOnlyCategoryBreakdownItem[] = sorted.map(([id, info]) => ({
+      id,
+      name: categories.find(c => c.id === id)?.name || 'Sem categoria',
+      amount: info.cents / 100,
+      count: info.count,
+    }))
+    const totalExpenseCents = sorted.reduce((acc, [, info]) => acc + info.cents, 0)
+    const top = breakdown[0]
+    return {
+      ...zero,
+      state: 'ready',
+      title: 'Gastos por categoria',
+      detail: `${question.periodLabel} · Maior: ${top.name} (calculado localmente sobre lançamentos realizados).`,
+      expense: totalExpenseCents / 100,
+      count: expenseTxs.length,
+      category: top.name,
+      breakdown,
+    }
   }
   const flow = getFinancialFlowSummary(selected)
+  if (question.kind === 'projection') {
+    const [yStr, mStr] = question.month.split('-')
+    const y = Number(yStr), m = Number(mStr)
+    const daysInMonth = new Date(y, m, 0).getDate()
+    const isCurrentMonth = reference.getFullYear() === y && reference.getMonth() + 1 === m
+    const elapsedDays = isCurrentMonth ? Math.max(1, reference.getDate()) : daysInMonth
+    const projectedExpense = Math.round((flow.expense / elapsedDays) * daysInMonth * 100) / 100
+    const projectedIncome = Math.round((flow.income / elapsedDays) * daysInMonth * 100) / 100
+    const projectedNet = Math.round((projectedIncome - projectedExpense) * 100) / 100
+    return {
+      state: 'ready',
+      title: 'Projeção de fechamento',
+      detail: isCurrentMonth
+        ? `${question.periodLabel} · Estimativa linear (média diária de ${elapsedDays} dia(s) × ${daysInMonth} dias) sobre lançamentos realizados locais.`
+        : `${question.periodLabel} · Período encerrado: valores realizados consolidados localmente.`,
+      count: flow.count,
+      income: projectedIncome,
+      expense: projectedExpense,
+      net: projectedNet,
+    }
+  }
   return {
     state: 'ready',
     title: question.kind === 'income' ? 'Receitas do período' : question.kind === 'flow' ? 'Fluxo do período' : 'Despesas do período',
