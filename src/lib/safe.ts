@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 
 // Garante que o valor sempre será um número válido (evita NaN)
 export const safeNumber = (val: any): number => {
@@ -21,10 +22,10 @@ export const safeDate = (val: any): Date => {
   return isNaN(d.getTime()) ? new Date() : d;
 }
 
-// Formata a data com segurança, sem quebrar a tela se a data for nula
+// Formata a data com segurança em pt-BR, sem quebrar a tela se a data for nula
 export const safeFormatDate = (val: any, formatStr: string = 'dd/MM/yyyy'): string => {
   try {
-    return format(safeDate(val), formatStr);
+    return format(safeDate(val), formatStr, { locale: ptBR });
   } catch (e) {
     return '';
   }

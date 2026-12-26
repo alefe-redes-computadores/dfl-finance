@@ -877,10 +877,17 @@ function HomeContent() {
   }, [localLoans])
 
   const notificationsMap = useMemo(() => {
+    const contextCardIds = new Set(localCards.map((c: any) => String(c.id)))
     return localNotifications
+      .filter((n: any) => {
+        if (n.context && n.context !== effectiveContext) return false
+        const cardId = n.card_id || n.cardId
+        if (cardId && !contextCardIds.has(String(cardId))) return false
+        return true
+      })
       .map((n: any) => ({ ...n, isRead: n.is_read || n.isRead, cardId: n.card_id || n.cardId }))
       .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-  }, [localNotifications])
+  }, [localNotifications, localCards, effectiveContext])
 
   const unreadNotifications = useMemo(() => notificationsMap.filter((n: any) => !isNotificationRead(n)).length, [notificationsMap])
   const criticalCount = useMemo(() => notificationsMap.filter((n: any) => n.severity === 'critical' && !isNotificationRead(n)).length, [notificationsMap])
@@ -930,6 +937,7 @@ function HomeContent() {
         const notifData = {
           id: `invoice-soon-${card.id}-${dueKey}`,
           user_id: user.id,
+          context: effectiveContext,
           type: 'invoice_soon',
           title: `Fatura próxima: ${card.name}`,
           subtitle:

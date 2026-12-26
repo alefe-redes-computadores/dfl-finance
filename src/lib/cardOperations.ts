@@ -347,6 +347,119 @@ export const getCardOutstandingExposure = (
   return cents / 100
 }
 
+export interface CardLimitSnapshot {
+  limitTotal: number
+  committedLimit: number
+  availableLimit: number
+  utilizationPercent: number
+  currentInvoiceAmount: number
+  futureExposure: number
+  overdueInvoicesAmount: number
+  invoiceStatus: CardCycleFinancialSnapshot['status']
+  billingCycle: CardBillingCycle
+  isHighUtilization: boolean
+}
+
+/**
+ * GOLD-F01 — Autoridade compartilhada de limite total, comprometido, disponível,
+ * exposição futura e utilização percentual em centavos inteiros.
+ * Reconcilia transações não liquidadas + faturas persistidas (credit_invoices) por ciclo,
+ * impedindo tanto o falso 0% (fatura fechada sem transação solta) quanto a dupla contagem.
+ */
+export const getCardLimitSnapshot = (
+  card: any,
+  transactions: any[],
+  invoices: any[] = [],
+  referenceDate: Date = new Date(),
+  now = new Date()
+): CardLimitSnapshot => {
+  const limitTotalCents = Math.max(0, Math.round(safeNum(card?.limit_amount ?? card?.limit) * 100))
+  const cycle = getCardCycleFinancialSnapshot(card, transactions, invoices, referenceDate, now)
+  const currentClosing = cycle.billingCycle.closingDate
+
+  // Sum unpaid persisted invoices grouped by closing_date
+  const invoiceRemainingByClosing = new Map<string, { cents: number; dueDate: string | null }>()
+  const paidClosings = new Set<string>()
+  const paidInvoiceIds = new Set<string>()
+  for (const inv of invoices || []) {
+    if (!inv || inv.credit_card_id !== card?.id) continue
+    const closing = String(inv.closing_date || '').slice(0, 10)
+    if (inv.status === 'paid') {
+      if (closing) paidClosings.add(closing)
+      if (inv.id) paidInvoiceIds.add(String(inv.id))
+      continue
+    }
+    const remCents = Math.max(0, Math.round(safeNum(inv.total_amount) * 100) - Math.round(safeNum(inv.paid_amount) * 100))
+    if (remCents > 0 && closing) {
+      const prev = invoiceRemainingByClosing.get(closing)
+      invoiceRemainingByClosing.set(closing, {
+        cents: (prev?.cents || 0) + remCents,
+        dueDate: inv.due_date || prev?.dueDate || null,
+      })
+    }
+  }
+
+  // Sum unpaid card expense transactions grouped by their invoice closing_date (skipping paid invoices)
+  const txByClosing = new Map<string, number>()
+  const invoiceClosingById = new Map<string, string>()
+  for (const inv of invoices || []) {
+    if (inv?.id && inv?.closing_date) {
+      invoiceClosingById.set(String(inv.id), String(inv.closing_date).slice(0, 10))
+    }
+  }
+  for (const tx of transactions || []) {
+    if (!tx || tx.credit_card_id !== card?.id || tx.type !== 'expense' || tx.affects_balance === true) continue
+    if (tx.invoice_id && paidInvoiceIds.has(String(tx.invoice_id))) continue
+    const closing = (tx.invoice_id && invoiceClosingById.get(String(tx.invoice_id)))
+      || (tx.date ? getCardBillingCycleForMonth(card, toCivilDate(tx.date) || referenceDate).closingDate : currentClosing)
+    if (paidClosings.has(closing)) continue
+    txByClosing.set(closing, (txByClosing.get(closing) || 0) + Math.round(safeNum(tx.amount) * 100))
+  }
+
+  // Reconcile per closing cycle using max(invoiceRemaining, txSum) -> zero double-count, zero false 0%
+  const allClosings = new Set<string>([
+    ...Array.from(invoiceRemainingByClosing.keys()),
+    ...Array.from(txByClosing.keys()),
+  ])
+
+  const todayNoon = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime()
+  let committedCents = 0
+  let futureCents = 0
+  let overdueCents = 0
+
+  for (const closing of Array.from(allClosings)) {
+    const invInfo = invoiceRemainingByClosing.get(closing)
+    const txCents = txByClosing.get(closing) || 0
+    const cycleCents = Math.max(invInfo?.cents || 0, txCents)
+    if (cycleCents <= 0) continue
+    committedCents += cycleCents
+    if (closing > currentClosing) {
+      futureCents += cycleCents
+    } else if (invInfo?.dueDate) {
+      const due = toCivilDate(invInfo.dueDate)
+      if (due && due.getTime() < todayNoon) overdueCents += cycleCents
+    }
+  }
+
+  const availableCents = Math.max(0, limitTotalCents - committedCents)
+  const utilizationPercent = limitTotalCents > 0
+    ? Math.round((committedCents / limitTotalCents) * 1000) / 10
+    : 0
+
+  return {
+    limitTotal: limitTotalCents / 100,
+    committedLimit: committedCents / 100,
+    availableLimit: availableCents / 100,
+    utilizationPercent,
+    currentInvoiceAmount: cycle.openAmount,
+    futureExposure: futureCents / 100,
+    overdueInvoicesAmount: overdueCents / 100,
+    invoiceStatus: cycle.status,
+    billingCycle: cycle.billingCycle,
+    isHighUtilization: limitTotalCents > 0 && committedCents / limitTotalCents >= 0.8,
+  }
+}
+
 export const splitMoneyIntoInstallments = (
   totalAmount: number,
   installments: number

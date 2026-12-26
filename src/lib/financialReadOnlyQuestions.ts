@@ -59,7 +59,7 @@ export function interpretFinancialReadOnlyQuestion(input: string, reference = ne
   const today = new Date(reference.getFullYear(), reference.getMonth(), 15, 12)
   let year = today.getFullYear(), month = today.getMonth() + 1
   let matched = false
-  const relative = base.match(/\s+(?:(?:em|no|neste|nesse|deste|do) )?(mes passado|mes anterior|mes atual|este mes|esse mes|neste mes|nesse mes)$/)
+  const relative = base.match(/\s+(?:(?:em|no|neste|nesse|deste|do) )?(mes passado|mes anterior|mes atual|este mes|esse mes|neste mes|nesse mes|mes)$/)
   if (relative) {
     base = base.slice(0, relative.index).trim()
     if (/passado|anterior/.test(relative[1])) {
@@ -95,7 +95,8 @@ export function interpretFinancialReadOnlyQuestion(input: string, reference = ne
   if (expense) return { ...span, kind: expense[1] ? 'category-expense' : 'expense', category: expense[1] }
   if (/^(?:quanto (?:eu )?(?:recebi|ganhei)|total de receitas|quanto entrou)$/.test(base)) return { ...span, kind: 'income' }
   if (/^(?:como (?:estao|andam) (?:minhas )?financas|resumo financeiro|balanco financeiro)$/.test(base)) return { ...span, kind: 'flow' }
-  if (/^(?:qual (?:foi )?a categoria (?:com )?mais gastos|onde (?:eu )?mais gastei|(?:gastos|despesas) por categoria)$/.test(base)) return { ...span, kind: 'top-category' }
+  if (/^(?:qual (?:foi )?a categoria (?:com )?mais gastos|onde (?:eu )?mais gastei|(?:quanto (?:eu )?gastei )?por categoria|(?:gastos|despesas) por categoria)$/.test(base)) return { ...span, kind: 'top-category' }
+  if (/\b(?:projecao|previsao)(?: de fechamento| financeira| do mes| mensal)?\b|\bquanto vou (?:gastar|fechar|sobrar)\b/.test(base)) return { ...span, kind: 'flow' }
   return null
 }
 

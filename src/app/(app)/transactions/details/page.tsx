@@ -156,7 +156,23 @@ function EditTransactionContent() {
   const [showLoanModal, setShowLoanModal] = useState(false)
 
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [linkedGoalName, setLinkedGoalName] = useState<string | null>(null)
   const [showEditScopeModal, setShowEditScopeModal] = useState(false)
+
+  useEffect(() => {
+    const gId = (tx as any)?.goal_id
+    if (!gId) {
+      setLinkedGoalName(null)
+      return
+    }
+    let active = true
+    db.goals.get(String(gId)).then((g: any) => {
+      if (active) setLinkedGoalName(g?.name || null)
+    }).catch(() => {
+      if (active) setLinkedGoalName(null)
+    })
+    return () => { active = false }
+  }, [(tx as any)?.goal_id])
 
   const [confirmRequest, setConfirmRequest] = useState<{
     title: string
@@ -2021,11 +2037,50 @@ function EditTransactionContent() {
           <div className="relative w-full max-w-lg bg-white dark:bg-slate-800 rounded-t-[24px] p-6 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] animate-in slide-in-from-bottom-8 duration-300" onClick={(e) => e.stopPropagation()}>
             <div className="app-sheet-handle" />
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-[20px] text-gray-800 dark:text-gray-100">
-                {hasSeries ? 'Excluir série' : 'Excluir movimentação'}
+              <h3 className="font-semibold text-[20px] text-gray-800 dark:text-gray-100">
+                {tx?.goal_id ? 'Movimentação vinculada' : hasSeries ? 'Excluir série' : 'Excluir movimentação'}
               </h3>
               <button type="button" aria-label="Fechar" onClick={() => setShowDeleteModal(false)} className="text-gray-400 bg-gray-100 dark:bg-slate-700 p-2.5 rounded-full active:scale-95"><X size={20} /></button>
             </div>
+            {tx?.goal_id ? (
+              <div className="space-y-4 pb-6">
+                <p className="text-[14px] font-medium text-gray-600 dark:text-gray-300 leading-relaxed">
+                  Esta movimentação faz parte de uma meta financeira e <strong>não pode ser excluída diretamente pelo extrato</strong>.
+                </p>
+                <div className="rounded-[18px] border border-[#0F766E]/20 bg-[#0F766E]/5 p-4 dark:border-[#50C9A0]/25 dark:bg-[#50C9A0]/10">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0F766E] dark:text-[#50C9A0]">Meta vinculada</p>
+                  <p className="mt-1 text-[15px] font-semibold text-gray-900 dark:text-gray-100">
+                    {linkedGoalName || 'Meta financeira'}
+                  </p>
+                  <p className="mt-0.5 text-[12px] font-medium text-gray-600 dark:text-gray-300">
+                    {tx?.type === 'income' ? 'Contribuição' : 'Retirada'} virtual de R$ {Number(tx?.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                </div>
+                <p className="text-[12px] leading-relaxed text-gray-500 dark:text-gray-400">
+                  Para ajustar esta reserva mantendo o histórico e os valores consistentes, acesse a própria meta.
+                </p>
+                <div className="flex flex-col gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDeleteModal(false)
+                      router.push(`/goals/details?id=${encodeURIComponent(String(tx.goal_id))}`)
+                    }}
+                    className="w-full min-h-12 px-4 rounded-[18px] bg-[#131C24] text-white font-semibold text-[15px] active:scale-[0.98] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+                  >
+                    Gerenciar meta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteModal(false)}
+                    className="w-full min-h-11 px-4 rounded-[18px] bg-gray-100 text-gray-700 font-semibold text-[14px] active:scale-[0.98] dark:bg-slate-700 dark:text-gray-200"
+                  >
+                    Voltar à movimentação
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
             <p className="text-[14px] font-medium text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
               {!hasSeries ? (
                 <>Excluir <strong>{tx?.description || 'esta movimentação'}</strong> (R$ {Number(tx?.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})? Esta ação é permanente; o saldo e os vínculos serão recalculados imediatamente.</>
@@ -2063,6 +2118,8 @@ function EditTransactionContent() {
                   <p className="text-[12px] font-medium text-red-600/70 dark:text-red-400/70 mt-0.5">Exclui todas as ocorrências desta série.</p>
                 </button>
               </div>
+            )}
+            </>
             )}
           </div>
         </div>

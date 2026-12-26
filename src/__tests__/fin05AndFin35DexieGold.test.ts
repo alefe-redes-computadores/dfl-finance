@@ -359,4 +359,62 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     expect(cleared?.memory.turns).toBe(0)
     expect(cleared?.memory.lastMetric).toBeNull()
   })
+
+  test('GF01/GF02/GF06/GF07: card limit reconciles persisted invoices without 0% or double-count, Certim reads projection/category, trust signal has no contradiction, and dates render in pt-BR', async () => {
+    const { getCardLimitSnapshot } = await import('@/lib/cardOperations')
+    const { interpretFinancialReadOnlyQuestion } = await import('@/lib/financialReadOnlyQuestions')
+    const { homeTrustSignal } = await import('@/lib/homeDecisionSnapshot')
+    const { safeFormatDate } = await import('@/lib/safe')
+
+    const refDate = new Date(2026, 11, 26, 12, 0, 0)
+
+    // GF01 Scenario A: PJ card with persisted closed unpaid invoice of R$ 3.359,50 and NO loose transactions -> MUST NOT show 0%!
+    const pjCard = { id: 'pj-card', name: 'PJ', limit_amount: 5000, closing_day: 20, due_day: 28 }
+    const pjInvoices = [
+      { id: 'pj-inv-1', credit_card_id: 'pj-card', closing_date: '2026-12-20', due_date: '2026-12-28', total_amount: 3359.5, paid_amount: 0, status: 'closed' },
+    ]
+    const pjSnap = getCardLimitSnapshot(pjCard, [], pjInvoices, refDate, refDate)
+    expect(pjSnap.committedLimit).toBe(3359.5)
+    expect(pjSnap.availableLimit).toBe(1640.5)
+    expect(pjSnap.utilizationPercent).toBe(67.2)
+    expect(pjSnap.isHighUtilization).toBe(false)
+
+    // GF01 Scenario B: Card with matching invoice AND loose transactions -> ZERO double-counting!
+    const b1083Txs = [
+      { id: 'b-tx-1', credit_card_id: 'pj-card', invoice_id: 'pj-inv-1', type: 'expense', affects_balance: false, date: '2026-12-10', amount: 3359.5 },
+    ]
+    const noDouble = getCardLimitSnapshot(pjCard, b1083Txs, pjInvoices, refDate, refDate)
+    expect(noDouble.committedLimit).toBe(3359.5)
+
+    // GF01 Scenario C: Future January invoice tracked in futureExposure
+    const janInvoice = [
+      { id: 'pj-inv-jan', credit_card_id: 'pj-card', closing_date: '2027-01-20', due_date: '2027-01-28', total_amount: 1000, paid_amount: 0, status: 'open' },
+    ]
+    const withFuture = getCardLimitSnapshot(pjCard, [], [...pjInvoices, ...janInvoice], refDate, refDate)
+    expect(withFuture.committedLimit).toBe(4359.5)
+    expect(withFuture.futureExposure).toBe(1000)
+    expect(withFuture.availableLimit).toBe(640.5)
+    expect(withFuture.isHighUtilization).toBe(true)
+
+    // GF02: natural projection and category phrasings resolve locally (never null)
+    expect(interpretFinancialReadOnlyQuestion('quanto gastei por categoria este mês', refDate)?.kind).toBe('top-category')
+    expect(interpretFinancialReadOnlyQuestion('projeção de fechamento do mês', refDate)?.kind).toBe('flow')
+
+    // GF06: zero contradiction when online queue is empty with server ACK timestamp
+    const trust = homeTrustSignal({
+      isOnline: true,
+      isSyncing: false,
+      hasSyncFailure: false,
+      pendingCount: 0,
+      hasFinancialOutbox: false,
+      isBalanceReconciling: false,
+      balanceVerifiedAt: null,
+      lastSuccessfulSyncAt: '2026-12-26T16:35:00Z',
+    })
+    expect(trust.label).toBe('Sincronização confirmada · conferindo saldo')
+    expect(trust.tone).toBe('neutral')
+
+    // GF07: Brazilian Portuguese month abbreviation (never "26 de Dec")
+    expect(safeFormatDate('2026-12-26', "dd 'de' MMM")).toMatch(/26 de dez/i)
+  })
 })

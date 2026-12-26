@@ -31,7 +31,7 @@ const PersonalizeOrderModal = dynamic(
 )
 import {
   getCardCycleFinancialSnapshot,
-  getCardOutstandingExposure,
+  getCardLimitSnapshot,
 } from '@/lib/cardOperations'
 
 // ========== CHAVE PARA LOCALSTORAGE ==========
@@ -220,10 +220,12 @@ export default function CardsPage() {
               currentDate
             )
 
-          const exposure =
-            getCardOutstandingExposure(
+          const limitSnapshot =
+            getCardLimitSnapshot(
               card,
-              localTransactions || []
+              localTransactions || [],
+              localInvoices || [],
+              currentDate
             )
 
           return {
@@ -237,7 +239,15 @@ export default function CardsPage() {
             billingCycle:
               cycle.billingCycle,
             usedLimit:
-              exposure,
+              limitSnapshot.committedLimit,
+            availableLimit:
+              limitSnapshot.availableLimit,
+            utilizationPercent:
+              limitSnapshot.utilizationPercent,
+            futureExposure:
+              limitSnapshot.futureExposure,
+            isHighUtilization:
+              limitSnapshot.isHighUtilization,
           }
         }
       ),
