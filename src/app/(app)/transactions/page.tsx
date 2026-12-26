@@ -15,7 +15,7 @@ import {
   Search, ChevronLeft, ChevronRight, ReceiptText, Loader2,
   ArrowLeftRight, Download, ArrowDown, ArrowUp, Clock, ChevronDown,
   Check, Image as ImageIcon, Paperclip, CheckCircle, X, SortDesc, SortAsc,
-  Filter, User
+  Filter, User, Target
 } from 'lucide-react'
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, isToday, isYesterday } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -47,7 +47,7 @@ import { repairFutureScheduledTransactions } from '@/lib/futureTransactionOperat
 import {
   filterTransactionCategories,
 } from '@/lib/transactionCategoryOperations'
-type QuickFilter = 'all' | 'income' | 'expense' | 'transfer' | 'pending'
+type QuickFilter = 'all' | 'income' | 'expense' | 'transfer' | 'pending' | 'reserves'
 type PendingKind = 'all' | 'payable' | 'receivable'
 
 interface AdvFilters {
@@ -348,6 +348,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
     transaction.type === 'expense' ||
     transaction.type === 'sangria'
   const isTransfer = transaction.type === 'transfer'
+  const isVirtualReserve = Boolean(transaction.goal_id)
   const pendingLabel = isPending
     ? getPendingLabel(transaction)
     : ''
@@ -357,7 +358,12 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
   let defaultName = 'Transação'
   let typeLabel = 'Movimentação'
 
-  if (isIncome) {
+  if (isVirtualReserve) {
+    amountColorClass = 'text-teal-700 dark:text-teal-300'
+    amountPrefix = ''
+    defaultName = 'Reserva de meta'
+    typeLabel = 'Reserva virtual'
+  } else if (isIncome) {
     amountColorClass = 'text-emerald-600 dark:text-emerald-400'
     amountPrefix = '+'
     defaultName = 'Receita'
@@ -420,7 +426,9 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
       className={`group relative w-full px-4 py-3.5 text-left transition-colors active:bg-gray-100/80 dark:active:bg-slate-700/70 ${
         isPending
           ? 'bg-amber-50/45 dark:bg-amber-950/10'
-          : 'bg-transparent hover:bg-gray-50/80 dark:hover:bg-slate-700/35'
+          : isVirtualReserve
+            ? 'bg-teal-50/35 dark:bg-teal-950/10'
+            : 'bg-transparent hover:bg-gray-50/80 dark:hover:bg-slate-700/35'
       } ${
         index !== totalItems - 1
           ? 'border-b border-gray-100 dark:border-slate-700/55'
@@ -432,8 +440,8 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
           <div
             className="flex h-11 w-11 items-center justify-center rounded-[15px]"
             style={{
-              backgroundColor: `${categoryColor}14`,
-              color: categoryColor,
+              backgroundColor: isVirtualReserve ? 'rgba(15, 118, 110, 0.12)' : `${categoryColor}14`,
+              color: isVirtualReserve ? '#0F766E' : categoryColor,
             }}
           >
             <IconComp size={20} strokeWidth={2.15} />
@@ -458,6 +466,12 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
               </span>
             )}
 
+            {isVirtualReserve && (
+              <span className="shrink-0 rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+                Reserva
+              </span>
+            )}
+
             {transaction.source === 'whatsapp' && (
               <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
                 WhatsApp
@@ -466,7 +480,11 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
           </div>
 
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-gray-400 dark:text-gray-500">
-            {secondaryParts.length > 0 ? (
+            {isVirtualReserve ? (
+              <span className="truncate font-medium text-teal-700/85 dark:text-teal-300/85">
+                Reserva virtual · Sem movimentação de caixa
+              </span>
+            ) : secondaryParts.length > 0 ? (
               <>
                 <span className="truncate">
                   {secondaryParts.join(' · ')}
@@ -857,8 +875,10 @@ export default function TransactionsPage() {
       transactionsWithJoin.filter((t: any) => {
     if (t.date < startMonth || t.date > endMonth) return false
 
-    if (quickFilter === 'income' && t.type !== 'income') return false
-    if (quickFilter === 'expense' && t.type !== 'expense' && t.type !== 'sangria') return false
+    const isVirtualReserve = Boolean(t.goal_id)
+    if (quickFilter === 'reserves' && !isVirtualReserve) return false
+    if (quickFilter === 'income' && (t.type !== 'income' || isVirtualReserve)) return false
+    if (quickFilter === 'expense' && ((t.type !== 'expense' && t.type !== 'sangria') || isVirtualReserve)) return false
     if (quickFilter === 'transfer' && t.type !== 'transfer') return false
     if (
       quickFilter === 'pending' &&
@@ -1470,7 +1490,7 @@ export default function TransactionsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-5 gap-1 rounded-[16px] bg-gray-100 p-1 dark:bg-slate-800/80">
+          <div className="grid grid-cols-3 gap-1 rounded-[16px] bg-gray-100 p-1 sm:grid-cols-6 dark:bg-slate-800/80">
             {[
               {
                 key: 'all',
@@ -1501,6 +1521,12 @@ export default function TransactionsPage() {
                 label: 'Pend.',
                 icon: Clock,
                 active: 'bg-amber-50 text-amber-700 shadow-sm dark:bg-amber-500/15 dark:text-amber-400',
+              },
+              {
+                key: 'reserves',
+                label: 'Reservas',
+                icon: Target,
+                active: 'bg-teal-50 text-teal-700 shadow-sm dark:bg-teal-500/15 dark:text-teal-300',
               },
             ].map(f => {
               const QuickIcon = f.icon

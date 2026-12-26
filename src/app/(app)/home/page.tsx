@@ -979,6 +979,7 @@ function HomeContent() {
     localCards,
     localTransactions,
     localCreditInvoices,
+    effectiveContext,
     user?.id,
     reloadNotifs
   ])

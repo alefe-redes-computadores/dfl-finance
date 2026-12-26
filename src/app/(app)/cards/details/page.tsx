@@ -32,7 +32,7 @@ import { useCardTransactions } from '@/hooks/useCardTransactions'
 import {
   getCardBillingCycleForMonth,
   getCardCycleFinancialSnapshot,
-  getCardOutstandingExposure,
+  getCardLimitSnapshot,
   isTransactionInCardCycle,
   payCardInvoice,
 } from '@/lib/cardOperations'
@@ -53,11 +53,6 @@ const formatCurrency = (val: number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`
-
-const getLimitPercent = (used: number, limit: number) => {
-  if (!limit || limit <= 0) return 0
-  return Math.min((used / limit) * 100, 100)
-}
 
 const getLimitColor = (percent: number) => {
   if (percent >= 90) {
@@ -301,28 +296,20 @@ function CardDetailContent() {
   const openFatura =
     cycleSnapshot?.openAmount || 0
 
-  const outstandingExposure = useMemo(
+  const limitSnapshot = useMemo(
     () =>
       card
-        ? getCardOutstandingExposure(
+        ? getCardLimitSnapshot(
             card,
-            allTransactions || []
+            allTransactions || [],
+            localInvoices || [],
+            currentMonth
           )
-        : 0,
-    [card, allTransactions]
+        : null,
+    [card, allTransactions, localInvoices, currentMonth]
   )
 
-  const limitPercent = useMemo(
-    () =>
-      getLimitPercent(
-        outstandingExposure,
-        Number(card?.limit_amount) || 0
-      ),
-    [
-      outstandingExposure,
-      card?.limit_amount,
-    ]
-  )
+  const limitPercent = limitSnapshot?.utilizationPercent ?? 0
 
   const limitColor =
     useMemo(
@@ -331,15 +318,9 @@ function CardDetailContent() {
       [limitPercent]
     )
 
-  const available = useMemo(
-    () =>
-      (Number(card?.limit_amount) || 0) -
-      outstandingExposure,
-    [
-      card?.limit_amount,
-      outstandingExposure,
-    ]
-  )
+  const available = limitSnapshot?.availableLimit ?? 0
+
+  const futureExposure = limitSnapshot?.futureExposure ?? 0
 
   const isNearLimit = limitPercent >= 90
   const brandLabel = useMemo(() => getBrandLabel(card?.brand || null), [card?.brand])
@@ -593,6 +574,11 @@ function CardDetailContent() {
                 <span className="text-[12px] font-semibold text-red-500">Sem limite disponível</span>
               )}
             </div>
+            {futureExposure > 0 && (
+              <p className="mt-1.5 text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                Exposição futura (parcelas/próximos ciclos): {formatCurrency(futureExposure)}
+              </p>
+            )}
           </div>
 
           <div

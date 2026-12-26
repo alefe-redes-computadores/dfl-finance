@@ -159,20 +159,20 @@ function EditTransactionContent() {
   const [linkedGoalName, setLinkedGoalName] = useState<string | null>(null)
   const [showEditScopeModal, setShowEditScopeModal] = useState(false)
 
+  const txGoalId = (tx as any)?.goal_id
   useEffect(() => {
-    const gId = (tx as any)?.goal_id
-    if (!gId) {
+    if (!txGoalId) {
       setLinkedGoalName(null)
       return
     }
     let active = true
-    db.goals.get(String(gId)).then((g: any) => {
+    db.goals.get(String(txGoalId)).then((g: any) => {
       if (active) setLinkedGoalName(g?.name || null)
     }).catch(() => {
       if (active) setLinkedGoalName(null)
     })
     return () => { active = false }
-  }, [(tx as any)?.goal_id])
+  }, [txGoalId])
 
   const [confirmRequest, setConfirmRequest] = useState<{
     title: string
