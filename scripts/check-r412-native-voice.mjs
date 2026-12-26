@@ -43,7 +43,7 @@ for(const token of [
  'setTranscript(value)',
 ]) assert.ok(speech.includes(token),`Speech: ${token}`)
 for(const token of [
- 'aria-label="Falar com DFL Finance"',
+ 'aria-label="Falar com Certim"',
  'aria-modal="true"',
  'Começar a falar',
  'Parar de ouvir',
