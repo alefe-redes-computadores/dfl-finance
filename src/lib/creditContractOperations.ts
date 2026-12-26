@@ -41,7 +41,10 @@ const financingFirstDue = (financing: LocalFinancing) =>
   isoDay(financing.first_due_date) ||
   isoDay(financing.next_due_date) ||
   isoDay(financing.start_date) ||
-  new Date().toISOString().slice(0, 10)
+  (() => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })()
 
 function installmentCents(
   totalCents: number,

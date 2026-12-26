@@ -29,7 +29,9 @@ export function parseCSVToTransactions(
 
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(',').map(c => c.trim())
-    const date = cols[dateIdx] || new Date().toISOString().split('T')[0]
+    const _d = new Date()
+    const _localDate = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`
+    const date = cols[dateIdx] || _localDate
     const description = descIdx >= 0 ? cols[descIdx] || 'Sem descrição' : 'Sem descrição'
     const amount = parseFloat(cols[amountIdx]) || 0
     const typeRaw = typeIdx >= 0 ? cols[typeIdx]?.toLowerCase() : ''

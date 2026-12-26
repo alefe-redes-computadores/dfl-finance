@@ -51,7 +51,9 @@ const toCents = (v: unknown) => Math.round((Number(v) || 0) * 100)
 
 export function collectUnifiedSignals(input: UnifiedSignalInput): UnifiedSignal[] {
   const signals: UnifiedSignal[] = []
-  const today = input.todayIso || new Date().toISOString().slice(0, 10)
+  const now = new Date()
+  const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const today = input.todayIso || localToday
   const pendingCount = Number(input.sync?.pendingCount) || 0
 
   // 1. Integridade de sincronização
