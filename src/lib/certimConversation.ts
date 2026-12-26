@@ -10,10 +10,13 @@ export type CertimMemoryMetric =
   | 'balance'
   | 'invoices'
   | 'receivables'
+  | 'category'
+  | 'projection'
 
 export type CertimConversationMemory = {
   lastMetric: CertimMemoryMetric | null
   lastPeriodLabel: string | null
+  lastCategory?: string | null
   lastContext: 'dfl' | 'personal'
   turns: number
 }
@@ -44,11 +47,16 @@ export const initialCertimMemory = (
 ): CertimConversationMemory => ({
   lastMetric: null,
   lastPeriodLabel: null,
+  lastCategory: null,
   lastContext: context,
   turns: 0,
 })
 
-const metricToQuery = (metric: CertimMemoryMetric, period: string | null): string => {
+const metricToQuery = (
+  metric: CertimMemoryMetric,
+  period: string | null,
+  category?: string | null
+): string => {
   switch (metric) {
     case 'balance':
       return 'qual meu saldo'
@@ -56,6 +64,12 @@ const metricToQuery = (metric: CertimMemoryMetric, period: string | null): strin
       return 'faturas em aberto'
     case 'receivables':
       return 'valores a receber'
+    case 'projection':
+      return period ? `projeção financeira ${period}` : 'projeção financeira'
+    case 'category':
+      return category
+        ? `quanto gastei com ${category} ${period || 'este mês'}`
+        : `onde eu mais gastei ${period || 'este mês'}`
     case 'income':
       return period ? `quanto recebi ${period}` : 'quanto recebi este mês'
     case 'net':
@@ -74,13 +88,38 @@ export function rememberCertimTurn(
   const q = fold(query)
   let nextMetric = memory.lastMetric
   let nextPeriod = memory.lastPeriodLabel
+  let nextCategory = memory.lastCategory ?? null
 
-  if (/\bsaldo\b/.test(q)) nextMetric = 'balance'
-  else if (/\bfaturas?\b/.test(q)) nextMetric = 'invoices'
-  else if (/\b(receber|quem me deve|devedor)/.test(q)) nextMetric = 'receivables'
-  else if (/\b(recebi|receitas?|entradas?|ganhei)\b/.test(q)) nextMetric = 'income'
-  else if (/\b(resumo|balanco|resultado|sobra|sobrou)\b/.test(q)) nextMetric = 'net'
-  else if (/\b(gastei|gastos?|despesas?)\b/.test(q)) nextMetric = 'expense'
+  const catMatch = q.match(/gastei\s+(?:com|em|no|na)\s+([a-z0-9\s]{2,32}?)(?:\s+(?:este mes|esse mes|mes atual|mes passado|mes anterior|neste mes|em \w+))?$/)
+
+  if (/\bsaldo\b/.test(q)) {
+    nextMetric = 'balance'
+    nextCategory = null
+  } else if (/\bfaturas?\b/.test(q)) {
+    nextMetric = 'invoices'
+    nextCategory = null
+  } else if (/\b(receber|quem me deve|devedor)/.test(q)) {
+    nextMetric = 'receivables'
+    nextCategory = null
+  } else if (/\b(projecao|projetado|previsao|prever|proximos? \d+ dias)\b/.test(q)) {
+    nextMetric = 'projection'
+    nextCategory = null
+  } else if (catMatch && !/^(este mes|esse mes|mes passado|mes anterior|mes atual)$/.test(catMatch[1].trim())) {
+    nextMetric = 'category'
+    nextCategory = catMatch[1].trim()
+  } else if (/\b(por categoria|mais gastei|categoria com mais gastos)\b/.test(q)) {
+    nextMetric = 'category'
+    nextCategory = null
+  } else if (/\b(recebi|receitas?|entradas?|ganhei)\b/.test(q)) {
+    nextMetric = 'income'
+    nextCategory = null
+  } else if (/\b(resumo|balanco|resultado|sobra|sobrou)\b/.test(q)) {
+    nextMetric = 'net'
+    nextCategory = null
+  } else if (/\b(gastei|gastos?|despesas?)\b/.test(q)) {
+    nextMetric = 'expense'
+    nextCategory = null
+  }
 
   if (/\bmes passado|mes anterior\b/.test(q)) nextPeriod = 'mês passado'
   else if (/\b(este mes|esse mes|mes atual|neste mes)\b/.test(q)) nextPeriod = 'este mês'
@@ -88,6 +127,7 @@ export function rememberCertimTurn(
   return {
     lastMetric: nextMetric,
     lastPeriodLabel: nextPeriod,
+    lastCategory: nextCategory,
     lastContext: context,
     turns: memory.turns + 1,
   }
@@ -107,7 +147,7 @@ export function resolveCertimFollowUp(
   if (!q) return null
 
   if (/^(?:e )?(?:no |do )?(?:mes passado|mes anterior)$/.test(q)) {
-    const rewrittenQuery = metricToQuery(memory.lastMetric, 'mês passado')
+    const rewrittenQuery = metricToQuery(memory.lastMetric, 'mês passado', memory.lastCategory)
     return {
       rewrittenQuery,
       reason: 'Mantendo o tema anterior no mês passado.',
@@ -116,7 +156,7 @@ export function resolveCertimFollowUp(
   }
 
   if (/^(?:e )?(?:n?este |n?esse )?mes(?: atual)?$|^e agora$/.test(q)) {
-    const rewrittenQuery = metricToQuery(memory.lastMetric, 'este mês')
+    const rewrittenQuery = metricToQuery(memory.lastMetric, 'este mês', memory.lastCategory)
     return {
       rewrittenQuery,
       reason: 'Mantendo o tema anterior no mês atual.',
@@ -147,6 +187,24 @@ export function resolveCertimFollowUp(
     return {
       rewrittenQuery,
       reason: 'Mostrando resultado no mesmo período.',
+      memory: rememberCertimTurn(memory, rewrittenQuery, context),
+    }
+  }
+
+  if (/^e (?:a )?(?:projecao|previsao)$/.test(q)) {
+    const rewrittenQuery = metricToQuery('projection', memory.lastPeriodLabel)
+    return {
+      rewrittenQuery,
+      reason: 'Alternando para a projeção financeira neste contexto.',
+      memory: rememberCertimTurn(memory, rewrittenQuery, context),
+    }
+  }
+
+  if (/^e (?:por )?categoria$|^e onde (?:eu )?mais gastei$/.test(q)) {
+    const rewrittenQuery = metricToQuery('category', memory.lastPeriodLabel)
+    return {
+      rewrittenQuery,
+      reason: 'Agrupando despesas por categoria no mesmo período.',
       memory: rememberCertimTurn(memory, rewrittenQuery, context),
     }
   }
@@ -182,7 +240,7 @@ export function resolveCertimFollowUp(
   )
   if (monthMatch) {
     const period = monthMatch[2] ? `${monthMatch[1]} de ${monthMatch[2]}` : monthMatch[1]
-    const rewrittenQuery = metricToQuery(memory.lastMetric, `em ${period}`)
+    const rewrittenQuery = metricToQuery(memory.lastMetric, `em ${period}`, memory.lastCategory)
     return {
       rewrittenQuery,
       reason: `Mantendo o tema anterior para ${period}.`,
@@ -200,14 +258,28 @@ export function resolveCertimFollowUp(
     }
   }
 
-  const correction = q.match(/^na verdade (?:quero |ver )?(?:as |os )?(receitas?|entradas?|despesas?|gastos?|saldo|faturas?)$/)
+  const ctxCorrection = q.match(/^na verdade (?:so |na |no |em |apenas )?(empresa|dfl|pj|pessoal|pf)$/)
+  if (ctxCorrection) {
+    const nextCtx: 'dfl' | 'personal' = /^(empresa|dfl|pj)$/.test(ctxCorrection[1]) ? 'dfl' : 'personal'
+    const rewrittenQuery = metricToQuery(memory.lastMetric, memory.lastPeriodLabel, memory.lastCategory)
+    return {
+      rewrittenQuery,
+      reason: `Ajustando a consulta para o contexto ${nextCtx === 'dfl' ? 'Empresa' : 'Pessoal'}.`,
+      targetContext: nextCtx,
+      memory: rememberCertimTurn(memory, rewrittenQuery, nextCtx),
+    }
+  }
+
+  const correction = q.match(/^na verdade (?:quero )?(?:ver )?(?:as |os |a |o )?(receitas?|entradas?|despesas?|gastos?|saldo|faturas?|projecao|previsao|por categoria|onde mais gastei|categorias?)$/)
   if (correction) {
     const word = correction[1]
     const target: CertimMemoryMetric =
       /^(receita|entrada)/.test(word) ? 'income'
         : /^saldo/.test(word) ? 'balance'
           : /^fatura/.test(word) ? 'invoices'
-            : 'expense'
+            : /^(projecao|previsao)/.test(word) ? 'projection'
+              : /^(por categoria|onde mais gastei|categoria)/.test(word) ? 'category'
+                : 'expense'
     const rewrittenQuery = metricToQuery(target, memory.lastPeriodLabel)
     return {
       rewrittenQuery,
@@ -226,7 +298,7 @@ export function resolveCertimFollowUp(
   }
 
   if (/^(?:e )?(?:so |na |no |em |apenas )?(?:empresa|dfl|pj)$/.test(q)) {
-    const rewrittenQuery = metricToQuery(memory.lastMetric, memory.lastPeriodLabel)
+    const rewrittenQuery = metricToQuery(memory.lastMetric, memory.lastPeriodLabel, memory.lastCategory)
     return {
       rewrittenQuery,
       reason: 'Alternando a consulta para o contexto Empresa.',
@@ -236,7 +308,7 @@ export function resolveCertimFollowUp(
   }
 
   if (/^(?:e )?(?:so |na |no |em |apenas )?(?:pessoal|pf)$/.test(q)) {
-    const rewrittenQuery = metricToQuery(memory.lastMetric, memory.lastPeriodLabel)
+    const rewrittenQuery = metricToQuery(memory.lastMetric, memory.lastPeriodLabel, memory.lastCategory)
     return {
       rewrittenQuery,
       reason: 'Alternando a consulta para o contexto Pessoal.',

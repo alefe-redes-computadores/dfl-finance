@@ -257,4 +257,61 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     ])
     expect(exposure).toBe(30.3)
   })
+
+  test('R15 closure FIN-04 & FIN-35: category aggregation, projection/category continuity, contextual correction, and zero goal-reserve contamination', async () => {
+    const { initialCertimMemory, rememberCertimTurn, resolveCertimFollowUp } = await import('@/lib/certimConversation')
+    const { interpretFinancialReadOnlyQuestion, answerFinancialReadOnlyQuestion } = await import('@/lib/financialReadOnlyQuestions')
+
+    const refNow = new Date(2026, 11, 26, 12, 0, 0)
+    const cats = [
+      { id: 'c-food', name: 'Alimentação' },
+      { id: 'c-fuel', name: 'Combustível' },
+    ]
+    const txs = [
+      { id: 't1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-10', amount: 120.5, category_id: 'c-food' },
+      { id: 't2', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-12', amount: 80.25, category_id: 'c-fuel' },
+      // Virtual goal withdrawal — MUST NOT contaminate category or total expense aggregations
+      { id: 't3', context: 'dfl', type: 'expense', status: 'done', affects_balance: false, goal_id: goalId, date: '2026-12-15', amount: 900, category_id: 'c-food' },
+    ]
+
+    // 1. Category aggregation (excluding virtual goal reserve)
+    const qCat = interpretFinancialReadOnlyQuestion('quanto gastei com alimentação este mês', refNow)
+    expect(qCat?.kind).toBe('category-expense')
+    const aCat = answerFinancialReadOnlyQuestion(qCat!, txs as any, cats, 'dfl')
+    expect(aCat.state).toBe('ready')
+    expect(aCat.expense).toBe(120.5)
+
+    const qTop = interpretFinancialReadOnlyQuestion('gastos por categoria este mês', refNow)
+    expect(qTop?.kind).toBe('top-category')
+    const aTop = answerFinancialReadOnlyQuestion(qTop!, txs as any, cats, 'dfl')
+    expect(aTop.state).toBe('ready')
+    expect(aTop.category).toBe('Alimentação')
+    expect(aTop.expense).toBe(120.5)
+
+    // 2. Category continuity across follow-ups and context switch
+    let mem = rememberCertimTurn(initialCertimMemory('dfl'), 'quanto gastei com alimentação este mês', 'dfl')
+    expect(mem.lastMetric).toBe('category')
+    expect(mem.lastCategory).toBe('alimentacao')
+    const prevCat = resolveCertimFollowUp(mem, 'e no mês passado?', 'dfl')
+    expect(prevCat?.rewrittenQuery).toContain('alimentacao')
+    expect(prevCat?.rewrittenQuery).toContain('mês passado')
+
+    // 3. Projection continuity across context switch
+    mem = rememberCertimTurn(initialCertimMemory('dfl'), 'projeção financeira este mês', 'dfl')
+    expect(mem.lastMetric).toBe('projection')
+    const projPersonal = resolveCertimFollowUp(mem, 'e no pessoal?', 'dfl')
+    expect(projPersonal?.targetContext).toBe('personal')
+    expect(projPersonal?.rewrittenQuery).toContain('projeção financeira')
+
+    // 4. Contextual intent correction (metric + context)
+    const fixIncome = resolveCertimFollowUp(mem, 'na verdade quero ver as receitas', 'dfl')
+    expect(fixIncome?.rewrittenQuery).toContain('quanto recebi')
+    const fixCat = resolveCertimFollowUp(mem, 'na verdade por categoria', 'dfl')
+    expect(fixCat?.rewrittenQuery).toContain('onde eu mais gastei')
+    const fixProj = resolveCertimFollowUp(fixCat!.memory, 'na verdade quero ver a projeção', 'dfl')
+    expect(fixProj?.rewrittenQuery).toContain('projeção financeira')
+    const fixCtx = resolveCertimFollowUp(fixProj!.memory, 'na verdade no pessoal', 'dfl')
+    expect(fixCtx?.targetContext).toBe('personal')
+    expect(fixCtx?.rewrittenQuery).toContain('projeção financeira')
+  })
 })

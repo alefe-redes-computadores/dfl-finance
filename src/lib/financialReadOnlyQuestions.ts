@@ -95,7 +95,7 @@ export function interpretFinancialReadOnlyQuestion(input: string, reference = ne
   if (expense) return { ...span, kind: expense[1] ? 'category-expense' : 'expense', category: expense[1] }
   if (/^(?:quanto (?:eu )?(?:recebi|ganhei)|total de receitas|quanto entrou)$/.test(base)) return { ...span, kind: 'income' }
   if (/^(?:como (?:estao|andam) (?:minhas )?financas|resumo financeiro|balanco financeiro)$/.test(base)) return { ...span, kind: 'flow' }
-  if (/^(?:qual (?:foi )?a categoria (?:com )?mais gastos|onde (?:eu )?mais gastei)$/.test(base)) return { ...span, kind: 'top-category' }
+  if (/^(?:qual (?:foi )?a categoria (?:com )?mais gastos|onde (?:eu )?mais gastei|(?:gastos|despesas) por categoria)$/.test(base)) return { ...span, kind: 'top-category' }
   return null
 }
 

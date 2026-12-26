@@ -1,0 +1,29 @@
+{
+  "generated": "2026-12-26T17:06:28.858Z",
+  "sources": {
+    "supabase/functions/whatsapp-webhook/index.ts": "f1807f4f0088fdb162ae55b0a351ac71221bb0941951875b7d3dddc51f9582f0",
+    "supabase/functions/_shared/atomicBotSingleV2.ts": "10dda4dfba44322b92e7d22323d172b12a3a7ec3b0bda6b04978594b41dc7dd3",
+    "docs/sql-candidates/historical-test-fixtures/20261026220000_r219_bot_atomic_v2_consolidated.sql": "89b8a84b374ce37e0d49925881838d409f7a8335a0733ffc7035d2a263ed18b9"
+  },
+  "checks": {
+    "webhook sem erro de parser TS": true,
+    "helper V2 sem erro de parser TS": true,
+    "SQL consolidado contem CAS": true,
+    "SQL consolidado contem RPC V2": true,
+    "SQL V2 chama motor existente": true,
+    "SQL usa bloqueio de linha": true,
+    "SQL sem exclusao de ledger": true,
+    "SQL limita permissao a service_role": true,
+    "webhook mantem integracao atomica por opt-in": true,
+    "helper V2 importa nenhuma chave privada para frontend": true,
+    "idempotencia do motor original preservada": true
+  },
+  "blockers": [
+    "Falta prova E2E com bot_record_transaction REAL e CAS na mesma transacao SQL no esquema financeiro integral.",
+    "Verificar persistencia do snapshot integral ANTES de TX_ACC/TX_CAT e sua identidade vinculada ao provider_message_id.",
+    "Verificar que TX_SETTLE nao apaga consumed_at/txid e que replay apos timeout recupera o mesmo ID.",
+    "Testar concorrencia entre duas conexoes PostgreSQL, nao apenas PGlite de conexao unica.",
+    "Auditar grants e validar assinatura/ownership dos objetos antes de aplicar migracao em producao.",
+    "Nao habilitar flag da V2 antes de ter deploy SQL, webhook e smoke test controlado."
+  ]
+}
