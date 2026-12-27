@@ -63,6 +63,7 @@ function walk(dir) {
   return result
 }
 
+const expectedOrigin = new URL(process.env.NEXT_PUBLIC_DFL_SERVER_ORIGIN || 'https://dfl-finance.vercel.app').origin
 const files = walk('out')
 
 let absoluteBoundaryFound = false
@@ -75,7 +76,7 @@ for (const file of files) {
 
   if (
     text.includes(
-      'https://dfl-finance.vercel.app',
+      expectedOrigin,
     )
   ) {
     absoluteBoundaryFound = true

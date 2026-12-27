@@ -27,13 +27,36 @@ jobs:
     timeout-minutes: 30
 
     env:
-      NEXT_PUBLIC_DFL_SERVER_ORIGIN: https://dfl-finance.vercel.app
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_DFL_SERVER_ORIGIN: ${{ github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && 'https://dfl-finance-hml.vercel.app' || 'https://dfl-finance.vercel.app' }}
+      NEXT_PUBLIC_APP_ENV: ${{ github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && 'hml' || 'production' }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Configure existing production-target builds
+        if: github.ref != 'refs/heads/finance/gold-360-evolution-20261224'
+        env:
+          CONFIGURED_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          CONFIGURED_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          set -Eeuo pipefail
+          printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$CONFIGURED_URL" "$CONFIGURED_ANON_KEY" >> "$GITHUB_ENV"
+
+      - name: Isolate HML Android target before any build
+        if: github.ref == 'refs/heads/finance/gold-360-evolution-20261224'
+        env:
+          HML_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_HML_URL }}
+          HML_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_HML_ANON_KEY }}
+        run: |
+          set -Eeuo pipefail
+          test "$HML_URL" = 'https://lsjlbssmasghzrbfnlkl.supabase.co' || {
+            echo 'HML Supabase target missing or invalid'; exit 1;
+          }
+          test -n "$HML_ANON_KEY" || { echo 'HML public anon key missing'; exit 1; }
+          test "$NEXT_PUBLIC_DFL_SERVER_ORIGIN" = 'https://dfl-finance-hml.vercel.app'
+          test "$GITHUB_RUN_NUMBER" -gt 1084
+          printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$HML_URL" "$HML_ANON_KEY" >> "$GITHUB_ENV"
 
       - name: Node
         uses: actions/setup-node@v4
@@ -808,6 +831,18 @@ jobs:
           require(package == "com.dflfinance.app", "Unexpected application identity")
           require(code is not None and code.isdecimal() and code == os.environ["GITHUB_RUN_NUMBER"],
                   "VersionCode differs from CI run number")
+          resources = invoke("aapt2 compiled resource table", [
+              str(tools / "aapt2"), "dump", "resources", str(apk)
+          ]).decode("utf-8", errors="strict")
+          required_brand = (
+              "drawable/ic_stat_dfl_finance", "drawable/ic_dfl_finance_large",
+              "drawable/ic_launcher_monochrome", "mipmap/ic_launcher",
+              "mipmap/ic_launcher_round", "mipmap/ic_launcher_foreground",
+              "color/dfl_finance_launcher_background", "color/dfl_finance_splash_background",
+          )
+          for resource in required_brand:
+              require(resource in resources, f"Missing compiled Finance R06 resource: {resource}")
+          print("Finance R06 compiled Android resources: PASS", flush=True)
           proof = {
               "schema": 1,
               "commit": os.environ["GITHUB_SHA"],
@@ -816,6 +851,7 @@ jobs:
               "versionCode": int(code),
               "signerSha256": actual,
               "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "brandResources": list(required_brand),
           }
           pathlib.Path("apk-evidence").mkdir(exist_ok=True)
           pathlib.Path("apk-evidence/manifest.json").write_text(json.dumps(proof, indent=2) + "\n")

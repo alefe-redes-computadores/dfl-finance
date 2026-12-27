@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { supabase } from '@/lib/supabase'
+import { readProjectCachedUser } from '@/lib/authStorageScope'
 
 type AuthSnapshot = {
   user: any | null
@@ -39,17 +40,7 @@ function readCachedUser() {
   if (typeof window === 'undefined') return null
 
   try {
-    const storageKey = Object.keys(window.localStorage).find(
-      (key) => key.startsWith('sb-') && key.endsWith('-auth-token')
-    )
-
-    if (!storageKey) return null
-
-    const raw = window.localStorage.getItem(storageKey)
-    if (!raw) return null
-
-    const parsed = JSON.parse(raw)
-    return parsed?.user ?? null
+    return readProjectCachedUser(window.localStorage, process.env.NEXT_PUBLIC_SUPABASE_URL)
   } catch (error) {
     console.error('Erro ao ler autenticação offline:', error)
     return null
@@ -88,7 +79,7 @@ function ensureAuthRuntime() {
       }
 
       setSnapshot({
-        user: session?.user ?? cachedUser ?? null,
+        user: session?.user ?? null,
         loading: false,
       })
     })
