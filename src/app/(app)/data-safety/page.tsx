@@ -8,10 +8,15 @@ import { useAuth } from '@/lib/hooks/useAuth'
 import { useContext_ } from '@/components/ContextToggle'
 import { useToast } from '@/contexts/ToastContext'
 import { useLocalSync } from '@/hooks/useLocalSync'
-import { db, type LocalSyncQueue, type SyncDispositionReceipt } from '@/lib/db'
+import { db, type LocalSyncQueue } from '@/lib/db'
 import { supabase } from '@/lib/supabase'
 import { syncSafetyStatus } from '@/lib/syncSafetyPresentation'
-import { isConversationalReviewItem, resolveConversationalReviewItem } from '@/lib/syncQueueDisposition'
+import {
+  isConversationalReviewItem,
+  readDispositionReceipts,
+  resolveConversationalReviewItem,
+  type SyncDispositionReceipt,
+} from '@/lib/syncQueueDisposition'
 import { createRecoveryBackup, downloadRecoveryBackup, validateRecoveryBackup, type RecoveryBackup } from '@/lib/recoveryBackup'
 
 type LocalQueueState =
@@ -51,7 +56,7 @@ export default function DataSafetyPage() {
 
   const loadSyncProof = useCallback(async (uid: string, isCurrent?: () => boolean) => {
     const alive = () => (isCurrent ? isCurrent() : activeUserIdRef.current === uid)
-    const [remoteRes, queueRes, outboxRes, dispRes] = await Promise.all([
+    const [remoteRes, queueRes, outboxRes] = await Promise.all([
       Promise.resolve(
         supabase
           .from('finance_sync_batches')
@@ -72,13 +77,8 @@ export default function DataSafetyPage() {
         .get(uid)
         .then((row) => ({ ok: true as const, hasOutbox: Boolean(row) }))
         .catch(() => ({ ok: false as const, error: 'Não foi possível verificar a caixa de saída financeira.' })),
-      db.syncDispositionLog
-        .where('user_id')
-        .equals(uid)
-        .toArray()
-        .then((rows) => ({ ok: true as const, rows: rows.sort((a, b) => b.decided_at.localeCompare(a.decided_at)) }))
-        .catch(() => ({ ok: false as const, error: 'Não foi possível ler o histórico de baixas manuais.' })),
     ])
+    const dispRes = readDispositionReceipts(uid)
 
     if (!alive()) return
 

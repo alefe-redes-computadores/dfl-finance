@@ -5,6 +5,7 @@ import 'fake-indexeddb/auto'
 import { db, type LocalSyncQueue } from '@/lib/db'
 import {
   isConversationalReviewItem,
+  readDispositionReceipts,
   resolveConversationalReviewItem,
 } from '@/lib/syncQueueDisposition'
 import { syncSafetyStatus } from '@/lib/syncSafetyPresentation'
@@ -26,15 +27,14 @@ const baseConvItem = (overrides: Partial<LocalSyncQueue> = {}): LocalSyncQueue =
   ...overrides,
 })
 
-describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
+describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v7, frozen schema)', () => {
   beforeEach(async () => {
+    window.localStorage.clear()
     await db.syncQueue.clear()
-    await db.syncDispositionLog.clear()
     await db.financialOutbox.clear()
   })
 
   it('GF-R01: distinguishes read failure / unverified queue from legitimate verified empty queue', () => {
-    // Queue read failed -> pendingVerified is false -> MUST NEVER report verified
     const unverified = syncSafetyStatus({
       online: true,
       pending: 0,
@@ -45,7 +45,6 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
     })
     expect(unverified.kind).toBe('unverified')
 
-    // Active financial outbox -> MUST report pending even when syncQueue has 0 rows
     const outboxActive = syncSafetyStatus({
       online: true,
       pending: 0,
@@ -56,7 +55,6 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
     })
     expect(outboxActive.kind).toBe('pending')
 
-    // Legitimate empty queue + verified + remote success -> verified
     const verified = syncSafetyStatus({
       online: true,
       pending: 0,
@@ -83,12 +81,14 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
     if (first.status !== 'resolved') return
 
     expect(await db.syncQueue.get(original.id)).toBeUndefined()
-    const saved = await db.syncDispositionLog.get(first.receipt.id)
-    expect(saved).toBeTruthy()
-    expect(saved?.decision).toBe('human_dismiss_invalid_conversational')
-    expect(saved?.original_snapshot).toEqual(original)
-    expect(saved?.user_id).toBe(USER_A)
-    expect(saved?.queue_id).toBe(original.id)
+    const log = readDispositionReceipts(USER_A)
+    expect(log.ok).toBe(true)
+    if (!log.ok) return
+    expect(log.rows.length).toBe(1)
+    expect(log.rows[0].decision).toBe('human_dismiss_invalid_conversational')
+    expect(log.rows[0].original_snapshot).toEqual(original)
+    expect(log.rows[0].user_id).toBe(USER_A)
+    expect(log.rows[0].queue_id).toBe(original.id)
 
     // Repeated resolution -> idempotent, zero duplicate receipts
     const second = await resolveConversationalReviewItem({
@@ -99,14 +99,14 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
       getCurrentUserId: () => USER_A,
     })
     expect(second.status).toBe('already_resolved')
-    expect(await db.syncDispositionLog.where('user_id').equals(USER_A).count()).toBe(1)
+    const afterRepeat = readDispositionReceipts(USER_A)
+    expect(afterRepeat.ok && afterRepeat.rows.length).toBe(1)
   })
 
   it('GF-R02: aborts without mutation on account switch, foreign ownership, or concurrent revision/error change', async () => {
     const original = baseConvItem()
     await db.syncQueue.add(original)
 
-    // Account switch before commit
     const switched = await resolveConversationalReviewItem({
       userId: USER_A,
       queueId: original.id,
@@ -116,7 +116,6 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
     })
     expect(switched.status).toBe('identity_changed')
 
-    // Foreign user ownership
     const foreign = await resolveConversationalReviewItem({
       userId: USER_B,
       queueId: original.id,
@@ -126,7 +125,6 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
     })
     expect(foreign.status).toBe('forbidden')
 
-    // Concurrent revision change
     const revConflict = await resolveConversationalReviewItem({
       userId: USER_A,
       queueId: original.id,
@@ -136,7 +134,6 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
     })
     expect(revConflict.status).toBe('conflict')
 
-    // Concurrent diagnostic message change
     const errConflict = await resolveConversationalReviewItem({
       userId: USER_A,
       queueId: original.id,
@@ -146,9 +143,9 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
     })
     expect(errConflict.status).toBe('conflict')
 
-    // Original row MUST remain completely untouched and zero receipts saved
     expect(await db.syncQueue.get(original.id)).toEqual(original)
-    expect(await db.syncDispositionLog.count()).toBe(0)
+    const log = readDispositionReceipts(USER_A)
+    expect(log.ok && log.rows.length).toBe(0)
   })
 
   it('GF-R02: strictly isolates financial operations even when marked for review', async () => {
@@ -170,6 +167,7 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v8)', () => {
     })
     expect(res.status).toBe('ineligible')
     expect(await db.syncQueue.get(financialOp.id)).toEqual(financialOp)
-    expect(await db.syncDispositionLog.count()).toBe(0)
+    const log = readDispositionReceipts(USER_A)
+    expect(log.ok && log.rows.length).toBe(0)
   })
 })

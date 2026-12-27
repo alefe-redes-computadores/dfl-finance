@@ -1,6 +1,21 @@
-import { db, type LocalSyncQueue, type SyncDispositionReceipt } from '@/lib/db'
+import { db, type LocalSyncQueue } from '@/lib/db'
 
 const REVIEW_REASON_PATTERN = /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i
+
+export interface SyncDispositionReceipt {
+  id: string
+  user_id: string
+  queue_id: string
+  table: LocalSyncQueue['table']
+  operation: LocalSyncQueue['operation']
+  record_id: string
+  decision: 'human_dismiss_invalid_conversational'
+  reason: string
+  original_snapshot: LocalSyncQueue
+  decided_at: string
+}
+
+const storageKey = (userId: string) => `dfl_sync_dispositions_v1:${userId}`
 
 export function isConversationalTable(table: string): boolean {
   return table === 'chat_history' || table === 'chat_sessions'
@@ -17,6 +32,44 @@ export function isConversationalReviewItem(item: {
   return isConversationalTable(item.table) && isReviewRequiredMessage(item.last_error)
 }
 
+export function readDispositionReceipts(userId: string): {
+  ok: true
+  rows: SyncDispositionReceipt[]
+} | {
+  ok: false
+  error: string
+} {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return { ok: true, rows: [] }
+    }
+    const raw = window.localStorage.getItem(storageKey(userId))
+    if (!raw) return { ok: true, rows: [] }
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) {
+      return { ok: false, error: 'Registro de baixas manuais em formato inesperado.' }
+    }
+    const rows = (parsed as SyncDispositionReceipt[])
+      .filter((item) => item && item.user_id === userId && item.queue_id)
+      .sort((a, b) => String(b.decided_at || '').localeCompare(String(a.decided_at || '')))
+    return { ok: true, rows }
+  } catch {
+    return { ok: false, error: 'Não foi possível ler o histórico de baixas manuais.' }
+  }
+}
+
+function writeDispositionReceipts(userId: string, rows: SyncDispositionReceipt[]): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    throw new Error('Armazenamento local indisponível para gravar comprovante.')
+  }
+  const serialized = JSON.stringify(rows)
+  window.localStorage.setItem(storageKey(userId), serialized)
+  // Read-back verification guarantees the receipt is durably written before removing from syncQueue.
+  if (window.localStorage.getItem(storageKey(userId)) !== serialized) {
+    throw new Error('Não foi possível confirmar a gravação do comprovante local.')
+  }
+}
+
 export type ResolveConversationalResult =
   | { status: 'resolved'; receipt: SyncDispositionReceipt }
   | { status: 'already_resolved'; receipt: SyncDispositionReceipt }
@@ -26,10 +79,11 @@ export type ResolveConversationalResult =
     }
 
 /**
- * GF-R02 — Transactional human disposition of an isolated conversational queue item.
+ * GF-R02 — Transactional human disposition of an isolated conversational queue item
+ * WITHOUT altering the frozen Dexie schema (`src/lib/db.ts`).
  * Re-verifies active identity, ownership, classification, and concurrent state inside
- * the same Dexie rw transaction, persists a recoverable snapshot receipt in
- * `syncDispositionLog`, and only then removes the row from `syncQueue`.
+ * a Dexie rw transaction, durably persists & verifies a recoverable snapshot receipt,
+ * and only then removes the row from `syncQueue` (rolling back the receipt if delete fails).
  * Never fabricates remote ACK and never touches financial operations.
  */
 export async function resolveConversationalReviewItem(input: {
@@ -44,7 +98,7 @@ export async function resolveConversationalReviewItem(input: {
     return { status: 'ineligible', message: 'Identidade ou identificador de operação inválido.' }
   }
 
-  return db.transaction('rw', db.syncQueue, db.syncDispositionLog, async () => {
+  return db.transaction('rw', db.syncQueue, async () => {
     if (getCurrentUserId && getCurrentUserId() !== userId) {
       return {
         status: 'identity_changed',
@@ -52,12 +106,13 @@ export async function resolveConversationalReviewItem(input: {
       }
     }
 
-    const existingReceipt = await db.syncDispositionLog
-      .where('[user_id+queue_id]')
-      .equals([userId, queueId])
-      .first()
-    if (existingReceipt) {
-      return { status: 'already_resolved', receipt: existingReceipt }
+    const existing = readDispositionReceipts(userId)
+    if (!existing.ok) {
+      throw new Error(existing.error)
+    }
+    const priorReceipt = existing.rows.find((row) => row.queue_id === queueId)
+    if (priorReceipt) {
+      return { status: 'already_resolved', receipt: priorReceipt }
     }
 
     const current = await db.syncQueue.get(queueId)
@@ -113,8 +168,21 @@ export async function resolveConversationalReviewItem(input: {
       decided_at: new Date().toISOString(),
     }
 
-    await db.syncDispositionLog.put(receipt)
-    await db.syncQueue.delete(queueId)
+    // Persist receipt FIRST (fail-closed if storage unavailable/full)
+    const nextRows = [receipt, ...existing.rows]
+    writeDispositionReceipts(userId, nextRows)
+
+    try {
+      await db.syncQueue.delete(queueId)
+    } catch (error) {
+      // Roll back the receipt so queue and receipt log stay consistent
+      try {
+        writeDispositionReceipts(userId, existing.rows)
+      } catch {
+        // Original delete error takes precedence
+      }
+      throw error
+    }
 
     return { status: 'resolved', receipt }
   })

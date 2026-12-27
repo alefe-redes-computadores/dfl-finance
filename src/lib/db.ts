@@ -388,19 +388,6 @@ export interface LocalSyncQueue {
 // ============================================================
 // BANCO DE DADOS ATUALIZADO (v5)
 // ============================================================
-export interface SyncDispositionReceipt {
-  id: string
-  user_id: string
-  queue_id: string
-  table: LocalSyncQueue['table']
-  operation: LocalSyncQueue['operation']
-  record_id: string
-  decision: 'human_dismiss_invalid_conversational'
-  reason: string
-  original_snapshot: LocalSyncQueue
-  decided_at: string
-}
-
 class DFLDatabase extends Dexie {
   transactions!: Table<LocalTransaction, string>
   accounts!: Table<LocalAccount, string>
@@ -420,7 +407,6 @@ class DFLDatabase extends Dexie {
   chat_sessions!: Table<LocalChatSession, string>
   syncQueue!: Table<LocalSyncQueue, string>
   financialOutbox!: Table<FinancialOutbox, string>
-  syncDispositionLog!: Table<SyncDispositionReceipt, string>
 
   constructor() {
     super('DFLFinanceDB')
@@ -462,9 +448,6 @@ class DFLDatabase extends Dexie {
         'id, user_id, table, operation, record_id, created_at, [user_id+table], [user_id+created_at], [user_id+table+record_id]',
     })
     this.version(7).stores({ financialOutbox: 'user_id, id, created_at' })
-    // Additive v8 store for recoverable human disposition receipts (GF-R02).
-    // Zero existing tables modified, zero data rewrite.
-    this.version(8).stores({ syncDispositionLog: 'id, user_id, queue_id, table, decided_at, [user_id+queue_id]' })
   }
 }
 
@@ -472,7 +455,7 @@ export const db = new DFLDatabase()
 
 // Capture the last observed server version before any local path changes it.
 // Hook metadata is unindexed: no Dexie schema migration or data rewrite.
-for (const table of db.tables.filter(table => table.name !== 'syncQueue' && table.name !== 'financialOutbox' && table.name !== 'syncDispositionLog')) {
+for (const table of db.tables.filter(table => table.name !== 'syncQueue' && table.name !== 'financialOutbox')) {
   table.hook('creating', (_key, row) => {
     if (row.sync_status === 'pending' && !row._sync_base) row._sync_base = { updated_at: null }
   })
