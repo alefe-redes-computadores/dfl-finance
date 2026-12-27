@@ -164,6 +164,10 @@ function AnalysisContent() {
   const [loadingPulse, setLoadingPulse] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [activeTab, setActiveTab] = useState<'month' | 'new' | 'dashboard'>('dashboard')
+  const [comparisonScope, setComparisonScope] = useState<string | null>(null)
+  const comparisonKey = `${user?.id}:${effectiveContext}:${format(currentDate, 'yyyy-MM')}`
+  const compareContexts = comparisonScope === comparisonKey
+  useEffect(() => setComparisonScope(null), [comparisonKey])
   const [showFilterDrawer, setShowFilterDrawer] = useState(false)
   const [showExportMenu, setShowExportMenu] = useState(false)
   const [expandedInsightId, setExpandedInsightId] = useState<string | null>(null)
@@ -736,20 +740,21 @@ function AnalysisContent() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <ComparisonChart data={metrics.comparisonChart} />
-        </div>
+        <button type="button" aria-expanded={compareContexts} onClick={() => setComparisonScope(compareContexts ? null : comparisonKey)} className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-teal-700 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-300">
+          {compareContexts ? 'Ocultar comparativo PF e PJ' : 'Comparar pessoal e empresa'}
+        </button>
+        {compareContexts && <ComparisonChart data={metrics.comparisonChart} />}
 
         <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
           <ProjectionChart data={metrics.projections} />
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <CategoryPie pfData={metrics.categoryPie.pf} pjData={metrics.categoryPie.pj} />
+          <CategoryPie pfData={metrics.categoryPie.pf} pjData={metrics.categoryPie.pj} scope={compareContexts ? undefined : effectiveContext} />
         </div>
       </div>
     )
-  }, [metrics, metricsLoading])
+  }, [metrics, metricsLoading, compareContexts, comparisonKey, effectiveContext])
 
   if (loading) return <AnalysisSkeleton />
 

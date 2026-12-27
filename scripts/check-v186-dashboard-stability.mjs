@@ -39,7 +39,7 @@ check('Referencia mensal memoizada', () => {
 
 check('Recalculo depende da referencia mensal', () => {
   assert.ok(source.includes(
-    '[context, referenceDate, user?.id]'
+    '[context, referenceDate, user?.id, scope]'
   ))
 })
 
@@ -63,7 +63,7 @@ check('Resultados antigos nao publicam metricas', () => {
 
 check('Erro antigo nao apaga metricas atuais', () => {
   assert.ok(source.includes(
-    'if (isCurrentRequest()) {\n        setMetrics(null)'
+    'if (isCurrentRequest()) {\n        setLoadedScope(scope)\n        setMetrics(null)'
   ))
 })
 
@@ -107,11 +107,14 @@ check('Distribuicao de categorias preservada', () => {
 })
 
 check('Projecao mensal preservada', () => {
-  assert.ok(source.includes('buildMonthlyProjection({'))
+  assert.ok(source.includes('buildAnalysisCashSeries({'))
+  assert.ok(fs.readFileSync('src/lib/financialProjection.ts','utf8').includes("buildMonthlyCashProjection(input, months, 'realistic')"))
 })
 
 check('Projecao diaria preservada', () => {
-  assert.ok(source.includes('buildDailyProjection({'))
+  assert.ok(fs.readFileSync('src/lib/financialProjection.ts','utf8').includes('dailyProjection: buildUnifiedCashProjection(input).dailyProjection.map'))
+  assert.ok(source.includes('readProjectionRows(user.id, context)'))
+  assert.ok(source.includes('metrics: loadedScope === scope ? metrics : null'))
 })
 
 check('Saldo continua consultado nas contas locais', () => {

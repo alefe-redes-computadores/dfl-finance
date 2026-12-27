@@ -58,3 +58,22 @@ export function buildMonthlyCashProjection(input: BuildFinancialIntelligenceInpu
   }
   return {points, confidence: basis.confidence, sampleSize: basis.sampleSize, accountCount: accounts.length, warnings: commitments.warnings}
 }
+
+/** Analysis is a presentation of the very same scenarios as Projections. */
+export function buildAnalysisCashSeries(input: BuildFinancialIntelligenceInput, months = 12) {
+  const realistic = buildMonthlyCashProjection(input, months, 'realistic')
+  if (!realistic.accountCount) return {projections: [], dailyProjection: []}
+  const optimistic = buildMonthlyCashProjection(input, months, 'optimistic')
+  const pessimistic = buildMonthlyCashProjection(input, months, 'pessimistic')
+  return {
+    projections: realistic.points.map((point, index) => ({
+      name: point.label,
+      realista: point.balance,
+      otimista: optimistic.points[index].balance,
+      pessimista: pessimistic.points[index].balance,
+    })),
+    dailyProjection: buildUnifiedCashProjection(input).dailyProjection.map(point => ({
+      projection_date: point.day, projected_balance: point.balance,
+    })),
+  }
+}

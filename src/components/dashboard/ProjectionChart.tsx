@@ -110,7 +110,7 @@ function ProjectionChartComponent({
       <div className="mb-6">
         <h3 className="font-bold text-[16px] text-gray-800 dark:text-gray-100">{title}</h3>
         <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400 mt-1">
-          Cenários estimados a partir do saldo atual e da média histórica. Não representam garantia de saldo futuro.
+          A partir de hoje: compromissos registrados e tendência estimada. O filtro de mês não altera o horizonte futuro. Não é garantia de saldo.
         </p>
         <dl className="mt-4 grid gap-2 rounded-2xl bg-[#F7F6F2] p-3 dark:bg-[#0E151B]">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2"><dt className="text-xs text-gray-500 dark:text-gray-400">Saldo atual</dt><dd className="text-sm font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(initial)}</dd></div>

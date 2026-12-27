@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-26T17:06:28.858Z",
+  "generated": "2026-12-27T22:29:19.486Z",
   "sources": {
     "supabase/functions/whatsapp-webhook/index.ts": "f1807f4f0088fdb162ae55b0a351ac71221bb0941951875b7d3dddc51f9582f0",
     "supabase/functions/_shared/atomicBotSingleV2.ts": "10dda4dfba44322b92e7d22323d172b12a3a7ec3b0bda6b04978594b41dc7dd3",

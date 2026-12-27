@@ -14,11 +14,14 @@ interface CategoryPieProps {
   pfData: CategoryData[]
   pjData: CategoryData[]
   title?: string
+  scope?: 'personal' | 'dfl'
 }
 
 const COLORS = ['#14b8a6', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316', '#10b981', '#6366f1']
 
-function CategoryPieComponent({ pfData, pjData, title = 'Distribuição de Gastos' }: CategoryPieProps) {
+function CategoryPieComponent({ pfData, pjData, title = 'Distribuição de Gastos', scope }: CategoryPieProps) {
+  const visiblePF = scope === 'dfl' ? [] : pfData
+  const visiblePJ = scope === 'personal' ? [] : pjData
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('pt-BR', {
       style: 'currency',
@@ -48,10 +51,10 @@ function CategoryPieComponent({ pfData, pjData, title = 'Distribuição de Gasto
     return null
   }
 
-  const PfTooltip = createTooltip(pfData)
-  const PjTooltip = createTooltip(pjData)
+  const PfTooltip = createTooltip(visiblePF)
+  const PjTooltip = createTooltip(visiblePJ)
 
-  const hasData = (pfData?.length > 0) || (pjData?.length > 0)
+  const hasData = (visiblePF?.length > 0) || (visiblePJ?.length > 0)
 
   if (!hasData) {
     return (
@@ -68,8 +71,9 @@ function CategoryPieComponent({ pfData, pjData, title = 'Distribuição de Gasto
     <div className="bg-white dark:bg-slate-800 rounded-[28px] p-6 shadow-sm border border-gray-50 dark:border-slate-700/50 transition-colors duration-300">
       <h3 className="font-bold text-[16px] text-gray-800 dark:text-gray-100 mb-6">{title}</h3>
       
-      <div className="grid grid-cols-2 gap-4 mb-4">
+      <div className={`grid ${scope ? 'grid-cols-1' : 'grid-cols-2'} gap-4 mb-4`}>
         {/* PF */}
+        {scope !== 'dfl' && (
         <div className="bg-gray-50/50 dark:bg-slate-700/20 p-4 rounded-[24px]">
           <p className="text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest text-center mb-4">Pessoal (PF)</p>
           <div className="h-[140px]">
@@ -96,7 +100,9 @@ function CategoryPieComponent({ pfData, pjData, title = 'Distribuição de Gasto
           </div>
         </div>
 
+        )}
         {/* PJ */}
+        {scope !== 'personal' && (
         <div className="bg-gray-50/50 dark:bg-slate-700/20 p-4 rounded-[24px]">
           <p className="text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest text-center mb-4">Empresa (PJ)</p>
           <div className="h-[140px]">
@@ -122,11 +128,12 @@ function CategoryPieComponent({ pfData, pjData, title = 'Distribuição de Gasto
             </ResponsiveContainer>
           </div>
         </div>
+        )}
       </div>
 
       {/* Legenda compacta e moderna */}
       <div className="flex flex-wrap justify-center gap-3 mt-2 px-2">
-        {[...(pfData || []), ...(pjData || [])].slice(0, 6).map((item) => (
+        {[...(visiblePF || []), ...(visiblePJ || [])].slice(0, 6).map((item) => (
           <div key={`${item.name}-${item.color}-${item.value}`} className="flex items-center gap-1.5 bg-gray-50 dark:bg-slate-700/50 px-2.5 py-1 rounded-full border border-gray-100 dark:border-slate-600/50">
             <div className="w-2.5 h-2.5 rounded-full shadow-sm" style={{ backgroundColor: item.color || '#64748b' }} />
             <span className="text-[11px] font-bold text-gray-600 dark:text-gray-300 truncate max-w-[80px]">
@@ -134,9 +141,9 @@ function CategoryPieComponent({ pfData, pjData, title = 'Distribuição de Gasto
             </span>
           </div>
         ))}
-        {(pfData?.length || 0) + (pjData?.length || 0) > 6 && (
+        {(visiblePF?.length || 0) + (visiblePJ?.length || 0) > 6 && (
           <div className="flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold text-gray-400 bg-gray-50 dark:bg-slate-700/50">
-            +{(pfData?.length || 0) + (pjData?.length || 0) - 6}
+            +{(visiblePF?.length || 0) + (visiblePJ?.length || 0) - 6}
           </div>
         )}
       </div>

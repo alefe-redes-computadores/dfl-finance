@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import ts from 'typescript'
+import pathModule from 'node:path'
+import { createRequire } from 'node:module'
 
 const read = p => fs.readFileSync(p, 'utf8')
 let checks = 0
@@ -32,11 +34,25 @@ const metrics = {
     return { income, expense, balance: income - expense, count: rows.length }
   },
 }
+// Load the real new projection dependency, including its canonical financial
+// sources, rather than replacing projection behavior with a stub.
+const nodeRequire = createRequire(import.meta.url)
+const realModules = new Map()
+function loadReal(base) {
+  const file = [base, base + '.ts', base + '/index.ts'].find(p => fs.existsSync(p) && fs.statSync(p).isFile())
+  assert.ok(file, 'Missing real finance module: ' + base)
+  if (realModules.has(file)) return realModules.get(file)
+  const value = transpile(file, name => name.startsWith('@/') ? loadReal('src/' + name.slice(2)) :
+    name.startsWith('.') ? loadReal(pathModule.join(pathModule.dirname(file), name)) : nodeRequire(name))
+  realModules.set(file, value)
+  return value
+}
 const path = 'src/lib/financialReadOnlyQuestions.ts'
 const source = read(path)
 const engine = transpile(path, name => {
   if (name === '@/lib/financialMetrics') { checks++; return metrics }
   if (name === '@/lib/cardOperations') { checks++; return { getCardLimitSnapshot: () => ({ currentInvoiceAmount: 0, committedLimit: 0, availableLimit: 0, futureExposure: 0 }) } }
+  if (name === '@/lib/financialProjection') return loadReal('src/lib/financialProjection')
   assert.fail('Import nao esperado: ' + name)
 })
 const query = (phrase, date = new Date(2026, 10, 3, 12)) => engine.interpretFinancialReadOnlyQuestion(phrase, date)
