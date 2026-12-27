@@ -29,6 +29,7 @@ jobs:
     env:
       NEXT_PUBLIC_DFL_SERVER_ORIGIN: ${{ github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && 'https://dfl-finance-hml.vercel.app' || 'https://dfl-finance.vercel.app' }}
       NEXT_PUBLIC_APP_ENV: ${{ github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && 'hml' || 'production' }}
+      NEXT_PUBLIC_COMMIT_SHA: ${{ github.sha }}
 
     steps:
       - name: Checkout
@@ -345,6 +346,7 @@ jobs:
           python3 <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
+          import os
 
           path = Path("android/app/src/main/AndroidManifest.xml")
 
@@ -361,6 +363,14 @@ jobs:
           application = root.find("application")
           if application is None:
               raise SystemExit("AndroidManifest sem <application>")
+
+          # FCM fallback branding; no registration/service activation.
+          for name, resource in (
+              ("com.google.firebase.messaging.default_notification_icon", "@drawable/ic_stat_dfl_finance"),
+              ("com.google.firebase.messaging.default_notification_color", "@color/dfl_finance_notification_color"),
+          ):
+              if not any(m.get(android_ns + "name") == name for m in application.findall("meta-data")):
+                  ET.SubElement(application, "meta-data", {android_ns + "name": name, android_ns + "resource": resource})
 
           # WebView getUserMedia (QR and receipt camera): Android requests
           # permission only when the user opens the camera. No startup grant.
@@ -384,6 +394,7 @@ jobs:
           if activity is None:
               raise SystemExit("MainActivity não encontrada")
 
+          callback_scheme = "dfl-hml" if os.environ.get("NEXT_PUBLIC_APP_ENV") == "hml" else "dfl"
           exists = False
 
           for intent_filter in activity.findall("intent-filter"):
@@ -391,7 +402,7 @@ jobs:
                   scheme = data.get(android_ns + "scheme")
                   host = data.get(android_ns + "host")
 
-                  if scheme == "dfl" and host == "callback":
+                  if scheme == callback_scheme and host == "callback":
                       exists = True
 
           if not exists:
@@ -426,7 +437,7 @@ jobs:
               )
 
               data = ET.SubElement(intent_filter, "data")
-              data.set(android_ns + "scheme", "dfl")
+              data.set(android_ns + "scheme", callback_scheme)
               data.set(android_ns + "host", "callback")
 
           tree.write(
@@ -436,7 +447,9 @@ jobs:
           )
           PY
 
-          grep -q 'android:scheme="dfl"' \
+          CALLBACK_SCHEME=dfl
+          if [ "${NEXT_PUBLIC_APP_ENV}" = hml ]; then CALLBACK_SCHEME=dfl-hml; fi
+          grep -q "android:scheme=\"$CALLBACK_SCHEME\"" \
             android/app/src/main/AndroidManifest.xml
 
           grep -q 'android:host="callback"' \
@@ -534,6 +547,7 @@ jobs:
         run: node scripts/test-android-system-bars-v15.mjs
 
       - name: R464 Apply verified APK native bridge
+        if: env.NEXT_PUBLIC_APP_ENV != 'hml'
         run: |
           node scripts/apply-r464-native-updater.mjs
           node scripts/verify-r464-native-updater.mjs
@@ -828,7 +842,11 @@ jobs:
           package = attributes.get("name")
           code = attributes.get("versionCode")
           print(f"APK package={package}, versionCode={code}; expected versionCode={os.environ['GITHUB_RUN_NUMBER']}", flush=True)
-          require(package == "com.dflfinance.app", "Unexpected application identity")
+          expected_package = "com.dflfinance.app.hml" if os.environ.get("NEXT_PUBLIC_APP_ENV") == "hml" else "com.dflfinance.app"
+          require(package == expected_package, "Unexpected application identity")
+          if os.environ.get("NEXT_PUBLIC_APP_ENV") == "hml":
+              require(int(code or "0") > 1084, "HML build must exceed B1084")
+              require("DFL Finance HML" in badging, "HML launcher label missing")
           require(code is not None and code.isdecimal() and code == os.environ["GITHUB_RUN_NUMBER"],
                   "VersionCode differs from CI run number")
           resources = invoke("aapt2 compiled resource table", [
@@ -848,6 +866,7 @@ jobs:
               "commit": os.environ["GITHUB_SHA"],
               "runId": os.environ["GITHUB_RUN_ID"],
               "package": package,
+              "environment": os.environ.get("NEXT_PUBLIC_APP_ENV", "production"),
               "versionCode": int(code),
               "signerSha256": actual,
               "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),

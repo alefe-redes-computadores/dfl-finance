@@ -16,5 +16,6 @@ export type DflNativeApkUpdater = {
 const native = registerPlugin<DflNativeApkUpdater>('DflApkUpdater')
 
 export function getNativeApkUpdater(): DflNativeApkUpdater | null {
+  if (process.env.NEXT_PUBLIC_APP_ENV === 'hml') return null
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android' ? native : null
 }

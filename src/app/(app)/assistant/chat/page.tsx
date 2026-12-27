@@ -58,7 +58,7 @@ import {
   answerFinancialReadOnlyQuestion,
   interpretFinancialReadOnlyQuestion,
   solveCertimLocalFallback,
-  expandCertimContinuation,
+  replayCertimContinuation,
   detectLocalFinancialIntentGuard,
 } from '@/lib/financialReadOnlyQuestions'
 
@@ -590,15 +590,15 @@ function AssistantChatContent() {
     }
 
     // Local answers must not mistake a still-hydrating scope for zero records.
-    if (tx.loading || categories.loading || accounts.loading || creditCards.loading) {
+    if (tx.loading || categories.loading || accounts.loading || creditCards.loading || creditInvoices.loading || debts.loading || loans.loading || financings.loading || subscriptions.loading) {
       showToast('Certim está carregando os dados deste contexto. Tente novamente em instantes.', 'info')
       return
     }
 
     const userMessage = input.trim()
     const currentSession = (localSessions as any[]).find(session => session.id === sessionId && session.title === sessionTitle && session.user_id === user.id)
-    const previousQuestion = currentSession ? [...localMessages].filter(message => message.role === 'user' && message.session_id === sessionId).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]?.content : undefined
-    const query = expandCertimContinuation(userMessage, previousQuestion)
+    const priorTurns = currentSession ? [...localMessages].filter(message => message.role === 'user' && message.session_id === sessionId).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content) : []
+    const query = replayCertimContinuation(userMessage, priorTurns)
     const intentGuard = detectLocalFinancialIntentGuard(query, (categories.data || []) as any[])
     const localQuestion = intentGuard.isCompound || intentGuard.wantsProjection
       ? null
@@ -610,7 +610,8 @@ function AssistantChatContent() {
           categories: (categories.data || []) as any[],
           accounts: (accounts.data || []) as any[],
           creditCards: (creditCards.data || []) as any[],
-          creditInvoices: creditInvoices.loading ? undefined : ((creditInvoices.data || []) as any[]),
+          creditInvoices: (creditInvoices.data || []) as any[],
+          commitments: {debts: debts.data as any[], loans: loans.data as any[], financings: financings.data as any[], subscriptions: subscriptions.data as any[]},
         })
       : null
 

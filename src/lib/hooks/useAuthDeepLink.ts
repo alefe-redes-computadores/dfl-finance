@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 
 const NATIVE_CALLBACK_PROTOCOL = 'dfl:'
+const HML_CALLBACK_PROTOCOL = 'dfl-hml:'
 const NATIVE_CALLBACK_HOST = 'callback'
 
 function parseNativeCallback(
@@ -28,7 +29,7 @@ function parseNativeCallback(
 
   if (
     incomingUrl.protocol !==
-      NATIVE_CALLBACK_PROTOCOL ||
+      (process.env.NEXT_PUBLIC_APP_ENV === 'hml' ? HML_CALLBACK_PROTOCOL : NATIVE_CALLBACK_PROTOCOL) ||
     incomingUrl.hostname !==
       NATIVE_CALLBACK_HOST
   ) {

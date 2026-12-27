@@ -1,4 +1,4 @@
-import { answerFinancialReadOnlyQuestion, expandCertimContinuation, interpretFinancialReadOnlyQuestion, solveCertimLocalFallback } from '@/lib/financialReadOnlyQuestions'
+import { answerFinancialReadOnlyQuestion, expandCertimContinuation, replayCertimContinuation, interpretFinancialReadOnlyQuestion, solveCertimLocalFallback } from '@/lib/financialReadOnlyQuestions'
 
 const reference = new Date(2026, 11, 27, 12)
 const context = 'dfl' as const
@@ -35,4 +35,9 @@ it('inherits a metric, not prior values, for a follow-up in the same conversatio
 
 it('does not crash for unknown named categories in free-form questions', () => {
   expect(solveCertimLocalFallback('me diga quanto gastei com categoria inexistente em dezembro', params)?.title).toMatch(/não encontrada/)
+})
+
+it('replays successive followups from the scoped conversation instead of losing their metric', () => {
+  const query = replayCertimContinuation('e as receitas?', ['quanto gastei com Fornecedores em dezembro?', 'e em novembro?'], reference)
+  expect(query).toBe('quanto recebi em 11/2026')
 })

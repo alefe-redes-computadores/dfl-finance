@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/lib/db'
 import { useAuth } from '@/lib/hooks/useAuth'
 import type { FinancialContext } from '@/lib/financialMetrics'
-import { buildUnifiedCashProjection } from '@/lib/financialProjection'
+import { buildUnifiedCashProjection, buildMonthlyCashProjection, type CashScenario } from '@/lib/financialProjection'
 
 export interface ProjectionData {
   dailyProjection: Array<{
@@ -47,4 +47,16 @@ export function useProjection(context: FinancialContext) {
     const [accounts,transactions,debts,creditCards,creditInvoices,loans,financings,subscriptions]=rows
     return buildUnifiedCashProjection({context,now,accounts,transactions,debts,creditCards,creditInvoices,loans,financings,subscriptions,categories:[]})
   },[context,user?.id])
+}
+
+export function useMonthlyCashProjection(context: FinancialContext, months: number, scenario: CashScenario) {
+  const { user } = useAuth()
+  const scope = user?.id ? `${user.id}:${context}:${months}:${scenario}` : ''
+  const result = useLiveQuery(async () => {
+    if (!user?.id) return null
+    const [accounts, transactions, debts, creditCards, creditInvoices, loans, financings, subscriptions] = await readProjectionRows(user.id, context)
+    const value = buildMonthlyCashProjection({context, accounts, transactions, debts, creditCards, creditInvoices, loans, financings, subscriptions, categories: []}, months, scenario)
+    return {scope, value}
+  }, [scope])
+  return result?.scope === scope ? result.value : undefined
 }

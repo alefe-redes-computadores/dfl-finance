@@ -9,6 +9,8 @@ import {
   type FinancialTransactionLike,
 } from '@/lib/financialMetrics'
 import { getCardLimitSnapshot } from '@/lib/cardOperations'
+import { buildMonthlyCashProjection } from '@/lib/financialProjection'
+import type { CommitmentSources } from '@/lib/financialCommitments'
 
 export type ReadOnlyQuestionKind = 'expense' | 'income' | 'flow' | 'top-category' | 'category-expense' | 'projection'
 export type ReadOnlyFinancialQuestion = {
@@ -307,6 +309,7 @@ export function solveCertimLocalFallback(
     accounts?: readonly any[]
     creditCards?: readonly any[]
     creditInvoices?: readonly any[]
+    commitments?: CommitmentSources
     reference?: Date
   }
 ): CertimLocalFallbackResult | null {
@@ -453,29 +456,38 @@ export function solveCertimLocalFallback(
       ref
     )
     const [sy, sm] = span.month.split('-').map(Number)
-    const isFuture = sy * 12 + sm > ref.getFullYear() * 12 + (ref.getMonth() + 1)
-    if (answer.state === 'no-data') {
-      return {
-        title: `${isFuture ? 'Projeção preliminar (período futuro)' : 'Projeção de fechamento'} (${ctxLabel} · ${span.periodLabel})`,
+    const offset = sy * 12 + sm - (ref.getFullYear() * 12 + ref.getMonth() + 1)
+    if (offset >= 0 && offset <= 12 && activeAccounts.length > 0) {
+      const model = buildMonthlyCashProjection({
+        ...params.commitments,
+        context: params.context, now: ref,
+        transactions: [...params.transactions], accounts: [...(params.accounts || [])],
+        categories: [...params.categories], creditCards: [...(params.creditCards || [])],
+        creditInvoices: [...(params.creditInvoices || [])],
+      }, offset)
+      const target = model.points.find(point => point.month === span.month)
+      if (target) return {
+        title: `Projeção de caixa (${ctxLabel} · ${span.periodLabel}${offset > 0 ? ' · período futuro' : ''})`,
         lines: [
-          isFuture
-            ? `${span.periodLabel} é um período **futuro** (ainda não encerrado) e ainda não há lançamentos registrados localmente para essa competência.`
-            : answer.detail,
-          ...(activeAccounts.length > 0 ? [`- Saldo atual em contas (${ctxLabel}): **${brl(currentBalance)}**`] : []),
-          '_Estimativa de fluxo não calculada por falta de base local no período; saldo atual não é fluxo do mês._',
+          `- Saldo atual: **${brl(currentBalance)}**`,
+          `- Entradas estimadas no horizonte do mês: **${brl(target.income)}**`,
+          `- Saídas estimadas no horizonte do mês: **${brl(target.expense)}**`,
+          `- Fluxo líquido do mês: **${brl(target.income - target.expense)}**`,
+          `- Saldo de caixa projetado ao fim do mês: **${brl(target.balance)}**`,
+          `Compromissos identificados: ${brl(target.knownExpense)} a pagar e ${brl(target.knownIncome)} a receber. Confiança ${model.confidence === 'low' ? 'baixa' : model.confidence === 'medium' ? 'moderada' : 'alta'}; estimativa, não garantia.`,
+          ...(offset > 0 && answer.state === 'ready' && answer.count > 0 ? [`- Fluxo já registrado por competência (não somado novamente ao caixa): **${brl(answer.net)}**`] : []),
+          ...model.warnings,
         ],
       }
     }
+    if (offset > 12) return {title: 'Horizonte de projeção', lines: ['A projeção local cobre até 12 meses à frente. Selecione um mês nesse intervalo.']}
+    if (answer.state === 'no-data') return {title: answer.title, lines: [answer.detail, 'Sem dados suficientes para estimar saldo de caixa.']}
     return {
       title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`,
       lines: [
         answer.detail,
-        ...(activeAccounts.length > 0 ? [`- Saldo atual em contas (${ctxLabel}): **${brl(currentBalance)}**`] : []),
-        `- Receitas projetadas no período (estimativa): **${brl(answer.income)}**`,
-        `- Despesas projetadas no período (estimativa): **${brl(answer.expense)}**`,
-        `- Fluxo líquido projetado do período: **${brl(answer.net)}**`,
-        'O resultado projetado não é saldo final em conta: somá-lo ao saldo atual repetiria movimentações já lançadas. Consulte Projeções para o fluxo de caixa futuro.',
-        '_Metodologia local simplificada (sem recorrências não lançadas nem eventos externos)._',
+        `- Fluxo líquido do período: **${brl(answer.net)}**`,
+        'Fluxo do período não é saldo final em conta. Não há base para reconstruir um saldo histórico ou projetar caixa sem contas.',
       ],
       sourceItems: answer.items,
     }
@@ -558,6 +570,14 @@ export function solveCertimLocalFallback(
 }
 
 /** A continuation inherits only the previous metric, never a previous answer or value. */
+export function replayCertimContinuation(input: string, priorTurns: readonly string[], reference = new Date()): string {
+  const previous = priorTurns.reduce<string | undefined>((last, turn) => {
+    if (/^(?:limpar|esquecer)(?: a conversa)?$/i.test(turn.trim())) return undefined
+    return expandCertimContinuation(turn, last, reference)
+  }, undefined)
+  return expandCertimContinuation(input, previous, reference)
+}
+
 export function expandCertimContinuation(input: string, previous: string | undefined, reference = new Date()): string {
   if (!previous) return input
   const normalized = fold(input)
@@ -569,6 +589,8 @@ export function expandCertimContinuation(input: string, previous: string | undef
     if (/^e (?:as )?(?:receitas?|entradas?)$/.test(normalized)) return `quanto recebi em ${month}/${year}`
     if (/^e (?:as |os )?(?:despesas?|gastos?)$/.test(normalized)) return `quanto gastei em ${month}/${year}`
     if (/^e (?:o )?(?:resultado|resumo|quanto sobrou)$/.test(normalized)) return `resumo financeiro em ${month}/${year}`
+    if (/^(?:e (?:a )?|na verdade (?:quero (?:ver )?)?(?:a )?)(?:projecao|previsao)$/.test(normalized)) return `projeção em ${month}/${year}`
+    if (/^e (?:por )?categoria$/.test(normalized)) return `gastos por categoria em ${month}/${year}`
     return input
   }
   const head: Record<ReadOnlyQuestionKind, string> = {

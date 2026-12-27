@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core'
+
 // A settlement receipt represents the saved financial record, not the edit draft
 // or a bank-issued proof. It can be regenerated after a remote reconstruction.
 export type SettlementRecord = {
@@ -8,6 +10,7 @@ export type SettlementRecord = {
   type?: string | null
   amount?: number | null
   date?: string | null
+  paid_date?: string | null
   description?: string | null
   credit_card_id?: string | null
   goal_id?: string | null
@@ -39,6 +42,7 @@ export function buildSettlementReceipt(record: SettlementRecord & { id: string; 
     `Descrição: ${record.description || 'Sem descrição'}`,
     `Valor: ${formatSettlementMoney(record.amount)}`,
     `Data do lançamento: ${record.date || 'Não informada'}`,
+    `Data de baixa registrada: ${record.paid_date || 'Não informada separadamente'}`,
     'Situação registrada: Baixado',
     `Anexo documental: ${record.receipt_url ? 'Vinculado' : 'Sem anexo'}`,
     '',
@@ -46,11 +50,23 @@ export function buildSettlementReceipt(record: SettlementRecord & { id: string; 
   ].join('\n')
 }
 
-export function downloadSettlementReceipt(record: SettlementRecord & { id: string; amount: number }) {
+export async function downloadSettlementReceipt(record: SettlementRecord & { id: string; amount: number }) {
+  const filename = `comprovante-baixa-${record.id.replace(/[^a-zA-Z0-9_-]/g, '_')}.txt`
+  if (Capacitor.isNativePlatform()) {
+    const [{Filesystem, Directory, Encoding}, {Share}] = await Promise.all([
+      import('@capacitor/filesystem'), import('@capacitor/share'),
+    ])
+    const written = await Filesystem.writeFile({
+      directory: Directory.Cache, path: filename, data: buildSettlementReceipt(record), encoding: Encoding.UTF8,
+    })
+    // The system chooser is necessary on Android; a blob anchor is unreliable in WebView.
+    await Share.share({title: 'Comprovante de baixa', files: [written.uri], dialogTitle: 'Salvar ou compartilhar comprovante'})
+    return
+  }
   const url = URL.createObjectURL(new Blob([buildSettlementReceipt(record)], { type: 'text/plain;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `comprovante-baixa-${record.id}.txt`
+  link.download = filename
   document.body.appendChild(link)
   link.click()
   link.remove()

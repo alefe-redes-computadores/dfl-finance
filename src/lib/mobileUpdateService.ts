@@ -59,6 +59,7 @@ async function readLatestRelease(): Promise<ApkRelease | null> {
 }
 
 export async function fetchLatestApkRelease(force = false): Promise<ApkRelease | null> {
+  if (process.env.NEXT_PUBLIC_APP_ENV === 'hml' || process.env.NEXT_PUBLIC_SUPABASE_URL?.includes('lsjlbssmasghzrbfnlkl')) return null
   if (inFlight) return inFlight
   if (!force && recent && Date.now() - recent.at < CHECK_CACHE_MS) return recent.value
 
@@ -77,6 +78,7 @@ let workflowRecent: { at: number; value: WorkflowHealth } | null = null
 let workflowFlight: Promise<WorkflowHealth> | null = null
 
 export async function fetchApkWorkflowHealth(force = false): Promise<WorkflowHealth> {
+  if (process.env.NEXT_PUBLIC_APP_ENV === 'hml' || process.env.NEXT_PUBLIC_SUPABASE_URL?.includes('lsjlbssmasghzrbfnlkl')) return { kind: 'none', build: null, url: null, expiresAt: null }
   if (workflowFlight) return workflowFlight
   if (!force && workflowRecent && Date.now() - workflowRecent.at < CHECK_CACHE_MS) return workflowRecent.value
   workflowFlight = (async () => {

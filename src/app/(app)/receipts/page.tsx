@@ -779,7 +779,7 @@ export default function ReceiptsPage() {
                     <p className="break-words text-sm font-semibold text-gray-900 dark:text-white">{record.description || 'Lançamento'}</p>
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{record.date ? new Date(`${record.date.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : 'Sem data'} · {formatSettlementMoney(record.amount)}</p>
                   </button>
-                  <button type="button" onClick={() => downloadSettlementReceipt(record)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300" aria-label={`Baixar comprovante de ${record.description || 'lançamento'}`}><Download size={18} /></button>
+                  <button type="button" onClick={() => { void downloadSettlementReceipt(record).catch(() => showToast('Não foi possível disponibilizar o comprovante.', 'error')) }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300" aria-label={`Exportar comprovante de ${record.description || 'lançamento'}`}><Download size={18} /></button>
                 </div>
               ))}
             </div>

@@ -23,3 +23,38 @@ export function buildUnifiedCashProjection(input: BuildFinancialIntelligenceInpu
     dayZero:first>=0?first+1:null,recommendation,sampleSize:basis.sampleSize,sampleDays:basis.sampleDays,
     confidence:basis.confidence,outlierCap:basis.cap,cappedDays:basis.cappedDays}
 }
+
+export type CashScenario = 'realistic' | 'optimistic' | 'pessimistic'
+
+/** Calendar extension of the same cash authority: model residuals are not
+ * additional obligations and each dated commitment enters exactly one window. */
+export function buildMonthlyCashProjection(input: BuildFinancialIntelligenceInput, months: number, scenario: CashScenario = 'realistic') {
+  const now = input.now || new Date()
+  const today = civilISO(now)
+  const basis = buildForecastBasis(input.transactions, input.context, now, true)
+  const commitments = resolveKnownCommitments(input.context, input.transactions, input, now)
+  const accounts = input.accounts.filter(a => a.context === input.context && !a.is_archived)
+  let balance = accounts.reduce((sum, a) => sum + Math.round((Number(a.balance) || 0) * 100), 0) / 100
+  const incomeFactor = scenario === 'optimistic' ? 1.1 : scenario === 'pessimistic' ? .9 : 1
+  const expenseFactor = scenario === 'optimistic' ? .9 : scenario === 'pessimistic' ? 1.1 : 1
+  const points = [{month: today, label: 'Hoje', income: 0, expense: 0, balance, knownIncome: 0, knownExpense: 0}]
+  for (let offset = 0; offset <= Math.max(0, Math.min(12, months)); offset++) {
+    const start = offset === 0 ? now : new Date(now.getFullYear(), now.getMonth() + offset, 1, 12)
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 12)
+    const days = end.getDate() - start.getDate() + 1
+    const startIso = civilISO(start), endIso = civilISO(end)
+    const entries = commitments.entries.filter(e => e.date <= endIso && (offset === 0 || e.date >= startIso))
+    // Today is already represented in the saved account balances; estimate only its remaining days.
+    const share = offset === 0 ? (days - 1) / days : 1
+    const result = projectKnownAndEstimatedCash(balance, entries, basis.dailyIncome * incomeFactor * share, basis.dailyExpense * expenseFactor * share, days, start)
+    balance = result.points[result.points.length - 1].balance
+    points.push({
+      month: endIso.slice(0, 7),
+      label: offset === 0 ? 'Fim do mês' : end.toLocaleDateString('pt-BR', {month:'short', year:'2-digit'}),
+      income: Math.round((result.knownIncome + result.estimatedIncome) * 100) / 100,
+      expense: Math.round((result.knownExpense + result.estimatedExpense) * 100) / 100,
+      balance, knownIncome: result.knownIncome, knownExpense: result.knownExpense,
+    })
+  }
+  return {points, confidence: basis.confidence, sampleSize: basis.sampleSize, accountCount: accounts.length, warnings: commitments.warnings}
+}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { Capacitor } from '@capacitor/core'
+import { isHmlRuntime } from '@/components/HmlEnvironmentBadge'
 
 function urlBase64ToUint8Array(base64String: string) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
@@ -19,7 +20,7 @@ function urlBase64ToUint8Array(base64String: string) {
 }
 
 async function subscribeUser(userId: string) {
-  if (!userId) return
+  if (!userId || isHmlRuntime()) return
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
 
   const registration = await navigator.serviceWorker.ready
@@ -83,7 +84,7 @@ export default function PushNotificationManager({ userId }: { userId: string }) 
   useEffect(() => {
     // Web Push é responsabilidade do PWA.
     // No app nativo o contrato é tratado pela ponte Capacitor.
-    if (Capacitor.isNativePlatform()) {
+    if (Capacitor.isNativePlatform() || isHmlRuntime()) {
       return
     }
 

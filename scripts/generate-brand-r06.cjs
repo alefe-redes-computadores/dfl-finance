@@ -5,7 +5,11 @@ const path = require('node:path')
 const sharp = require('sharp')
 const root = path.resolve(__dirname, '..')
 const art = fs.readFileSync(path.join(root, 'assets/branding/finance-r06.svg'), 'utf8').replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')
-const dark = art.replace(/#0E151B/g, '#F7F6F2').replace(/#0F766E/g, '#50C9A0')
+const hml = process.env.NEXT_PUBLIC_APP_ENV === 'hml'
+// The HML launcher retains Finance's mark while visibly distinguishing the sandbox.
+const hmlRibbon = '<rect x="35" y="94" width="50" height="17" rx="5" fill="#FBBF24"/><path d="M42 98h3v3h4v-3h3v10h-3v-4h-4v4h-3zM55 98h3l3 4 3-4h3v10h-3v-6l-3 4-3-4v6h-3zM70 98h3v7h5v3h-8z" fill="#0E151B"/>'
+const variantArt = hml ? art + hmlRibbon : art
+const dark = variantArt.replace(/#0E151B/g, '#F7F6F2').replace(/#0F766E/g, '#50C9A0')
 const ivory = '#F7F6F2'
 const dfl = [...art.matchAll(/<path d="([^"]+)"\/>/g)].slice(0, 2).map(m => m[1])
 const plate = radius => `<rect width="120" height="120" rx="${radius}" fill="${ivory}"/>`
@@ -36,11 +40,11 @@ async function main() {
     ['public/favicon-16x16.png',16,compact], ['public/favicon-32x32.png',32,compact],
     ['public/notification-icon.png',192,plate(27)+art],
     ['public/notification-badge.png',96,badge],
-    ['assets/icon.png',1024,plate(0)+art],
-    ['assets/icon-foreground.png',1024,scale(.66,art)],
+    ['assets/icon.png',1024,plate(0)+variantArt],
+    ['assets/icon-foreground.png',1024,scale(.66,variantArt)],
     ['assets/icon-background.png',1024,plate(0)],
     ['assets/splash.png',2732,`<rect width="120" height="120" fill="#0E151B"/>`+scale(.34,dark)],
-    ['assets/android/ic_dfl_finance_large.png',192,plate(27)+art],
+    ['assets/android/ic_dfl_finance_large.png',192,plate(27)+variantArt],
   ]
   for (const [file, size, body] of variants) write(file, await png(size, body))
   write('public/icon.svg', svg(512,plate(27)+art))

@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { chromium } from 'playwright'
+import { auditR15Terminal } from './r15-terminal-ui-lab.mjs'
 
 const root = process.cwd()
 const base = path.join(os.tmpdir(), 'dfl-finance-r468-baseline')
@@ -989,6 +990,7 @@ try {
   patchAuth(root)
   state = startDev(root, 3101, 'candidate')
   await ready(3101)
+  await auditR15Terminal(browser, 3101, record, out)
   await runVisual(browser, { version: 'candidate', port: 3101, assertCandidate: true })
   await runComplementaryMatrix(browser, 3101)
   await auditPopulatedCommercial(browser, 3101)

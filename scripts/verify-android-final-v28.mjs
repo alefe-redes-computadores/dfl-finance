@@ -18,6 +18,10 @@ assertContract(
 
 const manifest =
   fs.readFileSync(manifestPath, 'utf8')
+if (process.env.NEXT_PUBLIC_APP_ENV === 'hml') {
+  assertContract(!manifest.includes('android.permission.REQUEST_INSTALL_PACKAGES'), 'HML não deve instalar APK produtivo.')
+  assertContract(manifest.includes('android:scheme="dfl-hml"') && !manifest.includes('android:scheme="dfl"'), 'Callback HML deve ser exclusivo.')
+}
 
 assertContract(
   manifest.includes(
@@ -26,9 +30,10 @@ assertContract(
   'APK sem POST_NOTIFICATIONS.'
 )
 
+const packagePath = process.env.NEXT_PUBLIC_APP_ENV === 'hml' ? 'com/dflfinance/app/hml' : 'com/dflfinance/app'
 const activityCandidates = [
-  'android/app/src/main/java/com/dflfinance/app/MainActivity.java',
-  'android/app/src/main/java/com/dflfinance/app/MainActivity.kt',
+  `android/app/src/main/java/${packagePath}/MainActivity.java`,
+  `android/app/src/main/java/${packagePath}/MainActivity.kt`,
 ]
 
 const activityPath =

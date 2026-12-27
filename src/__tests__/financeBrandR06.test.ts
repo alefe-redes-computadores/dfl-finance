@@ -23,3 +23,14 @@ it('ships consistent icon dimensions and distinct small/large native resources',
   expect(text('scripts/prepare-android-notification-icon.mjs')).toContain('ic_dfl_finance_large.png')
   expect(text('capacitor.config.ts')).toContain("appId: 'com.dflfinance.app'")
 })
+
+it('isolates HML package and callback while keeping production package and signer', () => {
+  const config = text('capacitor.config.ts')
+  const workflow = text('.github/workflows/android-build.yml')
+  expect(config).toContain("config.appId = 'com.dflfinance.app.hml'")
+  expect(config).toContain("config.appName = 'DFL Finance HML'")
+  expect(workflow).toContain('callback_scheme = "dfl-hml"')
+  expect(workflow).toContain('DFL_FINANCE_DEBUG_KEYSTORE_BASE64')
+  expect(workflow).toContain('expected_package = "com.dflfinance.app.hml"')
+  expect(workflow).toContain("github.ref == 'refs/heads/main'")
+})

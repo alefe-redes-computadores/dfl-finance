@@ -12,9 +12,7 @@ import { format, addMonths, subMonths } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { formatCurrency } from '@/lib/utils'
-import { useTransactionsList } from '@/hooks/useTransactionsList' // ✅ HOOK ESPECÍFICO
-import { useAccountsList } from '@/hooks/useAccountsList'
-import { useSafeDb } from '@/hooks/useSafeDb'
+import { useMonthlyCashProjection } from '@/hooks/useProjection'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 
 import {
@@ -70,20 +68,18 @@ export default function ProjectionsPage() {
   const router = useRouter()
   const { user } = useAuth()
   const { context, effectiveContext } = useContext_()
-  const { safeDelete, safeUpdate, safeAdd } = useSafeDb()
   const { success: hapticSuccess, error: hapticError, vibrate } = useHapticFeedback()
   
   const [loading, setLoading] = useState(true)
   const [loadingPulse, setLoadingPulse] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [projections, setProjections] = useState<any[]>([])
+
   const [isChangingScenario, setIsChangingScenario] = useState(false)
   const [period, setPeriod] = useState<'3m' | '6m' | '12m'>('6m')
   const [scenario, setScenario] = useState<'optimistic' | 'realistic' | 'pessimistic'>('realistic')
 
   // ✅ HOOK ESPECÍFICO
-  const { data: localTransactions, loading: txLoading } = useTransactionsList(effectiveContext)
-  const { data: localAccounts } = useAccountsList(effectiveContext)
+  const cashProjection = useMonthlyCashProjection(effectiveContext, Number.parseInt(period, 10), scenario)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const pullStartY = useRef(0)
@@ -122,153 +118,12 @@ export default function ProjectionsPage() {
     }
   }, [handleTouchStart, handleTouchMove, handleTouchEnd])
 
-  // CÁLCULO DE PROJEÇÃO COM BLINDAGEM
-  // Projeção determinística baseada em saldo real + média de meses completos.
-  const processedProjections = useMemo(() => {
-    const txs = (localTransactions || []).filter((tx: any) => {
-      if (tx.status !== 'done') return false
-      if (tx.affects_balance === false) return false
-      if (tx.goal_id) return false
-
-      return (
-        tx.type === 'income' ||
-        tx.type === 'expense' ||
-        tx.type === 'sangria'
-      )
-    })
-
-    const roundCents = (n: number) => Math.round(n * 100)
-    const fromCents = (c: number) => Math.round(c) / 100
-
-    const currentBalanceCents = (localAccounts || [])
-      .filter((account: any) => !account.is_archived)
-      .reduce(
-        (sum: number, account: any) => sum + roundCents(Number(account.balance) || 0),
-        0
-      )
-
-    const now = new Date()
-    const currentMonthKey = format(now, 'yyyy-MM')
-    const months = new Map<string, { incomeCents: number; expenseCents: number }>()
-
-    for (let offset = 1; offset <= 6; offset++) {
-      const date = subMonths(now, offset)
-      months.set(format(date, 'yyyy-MM'), { incomeCents: 0, expenseCents: 0 })
-    }
-
-    txs.forEach((tx: any) => {
-      const month = String(tx.date || '').slice(0, 7)
-      const data = months.get(month)
-      if (!data) return
-
-      const cents = roundCents(Number(tx.amount) || 0)
-      if (tx.type === 'income') {
-        data.incomeCents += cents
-      } else if (tx.type === 'expense' || tx.type === 'sangria') {
-        data.expenseCents += cents
-      }
-    })
-
-    // Collect known future commitments by month (card installments & pending scheduled items)
-    // without double-counting historical realized transactions.
-    const futureByMonth = new Map<string, { incomeCents: number; expenseCents: number }>()
-    for (const tx of localTransactions || []) {
-      if (!tx || tx.goal_id || tx.transfer_group_id || tx.type === 'transfer') continue
-      if (tx.invoice_id && !tx.credit_card_id) continue
-      const txMonth = String(tx.date || '').slice(0, 7)
-      if (!txMonth || txMonth <= currentMonthKey) continue
-      const isCardInstallment = Boolean(
-        tx.credit_card_id && tx.type === 'expense' && (tx.status === 'done' || tx.status === 'pending')
-      )
-      const isPendingCashItem =
-        tx.status === 'pending' &&
-        tx.affects_balance !== false &&
-        (tx.type === 'income' || tx.type === 'expense' || tx.type === 'sangria')
-      if (!isCardInstallment && !isPendingCashItem) continue
-      const bucket = futureByMonth.get(txMonth) || { incomeCents: 0, expenseCents: 0 }
-      const cents = roundCents(Number(tx.amount) || 0)
-      if (tx.type === 'income') {
-        bucket.incomeCents += cents
-      } else {
-        bucket.expenseCents += cents
-      }
-      futureByMonth.set(txMonth, bucket)
-    }
-
-    const history = Array.from(months.values())
-    const avgIncomeCents = Math.round(
-      history.reduce((sum, item) => sum + item.incomeCents, 0) /
-        Math.max(history.length, 1)
-    )
-    const avgExpenseCents = Math.round(
-      history.reduce((sum, item) => sum + item.expenseCents, 0) /
-        Math.max(history.length, 1)
-    )
-
-    const monthsToProject = Number.parseInt(period, 10) || 6
-    const projectionData = []
-    let balanceCents = currentBalanceCents
-
-    projectionData.push({
-      month: format(now, 'yyyy-MM-dd'),
-      label: 'Hoje',
-      income: 0,
-      expense: 0,
-      balance: fromCents(currentBalanceCents),
-      currentBalance: fromCents(currentBalanceCents),
-      knownExpense: 0,
-      knownIncome: 0,
-    })
-
-    for (let i = 1; i <= monthsToProject; i++) {
-      const date = addMonths(now, i)
-      const monthKey = format(date, 'yyyy-MM')
-      const monthLabel = format(date, 'MMM/yy', { locale: ptBR })
-      const committed = futureByMonth.get(monthKey) || { incomeCents: 0, expenseCents: 0 }
-
-      let incomeCents = avgIncomeCents
-      let expenseCents = avgExpenseCents
-
-      if (scenario === 'optimistic') {
-        incomeCents = Math.round(incomeCents * 1.1)
-        expenseCents = Math.round(expenseCents * 0.9)
-      } else if (scenario === 'pessimistic') {
-        incomeCents = Math.round(incomeCents * 0.9)
-        expenseCents = Math.round(expenseCents * 1.1)
-      }
-
-      // Include known future obligations (e.g. installments) explicitly without double-counting.
-      const totalIncomeCents = Math.max(incomeCents, committed.incomeCents)
-      const totalExpenseCents = expenseCents + committed.expenseCents
-
-      balanceCents += totalIncomeCents - totalExpenseCents
-
-      projectionData.push({
-        month: monthKey,
-        label: monthLabel,
-        income: fromCents(totalIncomeCents),
-        expense: fromCents(totalExpenseCents),
-        balance: fromCents(balanceCents),
-        knownIncome: fromCents(committed.incomeCents),
-        knownExpense: fromCents(committed.expenseCents),
-        currentBalance: undefined,
-      })
-    }
-
-    return projectionData
-  }, [localAccounts, localTransactions, period, scenario])
-
-  // Atualiza projeções quando os dados mudam
+  // A mesma autoridade de compromissos e tendência residual do Centro Financeiro.
   useEffect(() => {
-    setProjections(processedProjections)
-    setLoading(false)
+    setLoading(!cashProjection)
     setLoadingPulse(false)
     setIsChangingScenario(false)
-  }, [processedProjections])
-
-  useEffect(() => {
-    setLoading(txLoading)
-  }, [txLoading])
+  }, [cashProjection])
 
   const handleScenarioChange = (newScenario: typeof scenario) => {
     if (newScenario === scenario) return
@@ -296,6 +151,7 @@ export default function ProjectionsPage() {
     { key: 'pessimistic', label: 'Pessimista', icon: TrendingDown, color: 'text-red-600 bg-red-50 dark:bg-red-900/30 dark:text-red-400' },
   ]
 
+  const projections = cashProjection?.points || []
   const currentData = projections[0] || { balance: 0 }
   const futureData = projections[projections.length - 1] || { balance: 0 }
   const variation = currentData.balance !== 0 
@@ -322,7 +178,7 @@ export default function ProjectionsPage() {
       <PageHeader
         variant="internal"
         title="Projeções"
-        subtitle="Estimativa baseada nos últimos 6 meses"
+        subtitle="Caixa projetado por compromissos e tendência"
         certimHref="/search"
         rightSlot={
           <button
@@ -344,8 +200,9 @@ export default function ProjectionsPage() {
       </div>
 
       <div className="px-4 pt-4 space-y-4">
-        <div className="rounded-[16px] border border-slate-200/70 bg-white/80 px-3.5 py-3 text-[10.5px] leading-4 text-slate-500 shadow-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
-          Projeção estimativa: parte do saldo atual e usa a média dos 6 meses completos anteriores. Compromissos identificados aparecem no mês correspondente. Quando não há compromissos informados, permanece apenas a estimativa histórica.
+        <div className="rounded-[16px] border border-slate-200/70 bg-white/80 px-3.5 py-3 text-xs leading-5 text-slate-500 shadow-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-400">
+          Parte do saldo atual. Compromissos identificados entram uma única vez, no vencimento; a tendência histórica completa apenas a parcela não coberta por eles. Não é garantia de saldo.
+          {cashProjection && <span className="block mt-1 font-medium">Confiança: {cashProjection.confidence === 'low' ? 'baixa' : cashProjection.confidence === 'medium' ? 'moderada' : 'alta'} · {cashProjection.sampleSize} registros históricos.</span>}
         </div>
 
         <div className="flex flex-wrap gap-2 items-center justify-between">
@@ -354,7 +211,7 @@ export default function ProjectionsPage() {
               <button
                 key={p.key}
                 onClick={() => handlePeriodChange(p.key as any)}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all active:scale-[0.95] ${
+                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all active:scale-[0.95] ${
                   period === p.key
                     ? 'bg-teal-50 dark:bg-teal-900/30 text-teal-700 dark:text-teal-400'
                     : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
@@ -373,7 +230,7 @@ export default function ProjectionsPage() {
                 <button
                   key={s.key}
                   onClick={() => handleScenarioChange(s.key as any)}
-                  className={`px-2 py-1.5 rounded-full text-[10px] font-bold transition-all flex items-center gap-1 active:scale-[0.95] ${
+                  className={`px-2 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1 active:scale-[0.95] ${
                     isActive
                       ? s.color
                       : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
@@ -387,16 +244,16 @@ export default function ProjectionsPage() {
           </div>
         </div>
 
-        {loading || isChangingScenario ? (
+        {loading || isChangingScenario || !cashProjection ? (
           <ProjectionsSkeleton />
-        ) : projections.length === 0 ? (
+        ) : cashProjection.accountCount === 0 || projections.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center animate-in fade-in duration-300">
             <div className="w-20 h-20 bg-gray-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-6">
               <LineChart size={40} className="text-gray-400 dark:text-gray-500" />
             </div>
             <h3 className="font-bold text-lg text-gray-800 dark:text-gray-100 mb-2">Dados insuficientes</h3>
             <p className="text-gray-500 dark:text-gray-400 text-sm mb-6 max-w-[280px]">
-              Precisamos de mais transações para fazer uma projeção precisa. Continue registrando suas movimentações.
+              Ainda não há base suficiente de caixa para a projeção. Continue registrando suas movimentações.
             </p>
             <button
               onClick={() => router.push('/transactions/new')}
@@ -412,7 +269,7 @@ export default function ProjectionsPage() {
                 <div className="w-8 h-8 rounded-full bg-teal-50 dark:bg-teal-900/30 flex items-center justify-center mx-auto mb-2">
                   <Wallet size={16} className="text-teal-600 dark:text-teal-400" />
                 </div>
-                <p className="text-[10px] text-gray-400 dark:text-gray-500 font-bold mb-1">Saldo atual</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 font-bold mb-1">Saldo atual</p>
                 <p className={`text-[15px] font-bold ${currentData.balance >= 0 ? 'text-teal-600' : 'text-red-500'}`}>
                   {formatCurrency(currentData.balance)}
                 </p>
@@ -421,7 +278,7 @@ export default function ProjectionsPage() {
                 <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center mx-auto mb-2">
                   <TrendingUp size={16} className="text-emerald-600 dark:text-emerald-400" />
                 </div>
-                <p className="text-[10px] text-gray-400 dark:text-gray-500 font-bold mb-1">Projetado</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 font-bold mb-1">Projetado</p>
                 <p className={`text-[15px] font-bold ${futureData.balance >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                   {formatCurrency(futureData.balance)}
                 </p>
@@ -434,7 +291,7 @@ export default function ProjectionsPage() {
                 <div className="w-8 h-8 rounded-full bg-orange-50 dark:bg-orange-900/30 flex items-center justify-center mx-auto mb-2">
                   <BarChart3 size={16} className="text-orange-600 dark:text-orange-400" />
                 </div>
-                <p className="text-[10px] text-gray-400 dark:text-gray-500 font-bold mb-1">Variação</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 font-bold mb-1">Variação</p>
                 <p className={`text-[15px] font-bold ${variation >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                   {variation >= 0 ? '+' : ''}{variation.toFixed(1)}%
                 </p>
@@ -450,11 +307,11 @@ export default function ProjectionsPage() {
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1">
                     <div className="w-3 h-3 rounded-full bg-teal-500" />
-                    <span className="text-[10px] text-gray-400">Projetado</span>
+                    <span className="text-xs text-gray-400">Projetado</span>
                   </div>
                   <div className="flex items-center gap-1">
                     <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                    <span className="text-[10px] text-gray-400">Atual</span>
+                    <span className="text-xs text-gray-400">Atual</span>
                   </div>
                 </div>
               </div>
@@ -500,7 +357,7 @@ export default function ProjectionsPage() {
                   <Calendar size={16} className="text-gray-400" />
                   Projeção mensal
                 </h3>
-                <div className="flex items-center gap-1 text-[10px] text-gray-400">
+                <div className="flex items-center gap-1 text-xs text-gray-400">
                   <Info size={12} />
                   Cenário {scenarios.find(s => s.key === scenario)?.label}
                 </div>

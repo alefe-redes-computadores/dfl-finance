@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/r468-visual-lab.mjs'
+      - 'scripts/r15-terminal-ui-lab.mjs'
       - 'src/app/(app)/layout.tsx'
       - 'src/app/(app)/home/page.tsx'
       - 'src/app/globals.css'

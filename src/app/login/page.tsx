@@ -8,7 +8,7 @@ import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { useNativeAuth } from '@/contexts/NativeAuthContext'
-import { HmlEnvironmentBadge } from '@/components/HmlEnvironmentBadge'
+import { HmlEnvironmentBadge, isHmlRuntime } from '@/components/HmlEnvironmentBadge'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -19,6 +19,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
+  const hml = isHmlRuntime()
 
   async function handleEmail() {
     if (loading || isProcessing) return
@@ -32,6 +33,7 @@ export default function LoginPage() {
         return
       }
       if (authMode === 'register') {
+        if (hml) { setError('Use uma conta de teste já preparada para homologação.'); return }
         const { data, error: signUpErr } = await supabase.auth.signUp({ email: normalizedEmail, password })
         if (signUpErr) {
           setError(signUpErr.message || 'Não foi possível criar a conta.')
@@ -44,7 +46,7 @@ export default function LoginPage() {
       }
       const { error: signInErr } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password })
       if (signInErr) {
-        setError('Não foi possível entrar. Confira o e-mail e a senha ou use Criar conta.')
+        setError(hml ? 'Não foi possível entrar. Confira os dados da conta de teste HML.' : 'Não foi possível entrar. Confira o e-mail e a senha ou use Criar conta.')
         return
       }
       router.replace('/home')
@@ -56,6 +58,7 @@ export default function LoginPage() {
   }
 
   async function handleGoogle() {
+    if (hml) return
     setLoading(true)
     setError('')
     
@@ -168,6 +171,7 @@ export default function LoginPage() {
               )}
             </button>
 
+            {!hml && <>
             <button
               type="button"
               disabled={loading || isProcessing}
@@ -200,6 +204,8 @@ export default function LoginPage() {
               )}
               {loading || isProcessing ? 'Conectando...' : 'Google'}
             </button>
+            </>}
+            {hml && <p className="text-sm text-gray-600 dark:text-gray-300 text-center">Use somente a conta de teste do ambiente de homologação.</p>}
           </div>
         </div>
         
