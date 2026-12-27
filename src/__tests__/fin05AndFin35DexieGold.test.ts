@@ -434,4 +434,42 @@ describe('FIN-35 & FIN-05 real Dexie lifecycle integrity', () => {
     // GF07: Brazilian Portuguese month abbreviation (never "26 de Dec")
     expect(safeFormatDate('2026-12-26', "dd 'de' MMM")).toMatch(/26 de dez/i)
   })
+
+  it('GOLD-F11 & GF02 dynamic categories: classifies review-required errors safely and resolves unseen named categories locally', () => {
+    const { isReviewRequiredError, CONVERSATIONAL_SYNC_TABLES } = require('@/lib/atomicFinancialSync')
+    const {
+      interpretFinancialReadOnlyQuestion,
+      answerFinancialReadOnlyQuestion,
+    } = require('@/lib/financialReadOnlyQuestions')
+    expect(CONVERSATIONAL_SYNC_TABLES.has('chat_history')).toBe(true)
+    expect(CONVERSATIONAL_SYNC_TABLES.has('chat_sessions')).toBe(true)
+    expect(CONVERSATIONAL_SYNC_TABLES.has('transactions')).toBe(false)
+    expect(isReviewRequiredError('Registro da fila ausente ou sem proprietário válido.')).toBe(true)
+    expect(isReviewRequiredError('DFL_REVIEW_REQUIRED: operação conversacional preservada')).toBe(true)
+    expect(isReviewRequiredError('network timeout')).toBe(false)
+
+    const refDate = new Date(2026, 11, 26, 12)
+    const cats = [
+      { id: 'c-tax', name: 'Impostos' },
+      { id: 'c-energy', name: 'Energia Elétrica' },
+    ]
+    const txs = [
+      { id: 't1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-tax', amount: 312.45, date: '2026-12-10' },
+      { id: 't2', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-energy', amount: 189.9, date: '2026-12-12' },
+    ]
+    const q1 = interpretFinancialReadOnlyQuestion('quanto gastei na categoria Impostos este mês', refDate)
+    expect(q1?.kind).toBe('category-expense')
+    const a1 = answerFinancialReadOnlyQuestion(q1!, txs as any, cats, 'dfl', refDate)
+    expect(a1.state).toBe('ready')
+    expect(a1.category).toBe('Impostos')
+    expect(a1.expense).toBe(312.45)
+
+    const q2 = interpretFinancialReadOnlyQuestion('despesas de Impostos', refDate)
+    expect(q2?.kind).toBe('category-expense')
+    expect(answerFinancialReadOnlyQuestion(q2!, txs as any, cats, 'dfl', refDate).expense).toBe(312.45)
+
+    const q3 = interpretFinancialReadOnlyQuestion('total em energia eletrica', refDate)
+    expect(q3?.kind).toBe('category-expense')
+    expect(answerFinancialReadOnlyQuestion(q3!, txs as any, cats, 'dfl', refDate).expense).toBe(189.9)
+  })
 })

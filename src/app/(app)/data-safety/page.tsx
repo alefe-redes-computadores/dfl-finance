@@ -143,17 +143,36 @@ export default function DataSafetyPage() {
           </button>
           {showPendingDetails && (
             <ul className="mt-3 space-y-2 border-t border-amber-200/70 pt-2.5 dark:border-amber-500/20">
-              {pendingOps.map((op, idx) => (
-                <li key={op.id ?? `${op.table}-${idx}`} className="rounded-xl bg-white/80 p-2.5 text-[11px] dark:bg-[#0E151B]/60">
-                  <div className="flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-slate-100">
-                    <span>{op.table} · {op.operation}</span>
-                    {op.record_id && <span className="font-mono text-[10px] text-slate-500">{String(op.record_id).slice(0, 8)}</span>}
-                  </div>
-                  {(op.last_error || op.error) && (
-                    <p className="mt-1 text-[10px] text-rose-700 dark:text-rose-300">{String(op.last_error || op.error)}</p>
-                  )}
-                </li>
-              ))}
+              {pendingOps.map((op, idx) => {
+                const errMsg = String(op.last_error || op.error || '')
+                const needsReview = /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(errMsg)
+                const isConversational = op.table === 'chat_history' || op.table === 'chat_sessions'
+                return (
+                  <li key={op.id ?? `${op.table}-${idx}`} className="rounded-xl bg-white/80 p-2.5 text-[11px] dark:bg-[#0E151B]/60">
+                    <div className="flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-slate-100">
+                      <span>{op.table} · {op.operation}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                        needsReview
+                          ? 'bg-amber-100 text-[#B45309] dark:bg-amber-500/20 dark:text-[#E9B65F]'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                      }`}>
+                        {needsReview ? 'Precisa de revisão' : 'Aguardando'}
+                      </span>
+                    </div>
+                    {op.record_id && (
+                      <p className="mt-0.5 font-mono text-[10px] text-slate-500">ID: {String(op.record_id).slice(0, 8)}</p>
+                    )}
+                    {errMsg && (
+                      <p className="mt-1 text-[10px] text-rose-700 dark:text-rose-300">{errMsg}</p>
+                    )}
+                    {needsReview && isConversational && (
+                      <p className="mt-1 text-[10px] text-slate-600 dark:text-slate-300">
+                        Operação conversacional preservada; não bloqueia novos lançamentos financeiros.
+                      </p>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </div>

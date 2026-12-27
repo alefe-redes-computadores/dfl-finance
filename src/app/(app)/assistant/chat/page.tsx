@@ -729,12 +729,15 @@ function AssistantChatContent() {
           (message) => message.id
         )
 
+      const now = new Date().toISOString()
+
       await db.transaction(
         'rw',
         db.table('chat_history'),
         db.syncQueue,
         async () => {
           for (const id of ids) {
+            const existing = await db.table('chat_history').get(id)
             await db
               .table('chat_history')
               .delete(id)
@@ -744,7 +747,12 @@ function AssistantChatContent() {
               'chat_history',
               'delete',
               id,
-              { id }
+              {
+                ...(existing || {}),
+                id,
+                user_id: existing?.user_id || user.id,
+                deleted_at: now,
+              }
             )
           }
         }

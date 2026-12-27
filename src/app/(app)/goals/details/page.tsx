@@ -814,10 +814,12 @@ const formatCurrency = (val: number) =>
                   <Trash2 size={24} />
                 </div>
                 <h2 className="text-[18px] font-bold text-slate-900 dark:text-slate-100">
-                  Excluir meta?
+                  Excluir meta “{goal?.name || 'Meta financeira'}”?
                 </h2>
                 <p className="mx-auto mt-2 max-w-[320px] text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  A meta será removida. As movimentações financeiras continuam no histórico.
+                  {transactions && transactions.length > 0
+                    ? `A meta “${goal?.name || 'Meta financeira'}” possui ${transactions.length} movimentação(ões) virtual(is) vinculada(s) (reserva atual: R$ ${Number(saved || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}). Ao excluir a meta, o histórico continua preservado no extrato.`
+                    : 'A meta será removida. Nenhuma movimentação vinculada foi encontrada.'}
                 </p>
               </div>
 

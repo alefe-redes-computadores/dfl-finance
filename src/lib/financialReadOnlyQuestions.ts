@@ -93,8 +93,13 @@ export function interpretFinancialReadOnlyQuestion(input: string, reference = ne
   if (/\b(?:mes|ano|ontem|hoje|periodo|semana|desde|ate|durante|nos ultimos|20\d{2})\b/.test(base)) return null
   if (year < 2000 || year > 2099 || month < 1 || month > 12) return null
   const span = monthAt(year, month)
-  const expense = base.match(/^(?:quanto (?:eu )?(?:gastei|gasto)|total de despesas|quanto foram minhas despesas)(?: com (.{2,60}))?$/)
-  if (expense && !/^por categoria/.test(expense[1] || '')) return { ...span, kind: expense[1] ? 'category-expense' : 'expense', category: expense[1] }
+  const expense = base.match(/^(?:quanto (?:eu )?(?:gastei|gasto)|total(?: de despesas| gasto)?|despesas|gastos|quanto foram(?: minhas despesas)?)(?: (?:com|em|na categoria|de categoria|de|da|do) (.{2,60}))?$/)
+  if (expense && !/^(?:por categoria|categoria)$/.test((expense[1] || '').trim())) {
+    const rawCat = expense[1]?.replace(/^(?:a )?categoria\s+/, '').trim()
+    return { ...span, kind: rawCat ? 'category-expense' : 'expense', category: rawCat }
+  }
+  const directCat = base.match(/^(?:categoria )(.{2,60})$/)
+  if (directCat && !/mais gastos|com mais/.test(directCat[1])) return { ...span, kind: 'category-expense', category: directCat[1].trim() }
   if (/^(?:quanto (?:eu )?(?:recebi|ganhei)|total de receitas|quanto entrou)$/.test(base)) return { ...span, kind: 'income' }
   if (/^(?:como (?:estao|andam) (?:minhas )?financas|resumo financeiro|balanco financeiro)$/.test(base)) return { ...span, kind: 'flow' }
   if (/\b(?:por categoria|categoria com mais gastos|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos|quais (?:foram )?(?:os |meus )?gastos por categoria)\b/.test(base)) return { ...span, kind: 'top-category' }
@@ -115,10 +120,14 @@ export function answerFinancialReadOnlyQuestion(
   })
   const zero = { count: 0, income: 0, expense: 0, net: 0 }
   const categoryName = question.category ? fold(question.category) : ''
-  const chosen = categoryName ? categories.find(item => fold(item.name) === categoryName) : null
+  const chosen = categoryName
+    ? (categories.find(item => fold(item.name) === categoryName)
+      || categories.find(item => fold(item.name).includes(categoryName) || categoryName.includes(fold(item.name)))
+      || null)
+    : null
   if (categoryName && !chosen) return {
     ...zero, state: 'missing-category', title: 'Categoria não identificada',
-    detail: 'Não encontrei uma categoria com esse nome neste contexto. Confira o nome em Categorias.',
+    detail: `Não encontrei a categoria “${question.category}” neste contexto (${context === 'dfl' ? 'Empresa' : 'Pessoal'}). Confira o nome em Categorias.`,
   }
   const selected = chosen ? realized.filter(tx => tx.category_id === chosen.id && isExpenseTransaction(tx))
     : question.kind === 'income' ? realized.filter(tx => tx.type === 'income')

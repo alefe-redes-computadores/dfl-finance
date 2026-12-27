@@ -10,6 +10,11 @@ export const ATOMIC_SYNC_TABLES = [
   'transactions', 'notifications', 'chat_history',
 ] as const
 
+export const CONVERSATIONAL_SYNC_TABLES = new Set<string>(['chat_sessions', 'chat_history'])
+
+export const isReviewRequiredError = (message?: string | null): boolean =>
+  /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(String(message || ''))
+
 export type FinancialOutbox = {
   user_id: string
   id: string
@@ -18,26 +23,45 @@ export type FinancialOutbox = {
   created_at: string
 }
 
-async function prepareOutbox(userId: string): Promise<FinancialOutbox | null> {
+async function prepareOutbox(userId: string): Promise<{ envelope: FinancialOutbox | null; reviewItems: LocalSyncQueue[] }> {
   return db.transaction('rw', [db.syncQueue, db.financialOutbox,
     ...ATOMIC_SYNC_TABLES.map(name => db.table(name))], async () => {
     const previous = await db.financialOutbox.get(userId)
-    if (previous) return previous
+    if (previous) return { envelope: previous, reviewItems: [] }
     const queue = await getPendingSyncItems(userId)
-    if (!queue.length) return null
+    if (!queue.length) return { envelope: null, reviewItems: [] }
     queue.sort((a, b) => {
       const order = ATOMIC_SYNC_TABLES.indexOf(a.table) - ATOMIC_SYNC_TABLES.indexOf(b.table)
       return order || a.record_id.localeCompare(b.record_id)
     })
     const items: FinancialBatchItem[] = []
+    const validQueue: LocalSyncQueue[] = []
+    const reviewItems: LocalSyncQueue[] = []
     for (const item of queue) {
+      const isConversational = CONVERSATIONAL_SYNC_TABLES.has(item.table)
       const row = item.operation === 'delete' ? item.data : await db.table(item.table).get(item.record_id)
-      if (!row || row.user_id !== userId) throw new Error('Registro da fila ausente ou sem proprietário válido.')
+      if (!row || row.user_id !== userId) {
+        // GOLD-F11: an invalid conversational operation (e.g. legacy chat_history delete
+        // missing user_id) must be preserved for explicit review WITHOUT stalling
+        // independent financial operations behind it.
+        if (isConversational) {
+          reviewItems.push(item)
+          continue
+        }
+        throw new Error('Registro da fila ausente ou sem proprietário válido.')
+      }
       const base = expectedSyncBase(row, item.operation)
-      if (!base) throw new Error('DFL_LEGACY_REVIEW: há uma alteração antiga sem versão-base. A fila foi preservada para revisão.')
+      if (!base) {
+        if (isConversational) {
+          reviewItems.push(item)
+          continue
+        }
+        throw new Error('DFL_LEGACY_REVIEW: há uma alteração antiga sem versão-base. A fila foi preservada para revisão.')
+      }
       if (item.table === 'accounts' && item.operation === 'update' && !Number.isFinite(base.balance)) {
         throw new Error('DFL_LEGACY_REVIEW: saldo antigo sem base verificável. A operação foi preservada.')
       }
+      validQueue.push(item)
       items.push({ table: item.table, operation: item.operation, record_id: item.record_id,
         expected_updated_at: base.updated_at,
         ...(item.table === 'accounts' && base.updated_at ? {
@@ -46,9 +70,10 @@ async function prepareOutbox(userId: string): Promise<FinancialOutbox | null> {
         data: item.operation === 'delete' ? null : sanitizeRemotePayload(row, item.record_id, userId, item.table),
       })
     }
-    const envelope = { user_id: userId, id: batchIdentity(items), items, queue, created_at: new Date().toISOString() }
+    if (!items.length) return { envelope: null, reviewItems }
+    const envelope = { user_id: userId, id: batchIdentity(items), items, queue: validQueue, created_at: new Date().toISOString() }
     await db.financialOutbox.add(envelope)
-    return envelope
+    return { envelope, reviewItems }
   })
 }
 
@@ -110,14 +135,27 @@ export async function pushAtomicFinancialBatch(userId: string, force: boolean,
   try {
     const existing = await db.financialOutbox.get(userId)
     const pending = await getPendingSyncItems(userId)
-    // Never split a related operation because only one row's retry is due.
-    if (!existing && pending.length && !force && !pending.every(isDue)) return 0
+    const runnablePending = pending.filter(
+      (item) => !(CONVERSATIONAL_SYNC_TABLES.has(item.table) && isReviewRequiredError(item.last_error))
+    )
+    // Never split a related financial operation because only one row's retry is due,
+    // and never let quarantined conversational items delay independent financial writes.
+    if (!existing && runnablePending.length && !force && !runnablePending.every(isDue)) return 0
+    if (!existing && !runnablePending.length && pending.length && !force) return 0
     if (existing && !force) {
       const currentById = new Map(pending.map(item => [item.id, item]))
       if (!existing.queue.every(item => isDue(currentById.get(item.id) ?? item))) return 0
     }
-    envelope = await prepareOutbox(userId)
-    if (!envelope) return 0
+    const prepared = await prepareOutbox(userId)
+    for (const reviewItem of prepared.reviewItems) {
+      await markSyncFailedIfCurrent(
+        reviewItem.id,
+        reviewItem.revision ?? 0,
+        'DFL_REVIEW_REQUIRED: operação conversacional preservada sem proprietário ou versão-base válida. Não bloqueia lançamentos financeiros independentes.'
+      )
+    }
+    envelope = prepared.envelope
+    if (!envelope) return prepared.reviewItems.length
     const { data, error } = await supabase.rpc('dfl_commit_financial_batch', {
       p_batch_id: envelope.id, p_items: envelope.items,
     })
@@ -127,12 +165,12 @@ export async function pushAtomicFinancialBatch(userId: string, force: boolean,
     }
     validateAtomicAck(envelope, data)
     await acknowledgeOutbox(envelope, data.versions, data.accounts)
-    return 0
+    return prepared.reviewItems.length
   } catch (error: any) {
     const message = error?.message || 'Não foi possível confirmar o lote financeiro.'
-    const pending = await getPendingSyncItems(userId)
+    const targets = envelope ? envelope.queue : await getPendingSyncItems(userId)
     let failures = 0
-    for (const item of pending) {
+    for (const item of targets) {
       if (await markSyncFailedIfCurrent(item.id, item.revision ?? 0, message)) failures++
     }
     // No direct-upsert fallback: an absent RPC or conflict must preserve intent.
