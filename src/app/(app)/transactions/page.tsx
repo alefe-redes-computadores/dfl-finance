@@ -1319,7 +1319,7 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-36 font-sans relative transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans relative transition-colors duration-300">
       <TransferModal isOpen={commandTransferOpen} onClose={closeCommandTransfer} context={effectiveContext} />
 
       {(pageLoading || pendingCount > 0) && (
