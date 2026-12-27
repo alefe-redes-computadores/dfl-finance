@@ -1,21 +1,10 @@
-import { db, type LocalSyncQueue } from '@/lib/db'
+import { db, type LocalSyncQueue, type SyncDispositionReceipt } from '@/lib/db'
+
+export type { SyncDispositionReceipt }
 
 const REVIEW_REASON_PATTERN = /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i
 
-export interface SyncDispositionReceipt {
-  id: string
-  user_id: string
-  queue_id: string
-  table: LocalSyncQueue['table']
-  operation: LocalSyncQueue['operation']
-  record_id: string
-  decision: 'human_dismiss_invalid_conversational'
-  reason: string
-  original_snapshot: LocalSyncQueue
-  decided_at: string
-}
-
-const storageKey = (userId: string) => `dfl_sync_dispositions_v1:${userId}`
+const legacyStorageKey = (userId: string) => `dfl_sync_dispositions_v1:${userId}`
 
 export function isConversationalTable(table: string): boolean {
   return table === 'chat_history' || table === 'chat_sessions'
@@ -32,58 +21,75 @@ export function isConversationalReviewItem(item: {
   return isConversationalTable(item.table) && isReviewRequiredMessage(item.last_error)
 }
 
-export interface DispositionStorageAdapter {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
+/**
+ * R15-F04 — Idempotently migrates historical disposition receipts from localStorage
+ * (`dfl_sync_dispositions_v1:${userId}`) into the native Dexie v8 `syncDispositionLog` store.
+ * Preserves localStorage intact as non-destructive backup until independently audited,
+ * and never duplicates receipts already present in IndexedDB.
+ */
+export async function migrateLegacyDispositionReceipts(userId: string): Promise<number> {
+  if (!userId || typeof window === 'undefined' || !window.localStorage) return 0
+  let raw: string | null = null
+  try {
+    raw = window.localStorage.getItem(legacyStorageKey(userId))
+  } catch {
+    return 0
+  }
+  if (!raw) return 0
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return 0
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return 0
+
+  const validRows = (parsed as SyncDispositionReceipt[]).filter(
+    (item) => item && item.user_id === userId && item.queue_id && item.id
+  )
+  if (!validRows.length) return 0
+
+  let migrated = 0
+  await db.transaction('rw', db.syncDispositionLog, async () => {
+    for (const row of validRows) {
+      const existing = await db.syncDispositionLog
+        .where('[user_id+queue_id]')
+        .equals([userId, row.queue_id])
+        .first()
+      if (!existing) {
+        await db.syncDispositionLog.put({
+          ...row,
+          original_snapshot: JSON.parse(JSON.stringify(row.original_snapshot)),
+        })
+        migrated += 1
+      }
+    }
+  })
+  return migrated
 }
 
-function getDefaultStorage(): DispositionStorageAdapter | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null
-  return window.localStorage
-}
-
-export function readDispositionReceipts(
-  userId: string,
-  storage?: DispositionStorageAdapter | null
-): {
+/**
+ * Reads disposition receipts from native Dexie v8 `syncDispositionLog` (after running
+ * idempotent legacy migration from localStorage). Fails closed on read error.
+ */
+export async function readDispositionReceipts(userId: string): Promise<{
   ok: true
   rows: SyncDispositionReceipt[]
 } | {
   ok: false
   error: string
-} {
+}> {
   try {
-    const store = storage === undefined ? getDefaultStorage() : storage
-    if (!store) return { ok: true, rows: [] }
-    const raw = store.getItem(storageKey(userId))
-    if (!raw) return { ok: true, rows: [] }
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) {
-      return { ok: false, error: 'Registro de baixas manuais em formato inesperado.' }
-    }
-    const rows = (parsed as SyncDispositionReceipt[])
-      .filter((item) => item && item.user_id === userId && item.queue_id)
-      .sort((a, b) => String(b.decided_at || '').localeCompare(String(a.decided_at || '')))
+    await migrateLegacyDispositionReceipts(userId)
+    const rows = await db.syncDispositionLog
+      .where('user_id')
+      .equals(userId)
+      .toArray()
+    rows.sort((a, b) => String(b.decided_at || '').localeCompare(String(a.decided_at || '')))
     return { ok: true, rows }
   } catch {
     return { ok: false, error: 'Não foi possível ler o histórico de baixas manuais.' }
-  }
-}
-
-function writeDispositionReceipts(
-  userId: string,
-  rows: SyncDispositionReceipt[],
-  storage?: DispositionStorageAdapter | null
-): void {
-  const store = storage === undefined ? getDefaultStorage() : storage
-  if (!store) {
-    throw new Error('Armazenamento local indisponível para gravar comprovante.')
-  }
-  const serialized = JSON.stringify(rows)
-  store.setItem(storageKey(userId), serialized)
-  // Read-back verification guarantees the receipt is durably written before removing from syncQueue.
-  if (store.getItem(storageKey(userId)) !== serialized) {
-    throw new Error('Não foi possível confirmar a gravação do comprovante local.')
   }
 }
 
@@ -96,12 +102,11 @@ export type ResolveConversationalResult =
     }
 
 /**
- * GF-R02 / R15-F04 — Human disposition of an isolated conversational queue item
- * WITHOUT altering the frozen Dexie schema (`src/lib/db.ts`).
+ * GF-R02 / R15-F04 — Native ACID transactional human disposition using DFLFinanceDB v8.
  * Re-verifies active identity, ownership, classification, and concurrent state inside
- * a Dexie rw transaction, durably persists & verifies a recoverable snapshot receipt,
- * and only then removes the row from `syncQueue` (rolling back the receipt if delete fails).
- * Never fabricates remote ACK and never touches financial operations.
+ * a single `db.transaction('rw', db.syncQueue, db.syncDispositionLog, ...)`.
+ * If any error or abrupt abort occurs before commit, IndexedDB rolls back BOTH stores
+ * atomically — zero partial state, zero fake ACK, zero financial record deletion.
  */
 export async function resolveConversationalReviewItem(input: {
   userId: string
@@ -109,14 +114,16 @@ export async function resolveConversationalReviewItem(input: {
   expectedRevision?: number
   expectedLastError?: string | null
   getCurrentUserId?: () => string | null | undefined
-  storage?: DispositionStorageAdapter | null
 }): Promise<ResolveConversationalResult> {
-  const { userId, queueId, expectedRevision, expectedLastError, getCurrentUserId, storage } = input
+  const { userId, queueId, expectedRevision, expectedLastError, getCurrentUserId } = input
   if (!userId || !queueId) {
     return { status: 'ineligible', message: 'Identidade ou identificador de operação inválido.' }
   }
 
-  return db.transaction('rw', db.syncQueue, async () => {
+  // Ensure any historical localStorage receipt for this user is present before checking idempotency.
+  await migrateLegacyDispositionReceipts(userId)
+
+  return db.transaction('rw', db.syncQueue, db.syncDispositionLog, async () => {
     if (getCurrentUserId && getCurrentUserId() !== userId) {
       return {
         status: 'identity_changed',
@@ -124,11 +131,10 @@ export async function resolveConversationalReviewItem(input: {
       }
     }
 
-    const existing = readDispositionReceipts(userId, storage)
-    if (!existing.ok) {
-      throw new Error(existing.error)
-    }
-    const priorReceipt = existing.rows.find((row) => row.queue_id === queueId)
+    const priorReceipt = await db.syncDispositionLog
+      .where('[user_id+queue_id]')
+      .equals([userId, queueId])
+      .first()
     if (priorReceipt) {
       return { status: 'already_resolved', receipt: priorReceipt }
     }
@@ -186,21 +192,8 @@ export async function resolveConversationalReviewItem(input: {
       decided_at: new Date().toISOString(),
     }
 
-    // Persist receipt FIRST (fail-closed if storage unavailable/full)
-    const nextRows = [receipt, ...existing.rows]
-    writeDispositionReceipts(userId, nextRows, storage)
-
-    try {
-      await db.syncQueue.delete(queueId)
-    } catch (error) {
-      // Roll back the receipt so queue and receipt log stay consistent
-      try {
-        writeDispositionReceipts(userId, existing.rows, storage)
-      } catch {
-        // Original delete error takes precedence
-      }
-      throw error
-    }
+    await db.syncDispositionLog.put(receipt)
+    await db.syncQueue.delete(queueId)
 
     return { status: 'resolved', receipt }
   })

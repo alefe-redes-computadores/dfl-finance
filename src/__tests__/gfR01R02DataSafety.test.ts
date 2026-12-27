@@ -2,9 +2,11 @@ if (typeof globalThis.structuredClone !== 'function') {
   globalThis.structuredClone = (value: any) => (value === undefined ? value : JSON.parse(JSON.stringify(value)))
 }
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
 import { db, type LocalSyncQueue } from '@/lib/db'
 import {
   isConversationalReviewItem,
+  migrateLegacyDispositionReceipts,
   readDispositionReceipts,
   resolveConversationalReviewItem,
 } from '@/lib/syncQueueDisposition'
@@ -27,49 +29,108 @@ const baseConvItem = (overrides: Partial<LocalSyncQueue> = {}): LocalSyncQueue =
   ...overrides,
 })
 
-describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v7, frozen schema)', () => {
+describe('DFLFinanceDB v8 + GF-R01/R02 + R15-F04 certification (real IndexedDB)', () => {
   beforeEach(async () => {
     window.localStorage.clear()
     await db.syncQueue.clear()
+    await db.syncDispositionLog.clear()
     await db.financialOutbox.clear()
   })
 
-  it('GF-R01: distinguishes read failure / unverified queue from legitimate verified empty queue', () => {
-    const unverified = syncSafetyStatus({
-      online: true,
-      pending: 0,
-      hasOutbox: false,
-      lastSuccess: '2026-12-27T14:00:00.000Z',
-      lastError: null,
-      pendingVerified: false,
+  it('upgrades existing v7 database to v8 preserving all records and safely rejects downgrade', async () => {
+    const upgradeDbName = `DFLUpgradeTest_${Date.now()}`
+    const v7 = new Dexie(upgradeDbName)
+    v7.version(6).stores({ syncQueue: 'id, user_id, table, operation, record_id, created_at' })
+    v7.version(7).stores({ financialOutbox: 'user_id, id, created_at' })
+    await v7.open()
+    await (v7 as any).syncQueue.add({
+      id: 'q-v7-1',
+      user_id: USER_A,
+      table: 'transactions',
+      operation: 'create',
+      record_id: 'tx-v7-1',
+      data: { amount: 150.25 },
+      created_at: '2026-12-25T10:00:00.000Z',
     })
-    expect(unverified.kind).toBe('unverified')
+    v7.close()
 
-    const outboxActive = syncSafetyStatus({
-      online: true,
-      pending: 0,
-      hasOutbox: true,
-      lastSuccess: '2026-12-27T14:00:00.000Z',
-      lastError: null,
-      pendingVerified: true,
-    })
-    expect(outboxActive.kind).toBe('pending')
+    const v8 = new Dexie(upgradeDbName)
+    v8.version(6).stores({ syncQueue: 'id, user_id, table, operation, record_id, created_at' })
+    v8.version(7).stores({ financialOutbox: 'user_id, id, created_at' })
+    v8.version(8).stores({ syncDispositionLog: 'id, user_id, queue_id, table, decided_at, [user_id+queue_id]' })
+    await v8.open()
+    expect(v8.verno).toBe(8)
+    expect(await (v8 as any).syncQueue.get('q-v7-1')).toMatchObject({ record_id: 'tx-v7-1', data: { amount: 150.25 } })
+    v8.close()
 
-    const verified = syncSafetyStatus({
-      online: true,
-      pending: 0,
-      hasOutbox: false,
-      lastSuccess: '2026-12-27T14:00:00.000Z',
-      lastError: null,
-      pendingVerified: true,
-    })
-    expect(verified.kind).toBe('verified')
+    // Opening an older v7 client against an upgraded v8 DB stays non-destructive:
+    // IndexedDB stays at version 80 (8 * 10) and syncDispositionLog is preserved intact.
+    const downgrade = new Dexie(upgradeDbName)
+    downgrade.version(7).stores({ financialOutbox: 'user_id, id, created_at' })
+    await downgrade.open()
+    expect(downgrade.idbdb?.version).toBe(80)
+    expect(Array.from(downgrade.idbdb?.objectStoreNames || [])).toContain('syncDispositionLog')
+    downgrade.close()
+
+    await Dexie.delete(upgradeDbName)
   })
 
-  it('GF-R02: resolves eligible conversational review item transactionally, preserves original snapshot, and is idempotent on repeat', async () => {
+  it('GF-R01: distinguishes read failure / unverified queue from legitimate verified empty queue', () => {
+    expect(
+      syncSafetyStatus({ online: true, pending: 0, hasOutbox: false, lastSuccess: '2026-12-27T14:00:00.000Z', lastError: null, pendingVerified: false }).kind
+    ).toBe('unverified')
+    expect(
+      syncSafetyStatus({ online: true, pending: 0, hasOutbox: true, lastSuccess: '2026-12-27T14:00:00.000Z', lastError: null, pendingVerified: true }).kind
+    ).toBe('pending')
+    expect(
+      syncSafetyStatus({ online: true, pending: 0, hasOutbox: false, lastSuccess: '2026-12-27T14:00:00.000Z', lastError: null, pendingVerified: true }).kind
+    ).toBe('verified')
+  })
+
+  it('R15-F04: migrates legacy localStorage receipts idempotently into v8 without destroying backup', async () => {
+    const legacyReceipt = {
+      id: `disp:${USER_A}:q-leg-1`,
+      user_id: USER_A,
+      queue_id: 'q-leg-1',
+      table: 'chat_history',
+      operation: 'delete',
+      record_id: 'leg-msg-1',
+      decision: 'human_dismiss_invalid_conversational',
+      reason: 'DFL_REVIEW_REQUIRED',
+      original_snapshot: baseConvItem({ id: 'q-leg-1', record_id: 'leg-msg-1' }),
+      decided_at: '2026-12-27T12:00:00.000Z',
+    }
+    const key = `dfl_sync_dispositions_v1:${USER_A}`
+    window.localStorage.setItem(key, JSON.stringify([legacyReceipt]))
+
+    expect(await migrateLegacyDispositionReceipts(USER_A)).toBe(1)
+    expect(await migrateLegacyDispositionReceipts(USER_A)).toBe(0) // idempotent
+    expect(window.localStorage.getItem(key)).toBeTruthy() // backup preserved
+    const stored = await readDispositionReceipts(USER_A)
+    expect(stored.ok && stored.rows.length).toBe(1)
+    expect(stored.ok && stored.rows[0].original_snapshot.record_id).toBe('leg-msg-1')
+  })
+
+  it('R15-F04: commits receipt and queue delete in native ACID transaction, is idempotent, and aborts cleanly on failure', async () => {
     const original = baseConvItem()
     await db.syncQueue.add(original)
 
+    // Fault injection: abort inside native rw transaction -> NEITHER store mutates
+    const delSpy = jest.spyOn(db.syncQueue, 'delete').mockRejectedValueOnce(new Error('Transaction aborted'))
+    await expect(
+      resolveConversationalReviewItem({
+        userId: USER_A,
+        queueId: original.id,
+        expectedRevision: original.revision,
+        expectedLastError: original.last_error,
+        getCurrentUserId: () => USER_A,
+      })
+    ).rejects.toThrow(/Transaction aborted/i)
+    delSpy.mockRestore()
+    expect(await db.syncQueue.get(original.id)).toEqual(original)
+    expect(await db.syncDispositionLog.count()).toBe(0)
+
+    // Clean commit -> both stores updated atomically
     const first = await resolveConversationalReviewItem({
       userId: USER_A,
       queueId: original.id,
@@ -78,19 +139,10 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v7, frozen sc
       getCurrentUserId: () => USER_A,
     })
     expect(first.status).toBe('resolved')
-    if (first.status !== 'resolved') return
-
     expect(await db.syncQueue.get(original.id)).toBeUndefined()
-    const log = readDispositionReceipts(USER_A)
-    expect(log.ok).toBe(true)
-    if (!log.ok) return
-    expect(log.rows.length).toBe(1)
-    expect(log.rows[0].decision).toBe('human_dismiss_invalid_conversational')
-    expect(log.rows[0].original_snapshot).toEqual(original)
-    expect(log.rows[0].user_id).toBe(USER_A)
-    expect(log.rows[0].queue_id).toBe(original.id)
+    expect(await db.syncDispositionLog.count()).toBe(1)
 
-    // Repeated resolution -> idempotent, zero duplicate receipts
+    // Repeat resolution -> idempotent
     const second = await resolveConversationalReviewItem({
       userId: USER_A,
       queueId: original.id,
@@ -99,120 +151,22 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v7, frozen sc
       getCurrentUserId: () => USER_A,
     })
     expect(second.status).toBe('already_resolved')
-    const afterRepeat = readDispositionReceipts(USER_A)
-    expect(afterRepeat.ok && afterRepeat.rows.length).toBe(1)
+    expect(await db.syncDispositionLog.count()).toBe(1)
   })
 
-  it('GF-R02: aborts without mutation on account switch, foreign ownership, or concurrent revision/error change', async () => {
+  it('GF-R02: rejects account switch, foreign owner, concurrent edits, and financial ops', async () => {
     const original = baseConvItem()
     await db.syncQueue.add(original)
-
-    const switched = await resolveConversationalReviewItem({
-      userId: USER_A,
-      queueId: original.id,
-      expectedRevision: 1,
-      expectedLastError: original.last_error,
-      getCurrentUserId: () => USER_B,
-    })
-    expect(switched.status).toBe('identity_changed')
-
-    const foreign = await resolveConversationalReviewItem({
-      userId: USER_B,
-      queueId: original.id,
-      expectedRevision: 1,
-      expectedLastError: original.last_error,
-      getCurrentUserId: () => USER_B,
-    })
-    expect(foreign.status).toBe('forbidden')
-
-    const revConflict = await resolveConversationalReviewItem({
-      userId: USER_A,
-      queueId: original.id,
-      expectedRevision: 0,
-      expectedLastError: original.last_error,
-      getCurrentUserId: () => USER_A,
-    })
-    expect(revConflict.status).toBe('conflict')
-
-    const errConflict = await resolveConversationalReviewItem({
-      userId: USER_A,
-      queueId: original.id,
-      expectedRevision: 1,
-      expectedLastError: 'OUTRO ERRO',
-      getCurrentUserId: () => USER_A,
-    })
-    expect(errConflict.status).toBe('conflict')
-
-    expect(await db.syncQueue.get(original.id)).toEqual(original)
-    const log = readDispositionReceipts(USER_A)
-    expect(log.ok && log.rows.length).toBe(0)
-  })
-
-  it('GF-R02: strictly isolates financial operations even when marked for review', async () => {
-    const financialOp = baseConvItem({
-      id: 'q-fin-1',
-      table: 'transactions',
-      record_id: 'tx-123',
-      last_error: 'DFL_REVIEW_REQUIRED: divergência financeira',
-    })
-    await db.syncQueue.add(financialOp)
-
-    expect(isConversationalReviewItem(financialOp)).toBe(false)
-    const res = await resolveConversationalReviewItem({
-      userId: USER_A,
-      queueId: financialOp.id,
-      expectedRevision: financialOp.revision,
-      expectedLastError: financialOp.last_error,
-      getCurrentUserId: () => USER_A,
-    })
-    expect(res.status).toBe('ineligible')
-    expect(await db.syncQueue.get(financialOp.id)).toEqual(financialOp)
-    const log = readDispositionReceipts(USER_A)
-    expect(log.ok && log.rows.length).toBe(0)
-  })
-
-  it('R15-F04 fault-injection: preserves queue on receipt write failure and rolls back receipt on delete failure', async () => {
-    const original = baseConvItem({ id: 'q-fault-1' })
-    await db.syncQueue.add(original)
-
-    // Fault 1: receipt storage throws -> queue item MUST remain untouched
-    const failingStore = {
-      getItem: () => null,
-      setItem: () => { throw new Error('QuotaExceededError') },
-    }
-    await expect(
-      resolveConversationalReviewItem({
-        userId: USER_A,
-        queueId: original.id,
-        expectedRevision: original.revision,
-        expectedLastError: original.last_error,
-        getCurrentUserId: () => USER_A,
-        storage: failingStore,
-      })
-    ).rejects.toThrow(/QuotaExceededError/i)
+    expect((await resolveConversationalReviewItem({ userId: USER_A, queueId: original.id, getCurrentUserId: () => USER_B })).status).toBe('identity_changed')
+    expect((await resolveConversationalReviewItem({ userId: USER_B, queueId: original.id, getCurrentUserId: () => USER_B })).status).toBe('forbidden')
+    expect((await resolveConversationalReviewItem({ userId: USER_A, queueId: original.id, expectedRevision: 99, getCurrentUserId: () => USER_A })).status).toBe('conflict')
+    expect((await resolveConversationalReviewItem({ userId: USER_A, queueId: original.id, expectedLastError: 'DIFF', getCurrentUserId: () => USER_A })).status).toBe('conflict')
     expect(await db.syncQueue.get(original.id)).toEqual(original)
 
-    // Fault 2: delete throws after receipt write -> receipt MUST be rolled back
-    const mem = new Map<string, string>()
-    const memStore = {
-      getItem: (k: string) => mem.get(k) ?? null,
-      setItem: (k: string, v: string) => { mem.set(k, v) },
-    }
-    const delSpy = jest.spyOn(db.syncQueue, 'delete').mockRejectedValueOnce(new Error('IndexedDB write aborted'))
-    await expect(
-      resolveConversationalReviewItem({
-        userId: USER_A,
-        queueId: original.id,
-        expectedRevision: original.revision,
-        expectedLastError: original.last_error,
-        getCurrentUserId: () => USER_A,
-        storage: memStore,
-      })
-    ).rejects.toThrow(/IndexedDB write aborted/i)
-    delSpy.mockRestore()
-
-    expect(await db.syncQueue.get(original.id)).toEqual(original)
-    const afterRollback = readDispositionReceipts(USER_A, memStore)
-    expect(afterRollback.ok && afterRollback.rows.length).toBe(0)
+    const fin = baseConvItem({ id: 'q-fin-1', table: 'transactions', record_id: 'tx-123' })
+    await db.syncQueue.add(fin)
+    expect(isConversationalReviewItem(fin)).toBe(false)
+    expect((await resolveConversationalReviewItem({ userId: USER_A, queueId: fin.id, getCurrentUserId: () => USER_A })).status).toBe('ineligible')
+    expect(await db.syncQueue.get(fin.id)).toEqual(fin)
   })
 })

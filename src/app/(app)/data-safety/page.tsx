@@ -56,7 +56,7 @@ export default function DataSafetyPage() {
 
   const loadSyncProof = useCallback(async (uid: string, isCurrent?: () => boolean) => {
     const alive = () => (isCurrent ? isCurrent() : activeUserIdRef.current === uid)
-    const [remoteRes, queueRes, outboxRes] = await Promise.all([
+    const [remoteRes, queueRes, outboxRes, dispRes] = await Promise.all([
       Promise.resolve(
         supabase
           .from('finance_sync_batches')
@@ -77,8 +77,8 @@ export default function DataSafetyPage() {
         .get(uid)
         .then((row) => ({ ok: true as const, hasOutbox: Boolean(row) }))
         .catch(() => ({ ok: false as const, error: 'Não foi possível verificar a caixa de saída financeira.' })),
+      readDispositionReceipts(uid),
     ])
-    const dispRes = readDispositionReceipts(uid)
 
     if (!alive()) return
 

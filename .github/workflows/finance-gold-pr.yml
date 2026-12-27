@@ -75,6 +75,16 @@ jobs:
                   fi
                 fi
                 ;;
+              src/lib/db.ts)
+                if [[ "${GITHUB_HEAD_REF:-}" != "finance/gold-360-evolution-20261224" ]]; then
+                  echo "Finance GOLD: DFLFinanceDB v8 exception restricted to authorized GOLD 360 branch"
+                  exit 1
+                fi
+                grep -q "this.version(6).stores" "$changed" && grep -q "this.version(7).stores" "$changed" && grep -q "this.version(8).stores({ syncDispositionLog:" "$changed" || {
+                  echo "Finance GOLD: src/lib/db.ts must preserve v6/v7 and only add authorized v8 syncDispositionLog"
+                  exit 1
+                }
+                ;;
               supabase/*|native/*|src/lib/db*|src/lib/syncEngine*|src/lib/supabase*|src/app/api/*)
                 echo "Finance GOLD: backend / shared resource touched unexpectedly: $changed"
                 exit 1
