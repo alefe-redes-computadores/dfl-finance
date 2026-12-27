@@ -1734,7 +1734,7 @@ export default function TransactionsPage() {
               )}
 
             <div aria-busy={searchUpdating}
-              className="space-y-4 animate-in fade-in duration-500">
+              className="space-y-4 pb-24 animate-in fade-in duration-500">
               {sortedDates.map(date => (
                 <div
                   key={date}

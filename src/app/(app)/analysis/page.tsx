@@ -310,7 +310,7 @@ function AnalysisContent() {
        */
       const categoryById = new Map(
         (localCategories || [])
-          .filter((category: any) => !category?.context || category.context === effectiveContext)
+          .filter((category: any) => category?.context === effectiveContext)
           .map(
             (category: any) => [
               category.id,
@@ -321,7 +321,7 @@ function AnalysisContent() {
 
       const accountById = new Map(
         (localAccounts || [])
-          .filter((account: any) => !account?.context || account.context === effectiveContext)
+          .filter((account: any) => account?.context === effectiveContext)
           .map(
             (account: any) => [
               account.id,
@@ -331,7 +331,9 @@ function AnalysisContent() {
       )
 
       const transactionsWithJoin =
-        (localTransactions || []).map(
+        (localTransactions || [])
+          .filter((tx: any) => tx?.context === effectiveContext)
+          .map(
           (tx: any) => {
             const category =
               categoryById.get(

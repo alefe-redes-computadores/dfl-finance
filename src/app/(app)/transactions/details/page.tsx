@@ -1796,15 +1796,18 @@ function EditTransactionContent() {
           )}
         </section>
 
-        {status === 'done' && (
-          <section className="rounded-[24px] border border-[#0F766E]/15 bg-[#0F766E]/[0.04] px-5 py-4 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.06]">
+        {isPaid && (
+          <section
+            data-testid="settlement-receipt-card"
+            className="rounded-[24px] border border-[#0F766E]/15 bg-[#0F766E]/[0.04] px-5 py-4 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.06]"
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[12px] font-semibold text-[#0F766E] dark:text-[#50C9A0]">
                   Comprovante de baixa financeira
                 </p>
                 <p className="mt-0.5 text-[11px] leading-4 text-gray-600 dark:text-gray-300">
-                  Gerado automaticamente a partir do registro confirmado (distinto de anexo documental por upload).
+                  Gerado automaticamente a partir do registro baixado (distinto de anexo documental por upload).
                 </p>
               </div>
               <button
@@ -1839,6 +1842,12 @@ function EditTransactionContent() {
                 Baixar .txt
               </button>
             </div>
+            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-[#0F766E]/10 pt-2.5 text-[10px] dark:border-[#50C9A0]/15">
+              <div><dt className="text-gray-400">Registro</dt><dd className="font-mono font-semibold text-gray-700 dark:text-gray-200">{String(id || '—').slice(0, 8)}</dd></div>
+              <div><dt className="text-gray-400">Contexto</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'}</dd></div>
+              <div><dt className="text-gray-400">Situação</dt><dd className="font-semibold text-[#0F766E] dark:text-[#50C9A0]">Baixado / Realizado</dd></div>
+              <div><dt className="text-gray-400">Anexo</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{receiptUrl ? 'Vinculado' : 'Sem anexo'}</dd></div>
+            </dl>
           </section>
         )}
 

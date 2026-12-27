@@ -360,4 +360,31 @@ describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
     expect(afterOk[0].id).toBe('2')
     expect(afterOk[0].type).toBe('success')
   })
+
+  it('R15 recurrence shields: pending card disclosure, isPaid receipt gate (never window.status), and Extrato FAB clearance', () => {
+    const fs = require('node:fs')
+    const path = require('node:path')
+    const refDate = new Date(2026, 11, 27, 12)
+
+    // 1. Pending credit card purchase MUST be disclosed as competência, never pure cash settled
+    const qExp = interpretFinancialReadOnlyQuestion('despesas este mês', refDate)
+    const ans = answerFinancialReadOnlyQuestion(
+      qExp!,
+      [{ id: 'cc-p1', context: 'dfl', type: 'expense', status: 'pending', credit_card_id: 'cc1', amount: 300, date: '2026-12-10' }] as any,
+      [],
+      'dfl',
+      refDate
+    )
+    expect(ans.detail).toMatch(/pendente\(s\) no cartão.*competência/i)
+
+    // 2. Settlement receipt card in details/page.tsx MUST be gated on isPaid (NOT window.status!)
+    const detailsSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/transactions/details/page.tsx'), 'utf8')
+    expect(detailsSrc).toContain('data-testid="settlement-receipt-card"')
+    expect(detailsSrc).toMatch(/\{isPaid\s*&&\s*\(\s*<section[^>]*data-testid="settlement-receipt-card"/m)
+    expect(detailsSrc).not.toMatch(/\{status\s*===\s*'done'\s*&&/)
+
+    // 3. Extrato MUST keep pb-28 on root (R470) AND add inner list pb-24 above FAB
+    const txSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/transactions/page.tsx'), 'utf8')
+    expect(txSrc).toContain('className="space-y-4 pb-24 animate-in fade-in duration-500"')
+  })
 })

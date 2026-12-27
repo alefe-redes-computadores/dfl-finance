@@ -270,10 +270,17 @@ export function answerFinancialReadOnlyQuestion(
       items: toSourceItems(selected),
     }
   }
+  const pendingCardCount = selected.filter(
+    (tx) => Boolean(tx.credit_card_id) && tx.status === 'pending'
+  ).length
+  const scopeNote =
+    pendingCardCount > 0
+      ? `Inclui ${pendingCardCount} compra(s) pendente(s) no cartão (competência; ainda não quitada(s) no caixa). Sem transferências nem reservas de meta.`
+      : 'Somente movimentações realizadas (mesma regra das Análises; sem transferências nem reservas de meta).'
   return {
     state: 'ready',
     title: question.kind === 'income' ? 'Receitas do período' : question.kind === 'flow' ? 'Fluxo do período' : 'Despesas do período',
-    detail: `${question.periodLabel} · Somente movimentações realizadas (mesma regra das Análises; sem transferências nem reservas de meta).`,
+    detail: `${question.periodLabel} · ${scopeNote}`,
     count: flow.count, income: flow.income, expense: flow.expense, net: flow.balance,
     ...(chosen ? { category: chosen.name } : {}),
     items: toSourceItems(selected),

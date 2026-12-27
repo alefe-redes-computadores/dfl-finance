@@ -605,11 +605,9 @@ function AssistantChatContent() {
       : null
 
     if (!aiEnabled && !localQuestion && !localFallback) {
-      errorHaptic()
-
       showToast(
-        'Ative o Chat inteligente nas configurações para perguntas abertas.',
-        'warning'
+        'Certim local responde saldo, faturas, categorias, resumos e projeções. Pergunte um desses temas por vez.',
+        'info'
       )
 
       return
@@ -1056,7 +1054,7 @@ function AssistantChatContent() {
                     </div>
 
                     <span className="text-[10px] font-semibold text-gray-400">
-                      Assistente · Gemini
+                      {aiEnabled ? 'Assistente · Gemini' : 'Certim · Local'}
                     </span>
                   </div>
 
