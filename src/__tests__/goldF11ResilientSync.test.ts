@@ -308,4 +308,56 @@ describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
     expect(interpretFinancialReadOnlyQuestion('qual a categoria com mais gastos em outubro', refDate)?.kind).toBe('top-category')
     expect(interpretFinancialReadOnlyQuestion('quanto recebi em outubro', refDate)?.kind).toBe('income')
   })
+
+  it('R15-F01/F02/F05: handles card superlatives, future projection semantics, and replaces contradictory sync toasts', () => {
+    const { solveCertimLocalFallback } = require('@/lib/financialReadOnlyQuestions')
+    const { enqueueFinanceToast } = require('@/lib/toastQueuePolicy')
+    const refDate = new Date(2026, 11, 27, 12)
+
+    // R15-F01: card superlative
+    const cardRes = solveCertimLocalFallback('qual cartão tem a maior fatura?', {
+      context: 'dfl',
+      transactions: [],
+      categories: [],
+      accounts: [{ id: 'a1', name: 'PJ', context: 'dfl', balance: 2000, is_archived: false }],
+      creditCards: [
+        { id: 'c1', name: 'Card Alpha', context: 'dfl', limit_amount: 5000, closing_day: 25, due_day: 5 },
+        { id: 'c2', name: 'Card Beta', context: 'dfl', limit_amount: 8000, closing_day: 25, due_day: 5 },
+      ],
+      creditInvoices: [
+        { id: 'i1', credit_card_id: 'c1', closing_date: '2026-12-25', total_amount: 400, paid_amount: 0, status: 'open', due_date: '2026-12-05' },
+        { id: 'i2', credit_card_id: 'c2', closing_date: '2026-12-25', total_amount: 1900, paid_amount: 0, status: 'open', due_date: '2026-12-05' },
+      ],
+      reference: refDate,
+    })
+    expect(cardRes?.lines[0]).toMatch(/Destaque \(maior fatura/i)
+    expect(cardRes?.lines[0]).toContain('Card Beta')
+    expect(cardRes?.lines[0]).toContain('1.900,00')
+
+    // R15-F02: future month (January 2027) MUST NEVER be labeled "encerrado"
+    const futureProj = solveCertimLocalFallback('qual a projeção para janeiro de 2027?', {
+      context: 'dfl',
+      transactions: [
+        { id: 'tf', context: 'dfl', type: 'income', status: 'done', affects_balance: true, amount: 500, date: '2027-01-10', description: 'Recebimento' },
+      ],
+      categories: [],
+      accounts: [{ id: 'a1', name: 'PJ', context: 'dfl', balance: 2000, is_archived: false }],
+      creditCards: [],
+      creditInvoices: [],
+      reference: refDate,
+    })
+    const futureText = `${futureProj?.title} ${futureProj?.lines.join(' ')}`
+    expect(futureText).toMatch(/futuro/i)
+    expect(futureText).not.toMatch(/período encerrado/i)
+    expect(futureText).toContain('2.000,00') // saldo atual
+    expect(futureText).toContain('500,00')   // fluxo projetado
+    expect(futureText).toContain('2.500,00') // saldo final estimado
+
+    // R15-F05: newer sync confirmation replaces older sync error toast
+    const afterErr = enqueueFinanceToast([], { id: '1', message: 'Não foi possível confirmar a sincronização.', type: 'error' })
+    const afterOk = enqueueFinanceToast(afterErr, { id: '2', message: 'Dados financeiros confirmados.', type: 'success' })
+    expect(afterOk).toHaveLength(1)
+    expect(afterOk[0].id).toBe('2')
+    expect(afterOk[0].type).toBe('success')
+  })
 })

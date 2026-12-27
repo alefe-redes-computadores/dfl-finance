@@ -32,7 +32,20 @@ export function isConversationalReviewItem(item: {
   return isConversationalTable(item.table) && isReviewRequiredMessage(item.last_error)
 }
 
-export function readDispositionReceipts(userId: string): {
+export interface DispositionStorageAdapter {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
+
+function getDefaultStorage(): DispositionStorageAdapter | null {
+  if (typeof window === 'undefined' || !window.localStorage) return null
+  return window.localStorage
+}
+
+export function readDispositionReceipts(
+  userId: string,
+  storage?: DispositionStorageAdapter | null
+): {
   ok: true
   rows: SyncDispositionReceipt[]
 } | {
@@ -40,10 +53,9 @@ export function readDispositionReceipts(userId: string): {
   error: string
 } {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return { ok: true, rows: [] }
-    }
-    const raw = window.localStorage.getItem(storageKey(userId))
+    const store = storage === undefined ? getDefaultStorage() : storage
+    if (!store) return { ok: true, rows: [] }
+    const raw = store.getItem(storageKey(userId))
     if (!raw) return { ok: true, rows: [] }
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) {
@@ -58,14 +70,19 @@ export function readDispositionReceipts(userId: string): {
   }
 }
 
-function writeDispositionReceipts(userId: string, rows: SyncDispositionReceipt[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
+function writeDispositionReceipts(
+  userId: string,
+  rows: SyncDispositionReceipt[],
+  storage?: DispositionStorageAdapter | null
+): void {
+  const store = storage === undefined ? getDefaultStorage() : storage
+  if (!store) {
     throw new Error('Armazenamento local indisponível para gravar comprovante.')
   }
   const serialized = JSON.stringify(rows)
-  window.localStorage.setItem(storageKey(userId), serialized)
+  store.setItem(storageKey(userId), serialized)
   // Read-back verification guarantees the receipt is durably written before removing from syncQueue.
-  if (window.localStorage.getItem(storageKey(userId)) !== serialized) {
+  if (store.getItem(storageKey(userId)) !== serialized) {
     throw new Error('Não foi possível confirmar a gravação do comprovante local.')
   }
 }
@@ -79,7 +96,7 @@ export type ResolveConversationalResult =
     }
 
 /**
- * GF-R02 — Transactional human disposition of an isolated conversational queue item
+ * GF-R02 / R15-F04 — Human disposition of an isolated conversational queue item
  * WITHOUT altering the frozen Dexie schema (`src/lib/db.ts`).
  * Re-verifies active identity, ownership, classification, and concurrent state inside
  * a Dexie rw transaction, durably persists & verifies a recoverable snapshot receipt,
@@ -92,8 +109,9 @@ export async function resolveConversationalReviewItem(input: {
   expectedRevision?: number
   expectedLastError?: string | null
   getCurrentUserId?: () => string | null | undefined
+  storage?: DispositionStorageAdapter | null
 }): Promise<ResolveConversationalResult> {
-  const { userId, queueId, expectedRevision, expectedLastError, getCurrentUserId } = input
+  const { userId, queueId, expectedRevision, expectedLastError, getCurrentUserId, storage } = input
   if (!userId || !queueId) {
     return { status: 'ineligible', message: 'Identidade ou identificador de operação inválido.' }
   }
@@ -106,7 +124,7 @@ export async function resolveConversationalReviewItem(input: {
       }
     }
 
-    const existing = readDispositionReceipts(userId)
+    const existing = readDispositionReceipts(userId, storage)
     if (!existing.ok) {
       throw new Error(existing.error)
     }
@@ -170,14 +188,14 @@ export async function resolveConversationalReviewItem(input: {
 
     // Persist receipt FIRST (fail-closed if storage unavailable/full)
     const nextRows = [receipt, ...existing.rows]
-    writeDispositionReceipts(userId, nextRows)
+    writeDispositionReceipts(userId, nextRows, storage)
 
     try {
       await db.syncQueue.delete(queueId)
     } catch (error) {
       // Roll back the receipt so queue and receipt log stay consistent
       try {
-        writeDispositionReceipts(userId, existing.rows)
+        writeDispositionReceipts(userId, existing.rows, storage)
       } catch {
         // Original delete error takes precedence
       }

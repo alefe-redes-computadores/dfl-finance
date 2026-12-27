@@ -309,21 +309,25 @@ function AnalysisContent() {
        * custo quando o histórico cresce.
        */
       const categoryById = new Map(
-        (localCategories || []).map(
-          (category: any) => [
-            category.id,
-            category,
-          ]
-        )
+        (localCategories || [])
+          .filter((category: any) => !category?.context || category.context === effectiveContext)
+          .map(
+            (category: any) => [
+              category.id,
+              category,
+            ]
+          )
       )
 
       const accountById = new Map(
-        (localAccounts || []).map(
-          (account: any) => [
-            account.id,
-            account,
-          ]
-        )
+        (localAccounts || [])
+          .filter((account: any) => !account?.context || account.context === effectiveContext)
+          .map(
+            (account: any) => [
+              account.id,
+              account,
+            ]
+          )
       )
 
       const transactionsWithJoin =

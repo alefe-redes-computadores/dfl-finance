@@ -240,18 +240,29 @@ export function answerFinancialReadOnlyQuestion(
   if (question.kind === 'projection') {
     const [yStr, mStr] = question.month.split('-')
     const y = Number(yStr), m = Number(mStr)
+    const refYM = reference.getFullYear() * 12 + (reference.getMonth() + 1)
+    const targetYM = y * 12 + m
+    const periodState: 'past' | 'current' | 'future' =
+      targetYM < refYM ? 'past' : targetYM === refYM ? 'current' : 'future'
     const daysInMonth = new Date(y, m, 0).getDate()
-    const isCurrentMonth = reference.getFullYear() === y && reference.getMonth() + 1 === m
-    const elapsedDays = isCurrentMonth ? Math.max(1, reference.getDate()) : daysInMonth
-    const projectedExpense = Math.round((flow.expense / elapsedDays) * daysInMonth * 100) / 100
-    const projectedIncome = Math.round((flow.income / elapsedDays) * daysInMonth * 100) / 100
+    const elapsedDays = periodState === 'current' ? Math.max(1, reference.getDate()) : daysInMonth
+    const projectedExpense = periodState === 'future'
+      ? Math.round(flow.expense * 100) / 100
+      : Math.round((flow.expense / elapsedDays) * daysInMonth * 100) / 100
+    const projectedIncome = periodState === 'future'
+      ? Math.round(flow.income * 100) / 100
+      : Math.round((flow.income / elapsedDays) * daysInMonth * 100) / 100
     const projectedNet = Math.round((projectedIncome - projectedExpense) * 100) / 100
+    const detail =
+      periodState === 'current'
+        ? `${question.periodLabel} (mês atual) · Estimativa linear do fluxo (média diária de ${elapsedDays} dia(s) × ${daysInMonth} dias) sobre lançamentos realizados locais. Fluxo não é saldo em conta.`
+        : periodState === 'future'
+          ? `${question.periodLabel} (período futuro — ainda não encerrado) · Base preliminar somente com lançamentos já registrados neste mês; ainda não há histórico realizado completo.`
+          : `${question.periodLabel} (período encerrado) · Fluxo realizado consolidado localmente.`
     return {
       state: 'ready',
-      title: 'Projeção de fechamento',
-      detail: isCurrentMonth
-        ? `${question.periodLabel} · Estimativa linear (média diária de ${elapsedDays} dia(s) × ${daysInMonth} dias) sobre lançamentos realizados locais.`
-        : `${question.periodLabel} · Período encerrado: valores realizados consolidados localmente.`,
+      title: periodState === 'future' ? 'Projeção preliminar (período futuro)' : 'Projeção de fechamento',
+      detail,
       count: flow.count,
       income: projectedIncome,
       expense: projectedExpense,
@@ -373,25 +384,50 @@ export function solveCertimLocalFallback(
     const span = resolveExplicitSpan()
     const [sy, sm] = span.month.split('-').map(Number)
     const spanRef = new Date(sy, sm - 1, 15, 12)
-    const lines = cards.map((card: any) => {
-      const snap = getCardLimitSnapshot(
+    const snapshots = cards.map((card: any) => ({
+      name: card.name || 'Cartão',
+      snap: getCardLimitSnapshot(
         card,
         params.transactions as any[],
         params.creditInvoices as any[],
         spanRef,
         ref
-      )
-      return `- ${card.name || 'Cartão'}: fatura ${span.periodLabel} **${brl(snap.currentInvoiceAmount)}** · comprometido **${brl(snap.committedLimit)}** · disponível **${brl(snap.availableLimit)}**${snap.futureExposure > 0 ? ` · exposição futura **${brl(snap.futureExposure)}**` : ''}`
-    })
+      ),
+    }))
+    const lines = snapshots.map(({ name, snap }) =>
+      `- ${name}: fatura ${span.periodLabel} **${brl(snap.currentInvoiceAmount)}** · comprometido **${brl(snap.committedLimit)}** · disponível **${brl(snap.availableLimit)}**${snap.futureExposure > 0 ? ` · exposição futura **${brl(snap.futureExposure)}**` : ''}`
+    )
+    // R15-F01: responde superlativos sobre cartões usando os mesmos snapshots oficiais
+    if (/\b(?:maior|mais alt[oa]|mais car[oa]|menor|mais baix[oa]|mais limite|menos limite)\b/.test(normalized) && snapshots.length > 0) {
+      const wantsMin = /\b(?:menor|mais baix[oa]|menos limite)\b/.test(normalized)
+      const wantsAvail = /\b(?:limite|disponivel)\b/.test(normalized)
+      const ranked = [...snapshots].sort((a, b) => {
+        const av = wantsAvail ? a.snap.availableLimit : a.snap.currentInvoiceAmount
+        const bv = wantsAvail ? b.snap.availableLimit : b.snap.currentInvoiceAmount
+        return wantsMin ? av - bv : bv - av
+      })
+      const winner = ranked[0]
+      const metricLabel = wantsAvail ? 'limite disponível' : `fatura em ${span.periodLabel}`
+      const metricVal = wantsAvail ? winner.snap.availableLimit : winner.snap.currentInvoiceAmount
+      lines.unshift(`Destaque (${wantsMin ? 'menor' : 'maior'} ${metricLabel}): **${winner.name}** (**${brl(metricVal)}**).`)
+    }
     return {
       title: `Cartões e faturas (${ctxLabel} · ${span.periodLabel})`,
       lines,
     }
   }
 
-  // 3. Projeção / Estimativa em frase livre
+  // 3. Projeção / Estimativa em frase livre (R15-F02: separa saldo atual, fluxo projetado e saldo final estimado)
   if (wantsProjection) {
     const span = resolveExplicitSpan()
+    const activeAccounts = (params.accounts || []).filter(
+      (a: any) => a && a.context === params.context && !a.is_archived
+    )
+    const currentBalanceCents = activeAccounts.reduce(
+      (acc: number, a: any) => acc + Math.round((Number(a.balance) || 0) * 100),
+      0
+    )
+    const currentBalance = currentBalanceCents / 100
     const answer = answerFinancialReadOnlyQuestion(
       { ...span, kind: 'projection' },
       params.transactions,
@@ -399,20 +435,31 @@ export function solveCertimLocalFallback(
       params.context,
       ref
     )
+    const [sy, sm] = span.month.split('-').map(Number)
+    const isFuture = sy * 12 + sm > ref.getFullYear() * 12 + (ref.getMonth() + 1)
     if (answer.state === 'no-data') {
       return {
-        title: `Projeção de fechamento (${ctxLabel})`,
-        lines: [answer.detail, '_Estimativa local não calculada por falta de lançamentos realizados no período._'],
+        title: `${isFuture ? 'Projeção preliminar (período futuro)' : 'Projeção de fechamento'} (${ctxLabel} · ${span.periodLabel})`,
+        lines: [
+          isFuture
+            ? `${span.periodLabel} é um período **futuro** (ainda não encerrado) e ainda não há lançamentos registrados localmente para essa competência.`
+            : answer.detail,
+          ...(activeAccounts.length > 0 ? [`- Saldo atual em contas (${ctxLabel}): **${brl(currentBalance)}**`] : []),
+          '_Estimativa de fluxo não calculada por falta de base local no período; saldo atual não é fluxo do mês._',
+        ],
       }
     }
+    const estimatedEnding = Math.round((currentBalance + answer.net) * 100) / 100
     return {
-      title: `Projeção de fechamento (${ctxLabel} · ${span.periodLabel})`,
+      title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`,
       lines: [
         answer.detail,
-        `- Despesas projetadas (estimativa): **${brl(answer.expense)}**`,
-        `- Receitas projetadas (estimativa): **${brl(answer.income)}**`,
-        `- Saldo projetado (estimativa): **${brl(answer.net)}**`,
-        '_Valores projetados são estimativas lineares, nunca valores realizados._',
+        ...(activeAccounts.length > 0 ? [`- Saldo atual em contas (${ctxLabel}): **${brl(currentBalance)}**`] : []),
+        `- Receitas projetadas no período (estimativa): **${brl(answer.income)}**`,
+        `- Despesas projetadas no período (estimativa): **${brl(answer.expense)}**`,
+        `- Fluxo líquido projetado do período: **${brl(answer.net)}**`,
+        ...(activeAccounts.length > 0 ? [`- Saldo final estimado (saldo atual + fluxo projetado): **${brl(estimatedEnding)}**`] : []),
+        '_Metodologia local simplificada (sem recorrências não lançadas nem eventos externos)._',
       ],
       sourceItems: answer.items,
     }

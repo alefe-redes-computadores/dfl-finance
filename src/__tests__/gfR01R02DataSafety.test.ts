@@ -170,4 +170,49 @@ describe('GF-R01 & GF-R02 Data Safety behavioral proof (real Dexie v7, frozen sc
     const log = readDispositionReceipts(USER_A)
     expect(log.ok && log.rows.length).toBe(0)
   })
+
+  it('R15-F04 fault-injection: preserves queue on receipt write failure and rolls back receipt on delete failure', async () => {
+    const original = baseConvItem({ id: 'q-fault-1' })
+    await db.syncQueue.add(original)
+
+    // Fault 1: receipt storage throws -> queue item MUST remain untouched
+    const failingStore = {
+      getItem: () => null,
+      setItem: () => { throw new Error('QuotaExceededError') },
+    }
+    await expect(
+      resolveConversationalReviewItem({
+        userId: USER_A,
+        queueId: original.id,
+        expectedRevision: original.revision,
+        expectedLastError: original.last_error,
+        getCurrentUserId: () => USER_A,
+        storage: failingStore,
+      })
+    ).rejects.toThrow(/QuotaExceededError/i)
+    expect(await db.syncQueue.get(original.id)).toEqual(original)
+
+    // Fault 2: delete throws after receipt write -> receipt MUST be rolled back
+    const mem = new Map<string, string>()
+    const memStore = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => { mem.set(k, v) },
+    }
+    const delSpy = jest.spyOn(db.syncQueue, 'delete').mockRejectedValueOnce(new Error('IndexedDB write aborted'))
+    await expect(
+      resolveConversationalReviewItem({
+        userId: USER_A,
+        queueId: original.id,
+        expectedRevision: original.revision,
+        expectedLastError: original.last_error,
+        getCurrentUserId: () => USER_A,
+        storage: memStore,
+      })
+    ).rejects.toThrow(/IndexedDB write aborted/i)
+    delSpy.mockRestore()
+
+    expect(await db.syncQueue.get(original.id)).toEqual(original)
+    const afterRollback = readDispositionReceipts(USER_A, memStore)
+    expect(afterRollback.ok && afterRollback.rows.length).toBe(0)
+  })
 })

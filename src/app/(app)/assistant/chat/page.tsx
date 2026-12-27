@@ -1011,7 +1011,9 @@ function AssistantChatContent() {
                         }`}
                       >
                         {message.role === 'assistant'
-                          ? 'Assistente · Gemini'
+                          ? (String(message.content || '').includes('calculada localmente pelo Certim')
+                              ? 'Certim · Local'
+                              : 'Assistente · Gemini')
                           : 'Você'}
                       </span>
 
@@ -1220,13 +1222,12 @@ function AssistantChatContent() {
             }}
             disabled={
               isSending ||
-              !aiEnabled ||
               assistantSettingsLoading
             }
             placeholder={
               aiEnabled
                 ? 'Pergunte sobre suas finanças...'
-                : 'Chat inteligente desativado'
+                : 'Pergunte ao Certim local (saldo, faturas, categorias)...'
             }
             className="min-w-0 flex-1 rounded-[17px] bg-gray-50 px-4 py-3 text-[14px] text-gray-900 outline-none placeholder:text-gray-400 dark:bg-slate-800 dark:text-white"
           />
@@ -1237,7 +1238,6 @@ function AssistantChatContent() {
             disabled={
               !input.trim() ||
               isSending ||
-              !aiEnabled ||
               assistantSettingsLoading
             }
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] bg-teal-600 text-white shadow-lg shadow-teal-600/20 active:scale-95 disabled:opacity-40"
