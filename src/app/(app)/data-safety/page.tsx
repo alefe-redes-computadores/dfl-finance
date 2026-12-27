@@ -1,94 +1,224 @@
 'use client'
 import PageHeader from '@/components/PageHeader'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Clock, Download, FileSearch, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Download, FileSearch, ShieldCheck } from 'lucide-react'
 import IntegratedHealthPanel from '@/components/IntegratedHealthPanel'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useContext_ } from '@/components/ContextToggle'
 import { useToast } from '@/contexts/ToastContext'
 import { useLocalSync } from '@/hooks/useLocalSync'
-import { db } from '@/lib/db'
+import { db, type LocalSyncQueue, type SyncDispositionReceipt } from '@/lib/db'
 import { supabase } from '@/lib/supabase'
+import { syncSafetyStatus } from '@/lib/syncSafetyPresentation'
+import { isConversationalReviewItem, resolveConversationalReviewItem } from '@/lib/syncQueueDisposition'
 import { createRecoveryBackup, downloadRecoveryBackup, validateRecoveryBackup, type RecoveryBackup } from '@/lib/recoveryBackup'
+
+type LocalQueueState =
+  | { status: 'loading' }
+  | { status: 'error'; error: string }
+  | {
+      status: 'ready'
+      items: LocalSyncQueue[]
+      hasFinancialOutbox: boolean
+      dispositions: SyncDispositionReceipt[]
+      dispositionsError: string | null
+    }
+
+type BatchProofState = {
+  count: number
+  items: Array<{ batch_id: string; created_at: string }>
+  error: string | null
+} | null
+
 export default function DataSafetyPage() {
   const router = useRouter(), { user } = useAuth(), { context, appMode } = useContext_(), { showToast } = useToast()
-  const { forceSync, isSyncing, isOnline } = useLocalSync()
+  const { forceSync, isSyncing, isOnline, lastSuccessfulSyncAt, lastSyncError, pendingVerified } = useLocalSync()
   const input = useRef<HTMLInputElement>(null)
+  const activeUserIdRef = useRef<string | null>(null)
   const [busy, setBusy] = useState(false), [preview, setPreview] = useState<RecoveryBackup | null>(null)
-  const [batchProof, setBatchProof] = useState<{ count: number; items: Array<{ batch_id: string; created_at: string }>; error: string | null } | null>(null)
-  const [pendingOps, setPendingOps] = useState<Array<{ id?: number | string; table: string; operation: string; record_id?: string; last_error?: string; error?: string; attempts?: number }>>([])
+  const [batchProof, setBatchProof] = useState<BatchProofState>(null)
+  const [queueState, setQueueState] = useState<LocalQueueState>({ status: 'loading' })
   const [showPendingDetails, setShowPendingDetails] = useState(false)
+  const [showDispositions, setShowDispositions] = useState(false)
   const [confirmDismissId, setConfirmDismissId] = useState<string | null>(null)
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
   const effectiveContext = appMode === 'personal_only' ? 'personal' : context
-  const loadSyncProof = async (uid: string) => {
-    const [{ data, count, error }, queueRows] = await Promise.all([
-      supabase
-        .from('finance_sync_batches')
-        .select('batch_id, created_at', { count: 'exact' })
-        .eq('user_id', uid)
-        .order('created_at', { ascending: false })
-        .limit(8),
-      db.syncQueue.where('user_id').equals(uid).toArray().catch(() => []),
+
+  useEffect(() => {
+    activeUserIdRef.current = user?.id ?? null
+  }, [user?.id])
+
+  const loadSyncProof = useCallback(async (uid: string, isCurrent?: () => boolean) => {
+    const alive = () => (isCurrent ? isCurrent() : activeUserIdRef.current === uid)
+    const [remoteRes, queueRes, outboxRes, dispRes] = await Promise.all([
+      Promise.resolve(
+        supabase
+          .from('finance_sync_batches')
+          .select('batch_id, created_at', { count: 'exact' })
+          .eq('user_id', uid)
+          .order('created_at', { ascending: false })
+          .limit(8)
+      )
+        .then((res) => ({ ok: !res.error, res }))
+        .catch(() => ({ ok: false, res: { data: null, count: null, error: new Error('network') } })),
+      db.syncQueue
+        .where('user_id')
+        .equals(uid)
+        .toArray()
+        .then((items) => ({ ok: true as const, items }))
+        .catch(() => ({ ok: false as const, error: 'Não foi possível ler a fila local deste aparelho.' })),
+      db.financialOutbox
+        .get(uid)
+        .then((row) => ({ ok: true as const, hasOutbox: Boolean(row) }))
+        .catch(() => ({ ok: false as const, error: 'Não foi possível verificar a caixa de saída financeira.' })),
+      db.syncDispositionLog
+        .where('user_id')
+        .equals(uid)
+        .toArray()
+        .then((rows) => ({ ok: true as const, rows: rows.sort((a, b) => b.decided_at.localeCompare(a.decided_at)) }))
+        .catch(() => ({ ok: false as const, error: 'Não foi possível ler o histórico de baixas manuais.' })),
     ])
-    setPendingOps((queueRows || []) as any[])
-    if (error) {
+
+    if (!alive()) return
+
+    if (!queueRes.ok) {
+      setQueueState({ status: 'error', error: queueRes.error })
+    } else if (!outboxRes.ok) {
+      setQueueState({ status: 'error', error: outboxRes.error })
+    } else {
+      setQueueState({
+        status: 'ready',
+        items: queueRes.items,
+        hasFinancialOutbox: outboxRes.hasOutbox,
+        dispositions: dispRes.ok ? dispRes.rows : [],
+        dispositionsError: dispRes.ok ? null : dispRes.error,
+      })
+    }
+
+    if (!remoteRes.ok) {
       setBatchProof({ count: 0, items: [], error: 'Não foi possível consultar lotes no servidor agora.' })
       return
     }
-    setBatchProof({ count: count ?? 0, items: (data || []) as Array<{ batch_id: string; created_at: string }>, error: null })
-  }
-  useEffect(() => {
-    if (!user?.id) return
-    let active = true
-    Promise.all([
-      supabase
-        .from('finance_sync_batches')
-        .select('batch_id, created_at', { count: 'exact' })
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(8),
-      db.syncQueue.where('user_id').equals(user.id).toArray().catch(() => []),
-    ]).then(([{ data, count, error }, queueRows]) => {
-      if (!active) return
-      setPendingOps((queueRows || []) as any[])
-      if (error) {
-        setBatchProof({ count: 0, items: [], error: 'Não foi possível consultar lotes no servidor agora.' })
-        return
-      }
-      setBatchProof({ count: count ?? 0, items: (data || []) as Array<{ batch_id: string; created_at: string }>, error: null })
+    setBatchProof({
+      count: remoteRes.res.count ?? 0,
+      items: (remoteRes.res.data || []) as Array<{ batch_id: string; created_at: string }>,
+      error: null,
     })
+  }, [])
+
+  useEffect(() => {
+    if (!user?.id) {
+      setQueueState({ status: 'loading' })
+      setBatchProof(null)
+      setConfirmDismissId(null)
+      return
+    }
+    let active = true
+    setQueueState({ status: 'loading' })
+    setBatchProof(null)
+    setConfirmDismissId(null)
+    void loadSyncProof(user.id, () => active && activeUserIdRef.current === user.id)
     return () => { active = false }
-  }, [user?.id])
+  }, [user?.id, loadSyncProof])
+
   const retryPendingSync = async () => {
     if (!user?.id || isSyncing || !isOnline) return
     await forceSync()
     await loadSyncProof(user.id)
   }
-  const dismissInvalidConversationalOp = async (op: { id?: number | string; table: string; last_error?: string; error?: string }) => {
-    if (!user?.id || op.id == null) return
-    const isConversational = op.table === 'chat_history' || op.table === 'chat_sessions'
-    const errMsg = String(op.last_error || op.error || '')
-    const isReview = /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(errMsg)
-    if (!isConversational || !isReview) return
-    await db.syncQueue.delete(op.id as any)
-    setConfirmDismissId(null)
-    showToast('Pendência conversacional inválida removida. Registros financeiros preservados.', 'success')
-    await loadSyncProof(user.id)
+
+  const dismissInvalidConversationalOp = async (op: LocalSyncQueue) => {
+    const uid = user?.id
+    if (!uid || !op.id || resolvingId) return
+    setResolvingId(op.id)
+    try {
+      const result = await resolveConversationalReviewItem({
+        userId: uid,
+        queueId: op.id,
+        expectedRevision: op.revision ?? 0,
+        expectedLastError: op.last_error ?? '',
+        getCurrentUserId: () => activeUserIdRef.current,
+      })
+      setConfirmDismissId(null)
+      if (result.status === 'resolved') {
+        showToast('Pendência conversacional encerrada com comprovante preservado. Registros financeiros intactos.', 'success')
+      } else if (result.status === 'already_resolved') {
+        showToast('Esta pendência já havia sido encerrada com comprovante registrado.', 'info')
+      } else {
+        showToast(result.message, 'warning')
+      }
+      if (activeUserIdRef.current === uid) {
+        await loadSyncProof(uid)
+      }
+    } catch {
+      showToast('Falha ao registrar o comprovante de baixa. A pendência foi preservada na fila.', 'error')
+    } finally {
+      setResolvingId(null)
+    }
   }
+
   const exportBackup = async () => {
     if (!user?.id || busy) return
     setBusy(true)
-    try { downloadRecoveryBackup(await createRecoveryBackup(user.id, effectiveContext)); showToast('Backup completo gerado. Guarde o arquivo em local privado.', 'success') }
-    catch (error: any) { showToast(error.message || 'Não foi possível gerar o backup.', 'error') }
-    finally { setBusy(false) }
+    try {
+      downloadRecoveryBackup(await createRecoveryBackup(user.id, effectiveContext))
+      showToast('Backup completo gerado. Guarde o arquivo em local privado.', 'success')
+    } catch (error: any) {
+      showToast(error.message || 'Não foi possível gerar o backup.', 'error')
+    } finally {
+      setBusy(false)
+    }
   }
+
   const inspect = async (file?: File) => {
     if (!file || !user?.id) return
-    try { setPreview(validateRecoveryBackup(JSON.parse(await file.text()), user.id, effectiveContext)) }
-    catch (error: any) { showToast(error.message || 'Backup inválido.', 'error') }
-    finally { if (input.current) input.current.value = '' }
+    try {
+      setPreview(validateRecoveryBackup(JSON.parse(await file.text()), user.id, effectiveContext))
+    } catch (error: any) {
+      showToast(error.message || 'Backup inválido.', 'error')
+    } finally {
+      if (input.current) input.current.value = ''
+    }
   }
+
+  const pendingOps = queueState.status === 'ready' ? queueState.items : []
+  const convReviewOps = pendingOps.filter(isConversationalReviewItem)
+  const actionableOps = pendingOps.filter((op) => !isConversationalReviewItem(op))
+  const hasFinancialOutbox = queueState.status === 'ready' ? queueState.hasFinancialOutbox : false
+  const queueVerifiedEmpty = queueState.status === 'ready' && pendingOps.length === 0 && !hasFinancialOutbox
+
+  const safety = syncSafetyStatus({
+    online: isOnline,
+    pending: queueState.status === 'ready' ? actionableOps.length : 0,
+    hasOutbox: hasFinancialOutbox,
+    lastSuccess: lastSuccessfulSyncAt,
+    lastError: lastSyncError,
+    pendingVerified: queueState.status === 'ready' ? pendingVerified : false,
+  })
+
+  const remoteConfirmed =
+    queueVerifiedEmpty &&
+    Boolean(batchProof && !batchProof.error) &&
+    safety.kind === 'verified'
+
+  const statusHeadline =
+    queueState.status === 'loading'
+      ? 'Verificando fila local…'
+      : queueState.status === 'error'
+        ? 'Leitura local indisponível — não foi possível comprovar a sincronização'
+        : hasFinancialOutbox
+          ? 'Lote financeiro em processamento local'
+          : actionableOps.length > 0
+            ? 'Confirmação remota pendente'
+            : convReviewOps.length > 0
+              ? 'Dados financeiros sem pendência acionável · revisão conversacional aberta'
+              : remoteConfirmed
+                ? 'Confirmação remota completa'
+                : batchProof?.error
+                  ? 'Fila vazia verificada · servidor indisponível para comprovar lotes'
+                  : 'Fila vazia verificada · aguardando comprovação remota desta sessão'
+
   return <main className="mx-auto min-h-[100dvh] max-w-md bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
     <PageHeader
       variant="internal"
@@ -114,23 +244,75 @@ export default function DataSafetyPage() {
           <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">Lotes confirmados</p>
         </div>
         <div>
-          <p className={`text-2xl font-bold tabular-nums ${pendingOps.length > 0 ? 'text-[#B45309] dark:text-[#E9B65F]' : 'text-[#0F766E] dark:text-[#50C9A0]'}`}>
-            {pendingOps.length}
+          <p className={`text-2xl font-bold tabular-nums ${
+            queueState.status !== 'ready'
+              ? 'text-slate-500 dark:text-slate-400'
+              : pendingOps.length > 0 || hasFinancialOutbox
+                ? 'text-[#B45309] dark:text-[#E9B65F]'
+                : 'text-[#0F766E] dark:text-[#50C9A0]'
+          }`}>
+            {queueState.status === 'loading' ? '…' : queueState.status === 'error' ? '—' : pendingOps.length}
           </p>
-          <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">Aguardando confirmação</p>
+          <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {queueState.status === 'error' ? 'Leitura indisponível' : 'Aguardando confirmação'}
+          </p>
         </div>
       </div>
+
+      {queueState.status === 'ready' && (pendingOps.length > 0 || hasFinancialOutbox) && (
+        <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+          <span className={`rounded-full px-2.5 py-1 ${
+            actionableOps.length > 0
+              ? 'bg-amber-100 text-[#B45309] dark:bg-amber-500/20 dark:text-[#E9B65F]'
+              : 'bg-emerald-50 text-[#0F766E] dark:bg-emerald-500/15 dark:text-[#50C9A0]'
+          }`}>
+            Acionáveis: {actionableOps.length}
+          </span>
+          <span className={`rounded-full px-2.5 py-1 ${
+            convReviewOps.length > 0
+              ? 'bg-amber-100 text-[#B45309] dark:bg-amber-500/20 dark:text-[#E9B65F]'
+              : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+          }`}>
+            Revisão conversacional: {convReviewOps.length}
+          </span>
+          {hasFinancialOutbox && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[#B45309] dark:bg-amber-500/20 dark:text-[#E9B65F]">
+              Outbox financeira ativa
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="mt-3 space-y-1.5 text-xs">
         <p className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
-          <CheckCircle2 size={15} className="shrink-0 text-[#0F766E] dark:text-[#50C9A0]" />
-          Registros preservados neste aparelho
+          {queueState.status === 'error'
+            ? <AlertTriangle size={15} className="shrink-0 text-[#B45309] dark:text-[#E9B65F]" />
+            : <CheckCircle2 size={15} className="shrink-0 text-[#0F766E] dark:text-[#50C9A0]" />}
+          {queueState.status === 'error' ? queueState.error : 'Registros preservados neste aparelho'}
         </p>
-        <p className={`flex items-center gap-2 ${pendingOps.length > 0 ? 'text-[#B45309] dark:text-[#E9B65F]' : 'text-slate-700 dark:text-slate-200'}`}>
-          {pendingOps.length > 0 ? <Clock size={15} className="shrink-0" /> : <CheckCircle2 size={15} className="shrink-0 text-[#0F766E] dark:text-[#50C9A0]" />}
-          {pendingOps.length > 0 ? 'Confirmação remota incompleta' : 'Confirmação remota completa'}
+        <p className={`flex items-center gap-2 ${
+          remoteConfirmed ? 'text-slate-700 dark:text-slate-200' : 'text-[#B45309] dark:text-[#E9B65F]'
+        }`}>
+          {remoteConfirmed
+            ? <CheckCircle2 size={15} className="shrink-0 text-[#0F766E] dark:text-[#50C9A0]" />
+            : queueState.status === 'error'
+              ? <AlertTriangle size={15} className="shrink-0" />
+              : <Clock size={15} className="shrink-0" />}
+          {statusHeadline}
         </p>
       </div>
-      {pendingOps.length > 0 && (
+
+      {queueState.status === 'error' && (
+        <button
+          type="button"
+          onClick={() => user?.id && void loadSyncProof(user.id)}
+          className="mt-3 h-11 w-full rounded-xl bg-[#0F766E] text-xs font-semibold text-white transition hover:opacity-95 dark:bg-[#50C9A0] dark:text-[#0E151B]"
+        >
+          Tentar verificar fila novamente
+        </button>
+      )}
+
+      {queueState.status === 'ready' && pendingOps.length > 0 && (
         <div className="mt-4 rounded-2xl border border-amber-200/80 bg-amber-50 p-3.5 dark:border-amber-500/30 dark:bg-amber-950/30">
           <p className="text-xs font-semibold text-[#B45309] dark:text-[#E9B65F]">
             {pendingOps.length} {pendingOps.length === 1 ? 'registro precisa' : 'registros precisam'} de atenção
@@ -156,9 +338,9 @@ export default function DataSafetyPage() {
           {showPendingDetails && (
             <ul className="mt-3 space-y-2 border-t border-amber-200/70 pt-2.5 dark:border-amber-500/20">
               {pendingOps.map((op, idx) => {
-                const errMsg = String(op.last_error || op.error || '')
-                const needsReview = /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(errMsg)
-                const isConversational = op.table === 'chat_history' || op.table === 'chat_sessions'
+                const errMsg = String(op.last_error || '')
+                const isConvReview = isConversationalReviewItem(op)
+                const needsReview = isConvReview || /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(errMsg)
                 return (
                   <li key={op.id ?? `${op.table}-${idx}`} className="rounded-xl bg-white/80 p-2.5 text-[11px] dark:bg-[#0E151B]/60">
                     <div className="flex items-center justify-between gap-2 font-semibold text-slate-800 dark:text-slate-100">
@@ -177,19 +359,20 @@ export default function DataSafetyPage() {
                     {errMsg && (
                       <p className="mt-1 text-[10px] text-rose-700 dark:text-rose-300">{errMsg}</p>
                     )}
-                    {needsReview && isConversational && (
+                    {isConvReview && (
                       <div className="mt-2 space-y-1.5">
                         <p className="text-[10px] text-slate-600 dark:text-slate-300">
-                          Operação conversacional preservada; não bloqueia novos lançamentos financeiros.
+                          Operação conversacional preservada; ao encerrar, um comprovante recuperável é salvo neste aparelho.
                         </p>
                         {confirmDismissId === String(op.id) ? (
                           <div className="flex items-center gap-2 pt-0.5">
                             <button
                               type="button"
+                              disabled={resolvingId === op.id}
                               onClick={() => void dismissInvalidConversationalOp(op)}
-                              className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[10px] font-semibold text-white"
+                              className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50"
                             >
-                              Confirmar remoção
+                              {resolvingId === op.id ? 'Salvando comprovante…' : 'Confirmar baixa com comprovante'}
                             </button>
                             <button
                               type="button"
@@ -205,7 +388,7 @@ export default function DataSafetyPage() {
                             onClick={() => setConfirmDismissId(String(op.id))}
                             className="text-[10px] font-semibold text-[#0F766E] underline underline-offset-2 dark:text-[#50C9A0]"
                           >
-                            Resolver removendo pendência conversacional inválida
+                            Resolver com comprovante persistente
                           </button>
                         )}
                       </div>
@@ -217,6 +400,34 @@ export default function DataSafetyPage() {
           )}
         </div>
       )}
+
+      {queueState.status === 'ready' && queueState.dispositionsError && (
+        <p className="mt-3 text-[11px] text-amber-700 dark:text-amber-300">{queueState.dispositionsError}</p>
+      )}
+      {queueState.status === 'ready' && queueState.dispositions.length > 0 && (
+        <div className="mt-3 rounded-2xl border border-black/5 bg-[#F7F6F2]/70 p-3 dark:border-white/10 dark:bg-[#0E151B]/50">
+          <button
+            type="button"
+            onClick={() => setShowDispositions((v) => !v)}
+            className="flex w-full items-center justify-between text-left text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+          >
+            <span>Comprovantes de baixa manual ({queueState.dispositions.length})</span>
+            <span className="text-[#0F766E] dark:text-[#50C9A0]">{showDispositions ? 'Ocultar' : 'Ver'}</span>
+          </button>
+          {showDispositions && (
+            <ul className="mt-2 space-y-1.5 border-t border-black/5 pt-2 dark:border-white/10">
+              {queueState.dispositions.slice(0, 10).map((disp) => (
+                <li key={disp.id} className="text-[10px] text-slate-600 dark:text-slate-300">
+                  <span className="font-semibold">{disp.table} · {disp.operation}</span>{' '}
+                  <span className="font-mono text-slate-400">({String(disp.record_id).slice(0, 8)})</span>
+                  <div className="text-slate-400">{new Date(disp.decided_at).toLocaleString('pt-BR')}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {batchProof?.error ? (
         <p className="mt-3 text-xs text-amber-700 dark:text-amber-300">{batchProof.error}</p>
       ) : batchProof && batchProof.items.length > 0 ? (
