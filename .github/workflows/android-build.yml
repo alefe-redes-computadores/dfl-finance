@@ -722,7 +722,7 @@ jobs:
           # Keep each certificate, identity and version check fail-closed and
           # report the exact failed check; use modern aapt2 for package metadata.
           python3 - "$APK" <<'PYAPK'
-          import hashlib, json, os, pathlib, re, subprocess, sys
+          import hashlib, json, os, pathlib, re, subprocess, sys, zipfile
 
           def require(ok, message):
               if not ok:
@@ -847,6 +847,19 @@ jobs:
           if os.environ.get("NEXT_PUBLIC_APP_ENV") == "hml":
               require(int(code or "0") > 1084, "HML build must exceed B1084")
               require("DFL Finance HML" in badging, "HML launcher label missing")
+              # Inspect actual signed APK payload; do not trust just build env.
+              expected_origins = (b"https://lsjlbssmasghzrbfnlkl.supabase.co", b"https://dfl-finance-hml.vercel.app")
+              forbidden_origins = (b"bwggczkzsqcdeayyysmx.supabase.co", b"https://dfl-finance.vercel.app")
+              seen = set()
+              with zipfile.ZipFile(apk) as archive:
+                  for name in archive.namelist():
+                      if not name.startswith("assets/public/") or not name.endswith((".js", ".html", ".json")):
+                          continue
+                      data = archive.read(name)
+                      require(not any(origin in data for origin in forbidden_origins), "Production origin in HML APK payload")
+                      seen.update(origin for origin in expected_origins if origin in data)
+              require(seen == set(expected_origins), "HML origin absent in compiled APK payload")
+              print("HML signed APK payload isolation: PASS", flush=True)
           require(code is not None and code.isdecimal() and code == os.environ["GITHUB_RUN_NUMBER"],
                   "VersionCode differs from CI run number")
           resources = invoke("aapt2 compiled resource table", [
