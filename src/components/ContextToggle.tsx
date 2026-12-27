@@ -207,7 +207,7 @@ export default function ContextToggle() {
         }`}
       >
         <Store size={14} className="shrink-0" aria-hidden="true" />
-        <span className="truncate">Empresa</span>
+        <span className="whitespace-nowrap">Empresa</span>
       </button>
 
       <button
@@ -221,7 +221,7 @@ export default function ContextToggle() {
         }`}
       >
         <User size={14} className="shrink-0" aria-hidden="true" />
-        <span className="truncate">Pessoal</span>
+        <span className="whitespace-nowrap">Pessoal</span>
       </button>
     </div>
   )

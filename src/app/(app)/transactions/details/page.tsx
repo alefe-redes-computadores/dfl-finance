@@ -1796,6 +1796,52 @@ function EditTransactionContent() {
           )}
         </section>
 
+        {status === 'done' && (
+          <section className="rounded-[24px] border border-[#0F766E]/15 bg-[#0F766E]/[0.04] px-5 py-4 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.06]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[12px] font-semibold text-[#0F766E] dark:text-[#50C9A0]">
+                  Comprovante de baixa financeira
+                </p>
+                <p className="mt-0.5 text-[11px] leading-4 text-gray-600 dark:text-gray-300">
+                  Gerado automaticamente a partir do registro confirmado (distinto de anexo documental por upload).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const amtNum = Number(String(amountInput || '0').replace(/\./g, '').replace(',', '.')) || 0
+                  const lines = [
+                    'DFL FINANCE — COMPROVANTE DE BAIXA FINANCEIRA',
+                    '--------------------------------------------',
+                    `ID do registro: ${id || '—'}`,
+                    `Contexto: ${effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'}`,
+                    `Tipo: ${txType === 'income' ? 'Receita' : txType === 'transfer' ? 'Transferência' : 'Despesa'}`,
+                    `Descrição: ${description || '—'}`,
+                    `Valor: R$ ${amtNum.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                    `Data: ${date || '—'}`,
+                    `Situação: Baixado / Realizado`,
+                    `Anexo documental: ${receiptUrl ? 'Sim' : 'Não'}`,
+                    `Emitido em: ${new Date().toLocaleString('pt-BR')}`,
+                    '',
+                    'Observação: comprovante informativo local, não substitui recibo bancário ou nota fiscal.',
+                  ].join('\n')
+                  const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  a.download = `comprovante-baixa-${String(id || 'registro').slice(0, 8)}.txt`
+                  a.click()
+                  setTimeout(() => URL.revokeObjectURL(url), 1000)
+                }}
+                className="shrink-0 rounded-xl bg-[#0F766E] px-3 py-2 text-[11px] font-semibold text-white active:scale-95 dark:bg-[#50C9A0] dark:text-[#0E151B]"
+              >
+                Baixar .txt
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* AVANÇADO */}
         <section className="space-y-3">
           <button
