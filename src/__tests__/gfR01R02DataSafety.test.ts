@@ -68,8 +68,9 @@ describe('DFLFinanceDB v8 + GF-R01/R02 + R15-F04 certification (real IndexedDB)'
     const downgrade = new Dexie(upgradeDbName)
     downgrade.version(7).stores({ financialOutbox: 'user_id, id, created_at' })
     await downgrade.open()
-    expect(downgrade.idbdb?.version).toBe(80)
-    expect(Array.from(downgrade.idbdb?.objectStoreNames || [])).toContain('syncDispositionLog')
+    const rawDb = downgrade.backendDB()
+    expect(rawDb?.version).toBe(80)
+    expect(Array.from(rawDb?.objectStoreNames || [])).toContain('syncDispositionLog')
     downgrade.close()
 
     await Dexie.delete(upgradeDbName)
