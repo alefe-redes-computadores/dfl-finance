@@ -1,5 +1,8 @@
 'use client'
 import PageHeader from '@/components/PageHeader'
+import { useContext_ } from '@/components/ContextToggle'
+import { useLocalData } from '@/hooks/useLocalData'
+import { downloadSettlementReceipt, formatSettlementMoney, isSettlementReceiptRecord } from '@/lib/settlementReceipt'
 
 
 import {
@@ -314,6 +317,8 @@ function ReceiptViewer({
 export default function ReceiptsPage() {
   const router = useRouter()
   const { user } = useAuth()
+  const { effectiveContext } = useContext_()
+  const { data: settlementTransactions = [] } = useLocalData({ table: 'transactions', filters: { context: effectiveContext } })
   const { showToast } = useToast()
   const { safeUpdate } = useSafeDb()
   const { vibrate, success, error: hapticError } = useHapticFeedback()
@@ -329,6 +334,14 @@ export default function ReceiptsPage() {
   const [viewerReceipt, setViewerReceipt] = useState<ReceiptFile | null>(null)
   const [receiptToDelete, setReceiptToDelete] = useState<ReceiptFile | null>(null)
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({})
+
+  const settlementReceipts = useMemo(() => {
+    if (filter !== 'all' || linkFilter === 'loose') return []
+    const query = search.trim().toLocaleLowerCase('pt-BR')
+    return settlementTransactions.filter(record => isSettlementReceiptRecord(record, user?.id, effectiveContext))
+      .filter(record => !query || [record.description, record.id, record.date, formatSettlementMoney(record.amount)].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(query)))
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+  }, [settlementTransactions, user?.id, effectiveContext, filter, linkFilter, search])
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -753,6 +766,25 @@ export default function ReceiptsPage() {
       />
 
       <main className="px-4 pt-4">
+        {settlementReceipts.length > 0 && (
+          <section aria-label="Comprovantes de baixa" className="mb-5 overflow-hidden rounded-2xl border border-[#0F766E]/15 bg-white dark:border-[#50C9A0]/20 dark:bg-[#131C24]">
+            <div className="px-4 py-3">
+              <h2 className="text-sm font-semibold text-[#0F766E] dark:text-[#50C9A0]">Baixas financeiras · {effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'}</h2>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Vias informativas dos lançamentos salvos, mesmo sem anexos.</p>
+            </div>
+            <div className="divide-y divide-gray-100 dark:divide-white/10">
+              {settlementReceipts.map(record => (
+                <div key={record.id} className="flex items-center gap-2 px-4 py-3">
+                  <button type="button" onClick={() => router.push(`/transactions/details?id=${encodeURIComponent(record.id)}`)} className="min-w-0 flex-1 text-left">
+                    <p className="break-words text-sm font-semibold text-gray-900 dark:text-white">{record.description || 'Lançamento'}</p>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{record.date ? new Date(`${record.date.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : 'Sem data'} · {formatSettlementMoney(record.amount)}</p>
+                  </button>
+                  <button type="button" onClick={() => downloadSettlementReceipt(record)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300" aria-label={`Baixar comprovante de ${record.description || 'lançamento'}`}><Download size={18} /></button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {loading ? (
           <div className="grid grid-cols-2 gap-3">
             <Skeleton variant="card" height="210px" count={4} />
@@ -777,7 +809,7 @@ export default function ReceiptsPage() {
               <ImageIcon size={30} />
             </div>
             <h2 className="mt-4 text-[15px] font-bold text-gray-900 dark:text-white">
-              {receipts.length ? 'Nenhum resultado' : 'Nenhum comprovante'}
+              {receipts.length ? 'Nenhum anexo encontrado' : 'Nenhum anexo documental'}
             </h2>
             <p className="mx-auto mt-1 max-w-[250px] text-[12px] leading-5 text-gray-400">
               {receipts.length

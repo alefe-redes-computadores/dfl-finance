@@ -1560,7 +1560,9 @@ export default function TransactionsPage() {
             {hasActiveView && <button type="button" onClick={resetVisibleView} className="min-h-10 rounded-xl border border-teal-200 px-3 text-[11px] font-bold text-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:border-teal-800 dark:text-teal-300">Limpar visualização</button>}
           </div>
           {quickFilter === 'pending' && (
-            <div className="mt-2 grid grid-cols-3 gap-1 rounded-[14px] border border-gray-200/70 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
+            <div className="mt-2">
+            <p className="mb-1.5 px-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">Pendências de {format(currentDate, 'MMMM yyyy', { locale: ptBR })} até hoje{isCurrentMonth ? '; dívidas vencidas ou de hoje incluídas' : ''}. Não inclui faturas futuras.</p>
+            <div className="grid grid-cols-3 gap-1 rounded-[14px] border border-gray-200/70 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
               {[
                 {
                   key: 'all',
@@ -1607,11 +1609,12 @@ export default function TransactionsPage() {
                   <span className="block text-[10px] font-bold">
                     {option.label}
                   </span>
-                  <span className="mt-0.5 block truncate text-[9px] font-semibold tabular-nums opacity-80">
+                  <span className="mt-0.5 block break-words text-[11px] font-semibold tabular-nums opacity-80">
                     {option.display}
                   </span>
                 </button>
               ))}
+            </div>
             </div>
           )}
 

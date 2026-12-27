@@ -7,6 +7,7 @@ import React, { useMemo } from 'react'
 import {
   AreaChart,
   Area,
+  ReferenceLine,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -70,6 +71,10 @@ function ProjectionChartComponent({
     )
   }
 
+  const initial = safeData[0].realista
+  const final = safeData[safeData.length - 1].realista
+  const projectedFlow = final - initial
+
   const CustomTooltip = ({ active, payload, label }: TooltipProps<number, string>) => {
     if (!active || !payload?.length) return null
 
@@ -104,9 +109,14 @@ function ProjectionChartComponent({
     <div className="bg-white dark:bg-slate-800 rounded-[28px] p-6 shadow-sm border border-gray-50 dark:border-slate-700/50 transition-colors duration-300">
       <div className="mb-6">
         <h3 className="font-bold text-[16px] text-gray-800 dark:text-gray-100">{title}</h3>
-        <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-1">
-          Estimativa baseada na média dos últimos meses. Não representa garantia de saldo futuro.
+        <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400 mt-1">
+          Cenários estimados a partir do saldo atual e da média histórica. Não representam garantia de saldo futuro.
         </p>
+        <dl className="mt-4 grid gap-2 rounded-2xl bg-[#F7F6F2] p-3 dark:bg-[#0E151B]">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2"><dt className="text-xs text-gray-500 dark:text-gray-400">Saldo atual</dt><dd className="text-sm font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(initial)}</dd></div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2"><dt className="text-xs text-gray-500 dark:text-gray-400">Fluxo líquido estimado</dt><dd className={`text-sm font-semibold ${projectedFlow >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>{projectedFlow > 0 ? '+' : ''}{formatCurrency(projectedFlow)}</dd></div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 border-t border-gray-200 pt-2 dark:border-white/10"><dt className="text-xs font-medium text-gray-600 dark:text-gray-300">Saldo final · cenário realista</dt><dd className="text-sm font-semibold text-blue-600 dark:text-blue-300">{formatCurrency(final)}</dd></div>
+        </dl>
       </div>
 
       <div className="h-[216px]">
@@ -142,6 +152,7 @@ function ProjectionChartComponent({
               tickLine={false}
               width={72}
             />
+            <ReferenceLine y={initial} stroke="#64748b" strokeDasharray="4 4" />
             <Tooltip content={<CustomTooltip />} />
             <Legend wrapperStyle={{ fontSize: 11, paddingTop: 10, fontWeight: 600 }} iconType="circle" iconSize={8} />
             <Area type="monotone" dataKey="otimista" name="Otimista" stroke="#10b981" strokeWidth={2.5} fill="url(#otimistaGradient)" />

@@ -393,12 +393,12 @@ export default function CardsPage() {
           )
         })()}
 
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-[min(100%,11rem)] flex-1">
             <ContextToggle />
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-[18px] border border-black/5 bg-white px-1.5 py-1 shrink-0 dark:border-white/10 dark:bg-[#131C24]">
+          <div className="flex min-w-[min(100%,11rem)] flex-1 items-center justify-between gap-1 rounded-[18px] border border-black/5 bg-white px-1.5 py-1 dark:border-white/10 dark:bg-[#131C24]">
               <button
                 onClick={() => setCurrentDate(subMonths(currentDate, 1))}
                 className="h-11 w-11 rounded-[14px] flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-white dark:hover:bg-slate-800 active:scale-[0.98] touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
@@ -424,7 +424,7 @@ export default function CardsPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1">
-                  Faturas do ciclo atual (limites incluem futuras)
+                  Faturas · {monthLabel} (limites incluem compras futuras)
                 </p>
                 <p className="text-[24px] leading-none font-bold text-gray-900 dark:text-gray-100 tracking-tight">
                   {formatCurrency(totalInvoices)}

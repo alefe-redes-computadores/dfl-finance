@@ -322,7 +322,7 @@ export function useDashboardMetrics(
         currentBalance: totalBalance,
         averageIncome: history.averageIncome,
         averageExpense: history.averageExpense,
-        referenceDate: referenceDate,
+        referenceDate: new Date(),
         months: 12,
       })
 

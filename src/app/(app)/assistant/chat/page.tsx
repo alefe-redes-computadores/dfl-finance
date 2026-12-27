@@ -58,6 +58,7 @@ import {
   answerFinancialReadOnlyQuestion,
   interpretFinancialReadOnlyQuestion,
   solveCertimLocalFallback,
+  expandCertimContinuation,
   detectLocalFinancialIntentGuard,
 } from '@/lib/financialReadOnlyQuestions'
 
@@ -588,13 +589,22 @@ function AssistantChatContent() {
       return
     }
 
+    // Local answers must not mistake a still-hydrating scope for zero records.
+    if (tx.loading || categories.loading || accounts.loading || creditCards.loading) {
+      showToast('Certim está carregando os dados deste contexto. Tente novamente em instantes.', 'info')
+      return
+    }
+
     const userMessage = input.trim()
-    const intentGuard = detectLocalFinancialIntentGuard(userMessage, (categories.data || []) as any[])
-    const localQuestion = intentGuard.isCompound
+    const currentSession = (localSessions as any[]).find(session => session.id === sessionId && session.title === sessionTitle && session.user_id === user.id)
+    const previousQuestion = currentSession ? [...localMessages].filter(message => message.role === 'user' && message.session_id === sessionId).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]?.content : undefined
+    const query = expandCertimContinuation(userMessage, previousQuestion)
+    const intentGuard = detectLocalFinancialIntentGuard(query, (categories.data || []) as any[])
+    const localQuestion = intentGuard.isCompound || intentGuard.wantsProjection
       ? null
-      : interpretFinancialReadOnlyQuestion(userMessage)
+      : interpretFinancialReadOnlyQuestion(query)
     const localFallback = !localQuestion
-      ? solveCertimLocalFallback(userMessage, {
+      ? solveCertimLocalFallback(query, {
           context: effectiveContext as 'dfl' | 'personal',
           transactions: (tx.data || []) as any[],
           categories: (categories.data || []) as any[],
@@ -660,7 +670,7 @@ function AssistantChatContent() {
           if (answer.state === 'ready') {
             if (answer.breakdown && answer.breakdown.length > 0) {
               lines.push('')
-              lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+              lines.push(`Total de despesas ${answer.pendingCardCount ? 'por competência' : 'realizadas'}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
               for (const item of answer.breakdown) {
                 lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
               }
@@ -668,7 +678,7 @@ function AssistantChatContent() {
               lines.push('')
               lines.push(`- Despesas projetadas (estimativa): **${brl(answer.expense)}**`)
               lines.push(`- Receitas projetadas (estimativa): **${brl(answer.income)}**`)
-              lines.push(`- Saldo projetado (estimativa): **${brl(answer.net)}**`)
+              lines.push(`- Resultado líquido projetado (estimativa): **${brl(answer.net)}**`)
               lines.push(`- Base: ${answer.count} lançamento${answer.count === 1 ? '' : 's'} realizado${answer.count === 1 ? '' : 's'} local${answer.count === 1 ? '' : 'is'}.`)
             } else if (localQuestion.kind === 'income') {
               lines.push('')
@@ -677,7 +687,7 @@ function AssistantChatContent() {
               lines.push('')
               lines.push(`- Receitas: **${brl(answer.income)}**`)
               lines.push(`- Despesas: **${brl(answer.expense)}**`)
-              lines.push(`- Saldo líquido: **${brl(answer.net)}**`)
+              lines.push(`- Resultado líquido do período: **${brl(answer.net)}**`)
             } else {
               lines.push('')
               lines.push(`Total${answer.category ? ` em ${answer.category}` : ''}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
@@ -910,7 +920,7 @@ function AssistantChatContent() {
               className="mt-0.5 shrink-0 text-[#0F766E] dark:text-[#50C9A0]"
             />
             <p className="text-[11px] leading-4 text-slate-600 dark:text-slate-300">
-              Respostas geradas com Gemini usando o contexto financeiro estruturado pelo DFL Finance. Os cálculos e sinais vêm do aplicativo.
+              {aiEnabled ? 'Certim calcula consultas locais e usa Gemini para perguntas abertas.' : 'Certim consulta seus dados financeiros neste dispositivo, sem enviar informações ao Gemini.'}
             </p>
           </div>
         </div>

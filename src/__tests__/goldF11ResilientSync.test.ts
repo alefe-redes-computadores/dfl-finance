@@ -275,7 +275,8 @@ describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
       creditInvoices: [],
     })
     expect(compound?.title).toMatch(/múltiplos temas/i)
-    expect(compound?.lines.join(' ')).toMatch(/um tema por vez/i)
+    expect(compound?.lines.join(' ')).toMatch(/Saldo em contas/);
+    expect(compound?.lines.join(' ')).toMatch(/Cartões e faturas/)
   })
 
   it('GP-F03: blocks compound queries partially matched by R430 before interpreter selection', () => {
@@ -351,7 +352,7 @@ describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
     expect(futureText).not.toMatch(/período encerrado/i)
     expect(futureText).toContain('2.000,00') // saldo atual
     expect(futureText).toContain('500,00')   // fluxo projetado
-    expect(futureText).toContain('2.500,00') // saldo final estimado
+    expect(futureText).not.toContain('2.500,00') // competência não pode ser somada ao saldo atual
 
     // R15-F05: newer sync confirmation replaces older sync error toast
     const afterErr = enqueueFinanceToast([], { id: '1', message: 'Não foi possível confirmar a sincronização.', type: 'error' })
@@ -377,10 +378,10 @@ describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
     )
     expect(ans.detail).toMatch(/pendente\(s\) no cartão.*competência/i)
 
-    // 2. Settlement receipt card in details/page.tsx MUST be gated on isPaid (NOT window.status!)
+    // 2. Settlement receipt must be based on persisted status, not window.status or unsaved edits
     const detailsSrc = fs.readFileSync(path.join(process.cwd(), 'src/app/(app)/transactions/details/page.tsx'), 'utf8')
     expect(detailsSrc).toContain('data-testid="settlement-receipt-card"')
-    expect(detailsSrc).toMatch(/\{isPaid\s*&&\s*\(\s*<section[^>]*data-testid="settlement-receipt-card"/m)
+    expect(detailsSrc).toMatch(/\{isSettlementReceiptRecord\(tx, user\?\.id, effectiveContext\)\s*&&\s*\(\s*<section[^>]*data-testid="settlement-receipt-card"/m)
     expect(detailsSrc).not.toMatch(/\{status\s*===\s*'done'\s*&&/)
 
     // 3. Extrato MUST keep pb-28 on root (R470) AND add inner list pb-24 above FAB

@@ -2,6 +2,8 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useFinanceActionDock } from './FinanceActionDock'
 import { useRouter, usePathname } from 'next/navigation'
 import {
   Home,
@@ -30,6 +32,7 @@ const tabs = [
 
 export default function BottomNav() {
   const pathname = usePathname() || ''
+  const dock = useFinanceActionDock(pathname)
   const router = useRouter()
   const { vibrate } = useHapticFeedback()
   const [isOpen, setIsOpen] = useState(false)
@@ -113,19 +116,19 @@ export default function BottomNav() {
     <>
       {isHome && (
         <>
-          {!isOpen && !quickActionOpen && (
+          {!isOpen && !quickActionOpen && dock && createPortal((
             <button
               type="button"
               onClick={toggleMenu}
               aria-label="Abrir atalhos da Home"
               aria-expanded={isOpen}
               aria-controls="dfl-home-quick-actions"
-              className="fixed bottom-[calc(92px+var(--safe-area-bottom))] left-4 z-[60] flex min-h-11 items-center gap-1.5 rounded-full border border-teal-600/20 bg-slate-900 px-3.5 text-[11px] font-semibold text-white shadow-lg shadow-slate-900/20 transition active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 motion-reduce:transition-none dark:border-slate-600 dark:bg-slate-700"
+              className="flex min-h-11 items-center gap-2 rounded-xl border border-black/5 bg-white px-3 text-xs font-semibold text-slate-700 transition active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 motion-reduce:transition-none dark:border-white/10 dark:bg-[#131C24] dark:text-slate-200"
             >
               <Zap size={15} aria-hidden="true" />
               Atalhos
             </button>
-          )}
+          ), dock)}
       <div
         className={`fixed inset-0 z-[50] bg-black/60 dark:bg-[#121414]/80 backdrop-blur-sm transition-opacity duration-300 ${
           isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'

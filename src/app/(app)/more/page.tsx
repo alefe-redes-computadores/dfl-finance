@@ -1,5 +1,6 @@
 // src/app/(app)/more/page.tsx
 'use client'
+import { FinanceActionDock } from '@/components/FinanceActionDock'
 
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -799,6 +800,7 @@ export default function MorePage() {
       </div>
 
       {/* R409: acesso rapido sem percorrer todos os menus */}
+      <div className="px-4"><FinanceActionDock /></div>
       <nav aria-label="Atalhos frequentes" className="px-4 pb-3">
         <div className="grid grid-cols-2 gap-2">
           {shortcutIds.flatMap(id => availableShortcuts.filter(item => item.id === id)).map((item) => {

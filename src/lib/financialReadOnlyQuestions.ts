@@ -33,6 +33,7 @@ export type ReadOnlyFinancialAnswer = {
   category?: string
   breakdown?: ReadOnlyCategoryBreakdownItem[]
   items?: ReadOnlySourceItem[]
+  pendingCardCount?: number
 }
 
 function fold(value: string): string {
@@ -80,7 +81,7 @@ export function detectLocalFinancialIntentGuard(
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
   const wantsProjection = /\b(?:projec(?:ao|oes)|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
   const wantsIncome = /\b(?:recebi|ganhei|receitas?|quanto entrou)\b/.test(normalized)
-  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos)\b/.test(normalized)
+  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos)\b/.test(normalized)
   const namedCategory = categories.find((c) => c?.name && normalized.includes(fold(c.name))) || null
   const explicitMissingMatch = !wantsTopCategory
     ? normalized.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
@@ -206,6 +207,10 @@ export function answerFinancialReadOnlyQuestion(
       amount: Math.round((Number(tx.amount) || 0) * 100) / 100,
     }))
 
+  const pendingCardCount = selected.filter(tx => Boolean(tx.credit_card_id) && tx.status === 'pending').length
+  const competenceNote = pendingCardCount > 0
+    ? `Inclui ${pendingCardCount} compra(s) pendente(s) no cartão; competência, não saída de caixa.`
+    : 'Movimentações realizadas, sem transferências nem reservas de meta.'
   if (question.kind === 'top-category') {
     const expenseTxs = realized.filter(isExpenseTransaction)
     const totals = new Map<string, { cents: number; count: number }>()
@@ -228,7 +233,8 @@ export function answerFinancialReadOnlyQuestion(
       ...zero,
       state: 'ready',
       title: 'Gastos por categoria',
-      detail: `${question.periodLabel} · Maior: ${top.name} (calculado localmente sobre lançamentos realizados).`,
+      detail: `${question.periodLabel} · Maior: ${top.name}. ${competenceNote}`,
+      pendingCardCount,
       expense: totalExpenseCents / 100,
       count: expenseTxs.length,
       category: top.name,
@@ -270,9 +276,6 @@ export function answerFinancialReadOnlyQuestion(
       items: toSourceItems(selected),
     }
   }
-  const pendingCardCount = selected.filter(
-    (tx) => Boolean(tx.credit_card_id) && tx.status === 'pending'
-  ).length
   const scopeNote =
     pendingCardCount > 0
       ? `Inclui ${pendingCardCount} compra(s) pendente(s) no cartão (competência; ainda não quitada(s) no caixa). Sem transferências nem reservas de meta.`
@@ -281,7 +284,7 @@ export function answerFinancialReadOnlyQuestion(
     state: 'ready',
     title: question.kind === 'income' ? 'Receitas do período' : question.kind === 'flow' ? 'Fluxo do período' : 'Despesas do período',
     detail: `${question.periodLabel} · ${scopeNote}`,
-    count: flow.count, income: flow.income, expense: flow.expense, net: flow.balance,
+    count: flow.count, income: flow.income, expense: flow.expense, net: flow.balance, pendingCardCount,
     ...(chosen ? { category: chosen.name } : {}),
     items: toSourceItems(selected),
   }
@@ -338,14 +341,21 @@ export function solveCertimLocalFallback(
   const intent = detectLocalFinancialIntentGuard(input, params.categories)
   const { wantsBalance, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
 
-  // GP-F02 / GP-F03: perguntas compostas nunca devem ser respondidas pela primeira palavra encontrada
+  // Preserve the individual periods in explicit clauses. Never collapse different metrics
+  // into one number or silently assign an ambiguous period to another clause.
   if (intent.isCompound) {
+    const clauses = input.split(/\s+(?:e|também|alem disso)\s+|;\s*/i).filter(Boolean)
+    const results = clauses.length > 1 ? clauses.map(clause => solveCertimLocalFallback(clause, params)) : []
+    if (results.length > 1 && results.every(Boolean)) {
+      return {
+        title: `Consultas com múltiplos temas (${ctxLabel})`,
+        lines: results.flatMap(result => result ? [`**${result.title}**`, ...result.lines, ''] : []),
+        sourceItems: results.flatMap(result => result?.sourceItems || []),
+      }
+    }
     return {
       title: `Pergunta com múltiplos temas (${ctxLabel})`,
-      lines: [
-        `Identifiquei mais de uma consulta na mesma frase: **${intent.topics.join(', ')}**.`,
-        'Para evitar misturar períodos ou totais diferentes, pergunte um tema por vez que eu calculo localmente com exatidão.',
-      ],
+      lines: [`Identifiquei: **${intent.topics.join(', ')}**.`, 'Não consegui separar as consultas com segurança. Separe os temas e indique o período de cada um.'],
     }
   }
 
@@ -456,7 +466,6 @@ export function solveCertimLocalFallback(
         ],
       }
     }
-    const estimatedEnding = Math.round((currentBalance + answer.net) * 100) / 100
     return {
       title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`,
       lines: [
@@ -465,7 +474,7 @@ export function solveCertimLocalFallback(
         `- Receitas projetadas no período (estimativa): **${brl(answer.income)}**`,
         `- Despesas projetadas no período (estimativa): **${brl(answer.expense)}**`,
         `- Fluxo líquido projetado do período: **${brl(answer.net)}**`,
-        ...(activeAccounts.length > 0 ? [`- Saldo final estimado (saldo atual + fluxo projetado): **${brl(estimatedEnding)}**`] : []),
+        'O resultado projetado não é saldo final em conta: somá-lo ao saldo atual repetiria movimentações já lançadas. Consulte Projeções para o fluxo de caixa futuro.',
         '_Metodologia local simplificada (sem recorrências não lançadas nem eventos externos)._',
       ],
       sourceItems: answer.items,
@@ -474,7 +483,9 @@ export function solveCertimLocalFallback(
 
   // 4. Categoria dinâmica citada em frase livre (existente ou inexistente!)
   if (wantsCategory) {
-    const targetName = namedCat ? namedCat.name : explicitMissing![1].trim()
+    const targetName = namedCat?.name || explicitMissing?.[1]?.trim() ||
+      normalized.match(/\b(?:gastei|gasto|despesas?)\s+(?:com|em|na categoria|de categoria|de|da|do)\s+(.+?)(?=\s+(?:em|no|neste|nesse|deste|do)\s+(?:mes|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|\d)|$)/)?.[1]?.trim()
+    if (!targetName) return { title: 'Categoria não identificada', lines: ['Informe o nome da categoria que deseja consultar.'] }
     const span = resolveExplicitSpan()
     const answer = answerFinancialReadOnlyQuestion(
       { ...span, kind: 'category-expense', category: targetName },
@@ -499,16 +510,16 @@ export function solveCertimLocalFallback(
       title: `Despesas em ${answer.category || targetName} (${ctxLabel} · ${span.periodLabel})`,
       lines: [
         answer.detail,
-        `Total realizado: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`,
+        `Total ${answer.pendingCardCount ? 'por competência' : 'realizado'}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`,
       ],
       sourceItems: answer.items,
     }
   }
 
   // 5. Qualquer pedido de resumo / quanto gastei / quanto recebi em frase livre
-  if (/\b(?:gastei|gastos?|despesas?|recebi|receitas?|resumo|balanco|fluxo|por categoria)\b/.test(normalized)) {
+  if (intent.wantsTopCategory || /\b(?:gastei|gastos?|despesas?|recebi|receitas?|resumo|balanco|fluxo|por categoria)\b/.test(normalized)) {
     const span = resolveExplicitSpan()
-    const kind: ReadOnlyQuestionKind = /por categoria/.test(normalized)
+    const kind: ReadOnlyQuestionKind = intent.wantsTopCategory
       ? 'top-category'
       : /receb|receit/.test(normalized)
         ? 'income'
@@ -527,7 +538,7 @@ export function solveCertimLocalFallback(
     }
     const lines = [answer.detail]
     if (answer.breakdown?.length) {
-      lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count}).`)
+      lines.push(`Total de despesas ${answer.pendingCardCount ? 'por competência' : 'realizadas'}: **${brl(answer.expense)}** (${answer.count}).`)
       for (const item of answer.breakdown) {
         lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
       }
@@ -535,13 +546,35 @@ export function solveCertimLocalFallback(
       lines.push(`Total de receitas realizadas: **${brl(answer.income)}** (${answer.count}).`)
     } else if (kind === 'flow') {
       lines.push(`- Receitas realizadas: **${brl(answer.income)}**`)
-      lines.push(`- Despesas realizadas: **${brl(answer.expense)}**`)
-      lines.push(`- Saldo líquido realizado: **${brl(answer.net)}**`)
+      lines.push(`- Despesas ${answer.pendingCardCount ? 'por competência' : 'realizadas'}: **${brl(answer.expense)}**`)
+      lines.push(`- Resultado líquido do período: **${brl(answer.net)}**`)
     } else {
-      lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count}).`)
+      lines.push(`Total de despesas ${answer.pendingCardCount ? 'por competência' : 'realizadas'}: **${brl(answer.expense)}** (${answer.count}).`)
     }
     return { title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`, lines, sourceItems: answer.items }
   }
 
   return null
+}
+
+/** A continuation inherits only the previous metric, never a previous answer or value. */
+export function expandCertimContinuation(input: string, previous: string | undefined, reference = new Date()): string {
+  if (!previous) return input
+  const normalized = fold(input)
+  const period = normalized.match(new RegExp(`^(?:e )?(?:(?:em|no|neste|nesse) )?(mes passado|mes anterior|mes atual|este mes|esse mes|${MONTH_WORDS}(?: de 20\\d{2})?|(?:0?[1-9]|1[0-2])/(?:20\\d{2}|\\d{2}))$`))
+  const question = interpretFinancialReadOnlyQuestion(previous, reference)
+  if (!question) return input
+  if (!period) {
+    const [year, month] = question.month.split('-')
+    if (/^e (?:as )?(?:receitas?|entradas?)$/.test(normalized)) return `quanto recebi em ${month}/${year}`
+    if (/^e (?:as |os )?(?:despesas?|gastos?)$/.test(normalized)) return `quanto gastei em ${month}/${year}`
+    if (/^e (?:o )?(?:resultado|resumo|quanto sobrou)$/.test(normalized)) return `resumo financeiro em ${month}/${year}`
+    return input
+  }
+  const head: Record<ReadOnlyQuestionKind, string> = {
+    expense: 'quanto gastei', income: 'quanto recebi', flow: 'resumo financeiro',
+    'top-category': 'gastos por categoria', 'category-expense': `quanto gastei com ${question.category || ''}`,
+    projection: 'projeção',
+  }
+  return `${head[question.kind]} em ${period[1]}`
 }

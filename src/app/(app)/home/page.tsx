@@ -1901,6 +1901,8 @@ function HomeContent() {
               )}
 
               {hasPendingItems && (
+                <div className="px-3 pb-2">
+                  <p className="px-2 pt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">A pagar até hoje; a receber inclui dívidas abertas. Faturas: competência de {monthLabel}.</p>
                 <div
                   className={`grid grid-cols-3 gap-1 px-2 pb-2 pt-2 ${
                     hasPriorities
@@ -1913,11 +1915,11 @@ function HomeContent() {
                     onClick={() => router.push('/transactions?filter=pending&kind=payable')}
                     className="min-w-0 rounded-[16px] px-2 py-2.5 text-left transition-colors hover:bg-red-50/60 active:scale-[0.97] dark:hover:bg-red-500/5"
                   >
-                    <p className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-500 dark:text-gray-400">
-                      A pagar
+                    <p className="text-[11px] font-semibold leading-tight text-gray-500 dark:text-gray-400">
+                      A pagar até hoje
                     </p>
                     <p
-                      className={`mt-1 truncate text-[12px] font-bold ${
+                      className={`mt-1 break-words text-[12px] font-bold ${
                         safeNumber(pendings.toPay) > 0
                           ? 'text-red-500 dark:text-red-400'
                           : 'text-gray-300 dark:text-gray-600'
@@ -1932,11 +1934,11 @@ function HomeContent() {
                     onClick={() => router.push('/transactions?filter=pending&kind=receivable')}
                     className="min-w-0 rounded-[16px] px-2 py-2.5 text-left transition-colors hover:bg-emerald-50/60 active:scale-[0.97] dark:hover:bg-emerald-500/5"
                   >
-                    <p className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-500 dark:text-gray-400">
-                      A receber
+                    <p className="text-[11px] font-semibold leading-tight text-gray-500 dark:text-gray-400">
+                      A receber em aberto
                     </p>
                     <p
-                      className={`mt-1 truncate text-[12px] font-bold ${
+                      className={`mt-1 break-words text-[12px] font-bold ${
                         safeNumber(pendings.toReceive) > 0
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-gray-300 dark:text-gray-600'
@@ -1951,11 +1953,11 @@ function HomeContent() {
                     onClick={() => router.push('/cards')}
                     className="min-w-0 rounded-[16px] px-2 py-2.5 text-left transition-colors hover:bg-orange-50/60 active:scale-[0.97] dark:hover:bg-orange-500/5"
                   >
-                    <p className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-500 dark:text-gray-400">
-                      Faturas
+                    <p className="text-[11px] font-semibold leading-tight text-gray-500 dark:text-gray-400">
+                      Faturas do mês
                     </p>
                     <p
-                      className={`mt-1 truncate text-[12px] font-bold ${
+                      className={`mt-1 break-words text-[12px] font-bold ${
                         safeNumber(pendings.faturas) > 0
                           ? 'text-orange-500 dark:text-orange-400'
                           : 'text-gray-300 dark:text-gray-600'
@@ -1964,6 +1966,7 @@ function HomeContent() {
                       {hideBalance ? '•••' : formatCurrency(pendings.faturas)}
                     </p>
                   </button>
+                </div>
                 </div>
               )}
 

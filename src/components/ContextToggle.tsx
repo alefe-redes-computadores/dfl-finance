@@ -184,7 +184,7 @@ export default function ContextToggle() {
 
   if (!mounted || appMode === null) {
     return (
-      <div className="h-10 w-[196px] rounded-[18px] border border-gray-200/70 dark:border-slate-700/80 bg-white dark:bg-[#131C24] shadow-sm animate-pulse" />
+      <div className="h-10 w-full min-w-0 max-w-[196px] rounded-[18px] border border-gray-200/70 dark:border-slate-700/80 bg-white dark:bg-[#131C24] shadow-sm animate-pulse" />
     )
   }
 
@@ -194,13 +194,13 @@ export default function ContextToggle() {
     <div
       role="group"
       aria-label="Alternar contexto entre Empresa e Pessoal"
-      className="grid h-10 grid-cols-2 items-center gap-1 rounded-[18px] border border-gray-200/70 bg-white p-1 shadow-sm shrink-0 transition-colors duration-200 dark:border-white/10 dark:bg-[#131C24]"
+      className="grid min-h-10 min-w-0 grid-cols-2 items-center gap-1 rounded-[18px] border border-gray-200/70 bg-white p-1 shadow-sm shrink-0 transition-colors duration-200 dark:border-white/10 dark:bg-[#131C24]"
     >
       <button
         type="button"
         aria-pressed={context === 'dfl'}
         onClick={() => handleToggle('dfl')}
-        className={`flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-[14px] px-2.5 text-[12px] font-semibold transition-all duration-200 active:scale-[0.98] motion-reduce:transition-none ${
+        className={`flex h-8 min-w-0 items-center justify-center gap-1 rounded-[14px] px-1.5 min-[360px]:px-2.5 text-[12px] font-semibold transition-all duration-200 active:scale-[0.98] motion-reduce:transition-none ${
           context === 'dfl'
             ? 'bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/30 dark:bg-[#E9B65F]/15 dark:text-[#E9B65F] dark:ring-[#E9B65F]/35'
             : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'
@@ -214,7 +214,7 @@ export default function ContextToggle() {
         type="button"
         aria-pressed={context === 'personal'}
         onClick={() => handleToggle('personal')}
-        className={`flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-[14px] px-2.5 text-[12px] font-semibold transition-all duration-200 active:scale-[0.98] motion-reduce:transition-none ${
+        className={`flex h-8 min-w-0 items-center justify-center gap-1 rounded-[14px] px-1.5 min-[360px]:px-2.5 text-[12px] font-semibold transition-all duration-200 active:scale-[0.98] motion-reduce:transition-none ${
           context === 'personal'
             ? 'bg-blue-500/15 text-blue-700 ring-1 ring-blue-500/30 dark:bg-[#79B4F8]/15 dark:text-[#79B4F8] dark:ring-[#79B4F8]/35'
             : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200'

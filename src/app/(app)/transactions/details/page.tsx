@@ -43,6 +43,7 @@ import {
   findCompatibleCategory,
 } from '@/lib/transactionCategoryOperations'
 import { analyzeReceiptImage, removeReceiptFileQuiet, resolveReceiptUrl, uploadReceiptFile } from '@/lib/receiptOperations'
+import { downloadSettlementReceipt, isSettlementReceiptRecord } from '@/lib/settlementReceipt'
 import { getReceiptStoragePath } from '@/lib/receiptPresentation'
 
 const safeNum = (val: any): number => {
@@ -1796,58 +1797,18 @@ function EditTransactionContent() {
           )}
         </section>
 
-        {isPaid && (
-          <section
-            data-testid="settlement-receipt-card"
-            className="rounded-[24px] border border-[#0F766E]/15 bg-[#0F766E]/[0.04] px-5 py-4 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.06]"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[12px] font-semibold text-[#0F766E] dark:text-[#50C9A0]">
-                  Comprovante de baixa financeira
-                </p>
-                <p className="mt-0.5 text-[11px] leading-4 text-gray-600 dark:text-gray-300">
-                  Gerado automaticamente a partir do registro baixado (distinto de anexo documental por upload).
-                </p>
+        {isSettlementReceiptRecord(tx, user?.id, effectiveContext) && (
+          <section data-testid="settlement-receipt-card" className="rounded-2xl border border-[#0F766E]/15 bg-[#0F766E]/[0.04] p-4 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.06]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[#0F766E] dark:text-[#50C9A0]">Comprovante de baixa</p>
+                <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">Via informativa do lançamento salvo, disponível também na Central de Comprovantes.</p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const amtNum = Number(String(amountInput || '0').replace(/\./g, '').replace(',', '.')) || 0
-                  const lines = [
-                    'DFL FINANCE — COMPROVANTE DE BAIXA FINANCEIRA',
-                    '--------------------------------------------',
-                    `ID do registro: ${id || '—'}`,
-                    `Contexto: ${effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'}`,
-                    `Tipo: ${txType === 'income' ? 'Receita' : txType === 'transfer' ? 'Transferência' : 'Despesa'}`,
-                    `Descrição: ${description || '—'}`,
-                    `Valor: R$ ${amtNum.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                    `Data: ${date || '—'}`,
-                    `Situação: Baixado / Realizado`,
-                    `Anexo documental: ${receiptUrl ? 'Sim' : 'Não'}`,
-                    `Emitido em: ${new Date().toLocaleString('pt-BR')}`,
-                    '',
-                    'Observação: comprovante informativo local, não substitui recibo bancário ou nota fiscal.',
-                  ].join('\n')
-                  const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' })
-                  const url = URL.createObjectURL(blob)
-                  const a = document.createElement('a')
-                  a.href = url
-                  a.download = `comprovante-baixa-${String(id || 'registro').slice(0, 8)}.txt`
-                  a.click()
-                  setTimeout(() => URL.revokeObjectURL(url), 1000)
-                }}
-                className="shrink-0 rounded-xl bg-[#0F766E] px-3 py-2 text-[11px] font-semibold text-white active:scale-95 dark:bg-[#50C9A0] dark:text-[#0E151B]"
-              >
-                Baixar .txt
+              <button type="button" onClick={() => downloadSettlementReceipt(tx)}
+                className="min-h-11 rounded-xl bg-[#0F766E] px-4 text-xs font-semibold text-white dark:bg-[#50C9A0] dark:text-[#0E151B]">
+                Baixar
               </button>
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-[#0F766E]/10 pt-2.5 text-[10px] dark:border-[#50C9A0]/15">
-              <div><dt className="text-gray-400">Registro</dt><dd className="font-mono font-semibold text-gray-700 dark:text-gray-200">{String(id || '—').slice(0, 8)}</dd></div>
-              <div><dt className="text-gray-400">Contexto</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'}</dd></div>
-              <div><dt className="text-gray-400">Situação</dt><dd className="font-semibold text-[#0F766E] dark:text-[#50C9A0]">Baixado / Realizado</dd></div>
-              <div><dt className="text-gray-400">Anexo</dt><dd className="font-semibold text-gray-700 dark:text-gray-200">{receiptUrl ? 'Vinculado' : 'Sem anexo'}</dd></div>
-            </dl>
           </section>
         )}
 

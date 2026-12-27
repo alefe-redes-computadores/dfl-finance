@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useFinanceActionDock } from './FinanceActionDock'
 import { useRouter } from 'next/navigation'
 import { AudioLines, Mic, MicOff, Sparkles, X, Search } from 'lucide-react'
 import { useFinancialSpeech } from '@/hooks/useFinancialSpeech'
@@ -9,6 +11,7 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 
 export default function FinanceVoiceOrb({ pathname }: { pathname: string }) {
   const router = useRouter()
+  const dock = useFinanceActionDock(pathname)
   const { vibrate } = useHapticFeedback()
   const [enabled, setEnabled] = useState(false)
   const [open, setOpen] = useState(false)
@@ -57,15 +60,15 @@ export default function FinanceVoiceOrb({ pathname }: { pathname: string }) {
   if (!eligible || !enabled) return null
   return (
     <>
-      {!open && !editing && (
+      {!open && !editing && dock && createPortal((
         <button type="button" onClick={() => { vibrate(12); setOpen(true) }}
           aria-label="Falar com Certim" title="Certim por voz"
-          className="fixed bottom-[calc(154px+var(--safe-area-bottom))] right-3.5 z-[57] flex h-12 w-12 items-center justify-center rounded-full border border-[#50C9A0]/40 bg-gradient-to-br from-[#0F766E] to-[#0E151B] text-[#F3F5F7] shadow-[0_6px_20px_rgba(15,118,110,.35)] outline-none transition-all hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-[#50C9A0] motion-reduce:transition-none"
+          className="relative flex min-h-11 items-center gap-2 rounded-xl border border-[#0F766E]/15 bg-white px-3 text-xs font-semibold text-[#0F766E] transition active:scale-95 dark:border-[#50C9A0]/20 dark:bg-[#131C24] dark:text-[#50C9A0] motion-reduce:transition-none"
         >
-          <span aria-hidden="true" className="absolute inset-[-3px] rounded-full border border-[#50C9A0]/20 motion-safe:animate-pulse" />
-          <AudioLines size={21} aria-hidden="true" />
+          <AudioLines size={18} aria-hidden="true" />
+          Falar com Certim
         </button>
-      )}
+      ), dock)}
       {open && (
         <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/70 p-3 pb-[calc(98px+var(--safe-area-bottom))] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Certim por voz">
           <button type="button" className="absolute inset-0 cursor-default" aria-label="Fechar comando de voz" onClick={() => { cancel(); setOpen(false) }} />

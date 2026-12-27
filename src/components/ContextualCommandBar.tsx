@@ -9,6 +9,7 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 import { useFinancialSpeech } from '@/hooks/useFinancialSpeech'
 import { stageFinancialVoiceTranscript } from '@/lib/voiceHandoff'
 import ContextualInsightCard from './ContextualInsightCard'
+import { FinanceActionDock } from './FinanceActionDock'
 
 /** Entrada de intencao por contexto. Voz e lancamentos continuam nos fluxos existentes. */
 export default function ContextualCommandBar({ scope }: { scope: ContextualCommandScope }) {
@@ -145,6 +146,7 @@ export default function ContextualCommandBar({ scope }: { scope: ContextualComma
         </div>
       </div>
     </div>
+    {['home', 'transactions', 'analysis'].includes(scope) && <FinanceActionDock />}
     <ContextualInsightCard scope={scope} />
     </>
   )

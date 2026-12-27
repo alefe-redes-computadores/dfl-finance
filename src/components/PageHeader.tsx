@@ -118,11 +118,11 @@ export default function PageHeader({
                 {subtitle}
               </p>
             )}
-            <h1 className="truncate text-[16px] min-[360px]:text-[20px] font-semibold leading-tight tracking-[-0.02em] text-slate-900 dark:text-[#F3F5F7]">
+            <h1 className="break-words text-[16px] min-[360px]:text-[20px] font-semibold leading-tight tracking-[-0.02em] text-slate-900 dark:text-[#F3F5F7]">
               {title}
             </h1>
             {subtitle && variant !== 'home' && (
-              <p className="truncate text-[10px] min-[360px]:text-[11px] font-medium text-slate-500 dark:text-[#9DB4CA]">
+              <p className="break-words text-xs font-medium leading-tight text-slate-500 dark:text-[#9DB4CA]">
                 {subtitle}
               </p>
             )}
