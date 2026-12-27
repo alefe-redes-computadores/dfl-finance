@@ -596,6 +596,7 @@ function AssistantChatContent() {
           categories: (categories.data || []) as any[],
           accounts: (accounts.data || []) as any[],
           creditCards: (creditCards.data || []) as any[],
+          creditInvoices: creditInvoices.loading ? undefined : ((creditInvoices.data || []) as any[]),
         })
       : null
 

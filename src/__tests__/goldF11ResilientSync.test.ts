@@ -227,4 +227,54 @@ describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
     const proj = solveCertimLocalFallback('se continuar nesse ritmo como vou fechar o mês?', params)
     expect(proj?.lines.join(' ')).toMatch(/estimativa/i)
   })
+
+  it('GP-F01/GP-F02: avoids false zero when invoices are unloaded, reuses getCardLimitSnapshot, honors explicit period, and asks clarification on compound intents', () => {
+    const { solveCertimLocalFallback } = require('@/lib/financialReadOnlyQuestions')
+    const refDate = new Date(2026, 11, 27, 12)
+    const baseParams = {
+      context: 'dfl' as const,
+      transactions: [
+        { id: 't-nov', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-sup', description: 'Fornecedor Nov', amount: 420.5, date: '2026-11-12' },
+        { id: 't-dec', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-sup', description: 'Fornecedor Dez', amount: 99, date: '2026-12-10' },
+      ],
+      categories: [{ id: 'c-sup', name: 'Fornecedores' }],
+      accounts: [{ id: 'a1', name: 'PJ Principal', context: 'dfl', balance: 1000, is_archived: false }],
+      creditCards: [{ id: 'cc1', name: 'PJ Card', context: 'dfl', limit_amount: 5000, closing_day: 25, due_day: 5 }],
+      reference: refDate,
+    }
+
+    // GP-F01: unloaded invoices -> honest message, never R$ 0,00
+    const unloaded = solveCertimLocalFallback('qual o total da minha fatura?', {
+      ...baseParams,
+      creditInvoices: undefined,
+    })
+    expect(unloaded?.lines.join(' ')).toMatch(/ainda não estão carregados/i)
+    expect(unloaded?.lines.join(' ')).not.toContain('0,00')
+
+    // GP-F01: loaded unpaid invoice -> uses getCardLimitSnapshot
+    const loaded = solveCertimLocalFallback('qual o total da minha fatura?', {
+      ...baseParams,
+      creditInvoices: [
+        { id: 'inv-dec', credit_card_id: 'cc1', closing_date: '2026-12-25', total_amount: 1250.4, paid_amount: 0, status: 'open', due_date: '2026-12-05' },
+      ],
+    })
+    expect(loaded?.lines.join(' ')).toContain('1.250,40')
+
+    // GP-F02: explicit month preserved (November, not December)
+    const novCat = solveCertimLocalFallback('quanto gastei com Fornecedores em novembro?', {
+      ...baseParams,
+      creditInvoices: [],
+    })
+    expect(novCat?.title).toMatch(/novembro/i)
+    expect(novCat?.lines.join(' ')).toContain('420,50')
+    expect(novCat?.lines.join(' ')).not.toContain('99,00')
+
+    // GP-F02: compound query asks for clarification instead of picking first keyword
+    const compound = solveCertimLocalFallback('qual meu saldo e minha fatura?', {
+      ...baseParams,
+      creditInvoices: [],
+    })
+    expect(compound?.title).toMatch(/múltiplos temas/i)
+    expect(compound?.lines.join(' ')).toMatch(/um tema por vez/i)
+  })
 })

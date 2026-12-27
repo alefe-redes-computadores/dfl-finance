@@ -35,8 +35,9 @@ const metrics = {
 const path = 'src/lib/financialReadOnlyQuestions.ts'
 const source = read(path)
 const engine = transpile(path, name => {
-  eq('So importa a fonte de metricas', name, '@/lib/financialMetrics')
-  return metrics
+  if (name === '@/lib/financialMetrics') { checks++; return metrics }
+  if (name === '@/lib/cardOperations') { checks++; return { getCardLimitSnapshot: () => ({ currentInvoiceAmount: 0, committedLimit: 0, availableLimit: 0, futureExposure: 0 }) } }
+  assert.fail('Import nao esperado: ' + name)
 })
 const query = (phrase, date = new Date(2026, 10, 3, 12)) => engine.interpretFinancialReadOnlyQuestion(phrase, date)
 const cases = [

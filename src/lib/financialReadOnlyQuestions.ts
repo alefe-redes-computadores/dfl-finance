@@ -8,6 +8,7 @@ import {
   isExpenseTransaction,
   type FinancialTransactionLike,
 } from '@/lib/financialMetrics'
+import { getCardLimitSnapshot } from '@/lib/cardOperations'
 
 export type ReadOnlyQuestionKind = 'expense' | 'income' | 'flow' | 'top-category' | 'category-expense' | 'projection'
 export type ReadOnlyFinancialQuestion = {
@@ -237,8 +238,54 @@ export function solveCertimLocalFallback(
   const brl = (v: number) =>
     `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
+  // GP-F02: resolve período explicitamente pedido; nunca troca silenciosamente pelo mês atual
+  const resolveExplicitSpan = () => {
+    if (/\b(?:mes passado|mes anterior)\b/.test(normalized)) {
+      const prev = new Date(ref.getFullYear(), ref.getMonth() - 1, 15, 12)
+      return monthAt(prev.getFullYear(), prev.getMonth() + 1)
+    }
+    const textMonth = normalized.match(new RegExp(`\\b${MONTH_WORDS}(?: de (20\\d{2}))?\\b`))
+    if (textMonth) {
+      const y = textMonth[2] ? Number(textMonth[2]) : ref.getFullYear()
+      const m = MONTHS[textMonth[1]]
+      if (m >= 1 && m <= 12) return monthAt(y, m)
+    }
+    const numMonth = normalized.match(/\b(0?[1-9]|1[0-2])\/(20\d{2}|\d{2})\b/)
+    if (numMonth) {
+      const m = Number(numMonth[1])
+      const y = numMonth[2].length === 2 ? 2000 + Number(numMonth[2]) : Number(numMonth[2])
+      return monthAt(y, m)
+    }
+    return monthAt(ref.getFullYear(), ref.getMonth() + 1)
+  }
+
+  const wantsBalance = /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)
+  const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
+  const wantsProjection = /\b(?:projec|previs|fechamento|fechar o mes|se continuar|estimativa|ritmo)\b/.test(normalized)
+  const namedCat = params.categories.find((c) => c?.name && normalized.includes(fold(c.name)))
+  const explicitMissing = normalized.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
+  const wantsCategory = Boolean(namedCat || explicitMissing)
+  const intentCount = [wantsBalance, wantsCards, wantsProjection, wantsCategory].filter(Boolean).length
+
+  // GP-F02: perguntas compostas não devem ser respondidas pela primeira palavra encontrada
+  if (intentCount > 1) {
+    const topics = [
+      wantsBalance ? 'saldo em contas' : null,
+      wantsCards ? 'cartões/faturas' : null,
+      wantsProjection ? 'projeção de fechamento' : null,
+      wantsCategory ? `categoria${namedCat ? ` (${namedCat.name})` : ''}` : null,
+    ].filter(Boolean)
+    return {
+      title: `Pergunta com múltiplos temas (${ctxLabel})`,
+      lines: [
+        `Identifiquei mais de uma consulta na mesma frase: **${topics.join(', ')}**.`,
+        'Para evitar misturar períodos ou totais diferentes, pergunte um tema por vez que eu calculo localmente com exatidão.',
+      ],
+    }
+  }
+
   // 1. Saldo / Caixa local
-  if (/\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)) {
+  if (wantsBalance) {
     const activeAccounts = (params.accounts || []).filter(
       (a: any) => a && a.context === params.context && !a.is_archived
     )
@@ -258,8 +305,17 @@ export function solveCertimLocalFallback(
     }
   }
 
-  // 2. Cartões / Faturas / Limites locais
-  if (/\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)) {
+  // 2. Cartões / Faturas / Limites locais (GP-F01: reutiliza getCardLimitSnapshot — zero motor paralelo!)
+  if (wantsCards) {
+    if (params.creditInvoices === undefined) {
+      return {
+        title: `Cartões e faturas (${ctxLabel})`,
+        lines: [
+          'Os dados de faturas persistidas ainda não estão carregados neste momento.',
+          'Aguarde um instante ou abra a tela Cartões para ver os totais reconciliados sem risco de valor zerado.',
+        ],
+      }
+    }
     const cards = (params.creditCards || []).filter((c: any) => c && c.context === params.context)
     if (!cards.length) {
       return {
@@ -267,27 +323,28 @@ export function solveCertimLocalFallback(
         lines: [`Nenhum cartão cadastrado no contexto ${ctxLabel} neste dispositivo.`],
       }
     }
+    const span = resolveExplicitSpan()
+    const [sy, sm] = span.month.split('-').map(Number)
+    const spanRef = new Date(sy, sm - 1, 15, 12)
     const lines = cards.map((card: any) => {
-      const limit = Number(card.limit_amount ?? card.limit) || 0
-      const invoices = (params.creditInvoices || []).filter(
-        (inv: any) => inv && inv.credit_card_id === card.id && inv.status !== 'paid'
+      const snap = getCardLimitSnapshot(
+        card,
+        params.transactions as any[],
+        params.creditInvoices as any[],
+        spanRef,
+        ref
       )
-      const invTotalCents = invoices.reduce(
-        (sum: number, inv: any) =>
-          sum + Math.max(0, Math.round((Number(inv.total_amount) || 0) * 100) - Math.round((Number(inv.paid_amount) || 0) * 100)),
-        0
-      )
-      return `- ${card.name || 'Cartão'}: limite **${brl(limit)}** · faturas em aberto/futuras **${brl(invTotalCents / 100)}**`
+      return `- ${card.name || 'Cartão'}: fatura ${span.periodLabel} **${brl(snap.currentInvoiceAmount)}** · comprometido **${brl(snap.committedLimit)}** · disponível **${brl(snap.availableLimit)}**${snap.futureExposure > 0 ? ` · exposição futura **${brl(snap.futureExposure)}**` : ''}`
     })
     return {
-      title: `Cartões e faturas (${ctxLabel})`,
+      title: `Cartões e faturas (${ctxLabel} · ${span.periodLabel})`,
       lines,
     }
   }
 
   // 3. Projeção / Estimativa em frase livre
-  if (/\b(?:projec|previs|fechamento|fechar o mes|se continuar|estimativa|ritmo)\b/.test(normalized)) {
-    const span = monthAt(ref.getFullYear(), ref.getMonth() + 1)
+  if (wantsProjection) {
+    const span = resolveExplicitSpan()
     const answer = answerFinancialReadOnlyQuestion(
       { ...span, kind: 'projection' },
       params.transactions,
@@ -302,7 +359,7 @@ export function solveCertimLocalFallback(
       }
     }
     return {
-      title: `Projeção de fechamento (${ctxLabel})`,
+      title: `Projeção de fechamento (${ctxLabel} · ${span.periodLabel})`,
       lines: [
         answer.detail,
         `- Despesas projetadas (estimativa): **${brl(answer.expense)}**`,
@@ -315,11 +372,9 @@ export function solveCertimLocalFallback(
   }
 
   // 4. Categoria dinâmica citada em frase livre (existente ou inexistente!)
-  const namedCat = params.categories.find((c) => c?.name && normalized.includes(fold(c.name)))
-  const explicitMissing = normalized.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
-  if (namedCat || explicitMissing) {
+  if (wantsCategory) {
     const targetName = namedCat ? namedCat.name : explicitMissing![1].trim()
-    const span = monthAt(ref.getFullYear(), ref.getMonth() + 1)
+    const span = resolveExplicitSpan()
     const answer = answerFinancialReadOnlyQuestion(
       { ...span, kind: 'category-expense', category: targetName },
       params.transactions,
@@ -335,12 +390,12 @@ export function solveCertimLocalFallback(
     }
     if (answer.state === 'no-data') {
       return {
-        title: `${targetName} (${ctxLabel})`,
+        title: `${targetName} (${ctxLabel} · ${span.periodLabel})`,
         lines: [answer.detail],
       }
     }
     return {
-      title: `Despesas em ${answer.category || targetName} (${ctxLabel})`,
+      title: `Despesas em ${answer.category || targetName} (${ctxLabel} · ${span.periodLabel})`,
       lines: [
         answer.detail,
         `Total realizado: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`,
@@ -351,7 +406,7 @@ export function solveCertimLocalFallback(
 
   // 5. Qualquer pedido de resumo / quanto gastei / quanto recebi em frase livre
   if (/\b(?:gastei|gastos?|despesas?|recebi|receitas?|resumo|balanco|fluxo|por categoria)\b/.test(normalized)) {
-    const span = monthAt(ref.getFullYear(), ref.getMonth() + 1)
+    const span = resolveExplicitSpan()
     const kind: ReadOnlyQuestionKind = /por categoria/.test(normalized)
       ? 'top-category'
       : /receb|receit/.test(normalized)
@@ -367,7 +422,7 @@ export function solveCertimLocalFallback(
       ref
     )
     if (answer.state === 'no-data') {
-      return { title: `${answer.title} (${ctxLabel})`, lines: [answer.detail] }
+      return { title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`, lines: [answer.detail] }
     }
     const lines = [answer.detail]
     if (answer.breakdown?.length) {
@@ -384,7 +439,7 @@ export function solveCertimLocalFallback(
     } else {
       lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count}).`)
     }
-    return { title: `${answer.title} (${ctxLabel})`, lines, sourceItems: answer.items }
+    return { title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`, lines, sourceItems: answer.items }
   }
 
   return null
