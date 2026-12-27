@@ -360,7 +360,7 @@ function AccountsContent() {
         )}
       </div>
 
-      <div ref={scrollRef} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} className="px-4 pb-8 pt-2">
+      <div ref={scrollRef} onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} className="px-4 pb-32 pt-2">
         {!loading && (
           <div className="mx-auto mb-3 w-full max-w-2xl space-y-3">
             <div className="overflow-hidden rounded-[20px] border border-white/[0.06] bg-[#131C24] px-4 py-4 text-white shadow-sm">

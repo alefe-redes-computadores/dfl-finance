@@ -750,7 +750,7 @@ function AnalysisContent() {
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-full max-w-2xl bg-[#F7F6F2] px-4 pb-8 pt-2 font-sans dark:bg-[#0E151B]"
+      className="mx-auto min-h-full max-w-2xl bg-[#F7F6F2] px-4 pb-32 pt-2 font-sans dark:bg-[#0E151B]"
     >
       {loadingPulse && (
         <div className="fixed top-6 right-5 z-50">
@@ -764,15 +764,15 @@ function AnalysisContent() {
       />
 
       {/* HEADER UNIFICADO COM STICKY */}
-      <div className="-mx-4 mb-3 border-b border-black/5 bg-gray-50 px-4 pb-3 pt-1 dark:border-white/10 dark:bg-slate-950">
+      <div className="-mx-4 mb-3 border-b border-black/5 bg-[#F7F6F2] px-4 pb-3 pt-1 dark:border-white/10 dark:bg-[#0E151B]">
         <div className="mx-auto w-full max-w-2xl">
           <div className="flex items-start justify-between gap-3 mb-2">
             <div className="min-w-0">
               <h1 className="app-page-title">
                 Análises
               </h1>
-              <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                Visão consolidada do período
+              <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">
+                Realizado do período (sem transferências nem reservas de meta)
               </p>
             </div>
 

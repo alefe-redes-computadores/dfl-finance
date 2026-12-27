@@ -1,0 +1,202 @@
+if (typeof globalThis.structuredClone !== 'function') {
+  globalThis.structuredClone = (value: any) => (value === undefined ? value : JSON.parse(JSON.stringify(value)))
+}
+import 'fake-indexeddb/auto'
+import { db } from '@/lib/db'
+import { supabase } from '@/lib/supabase'
+import {
+  pushAtomicFinancialBatch,
+  isReviewRequiredError,
+} from '@/lib/atomicFinancialSync'
+import {
+  answerFinancialReadOnlyQuestion,
+  interpretFinancialReadOnlyQuestion,
+} from '@/lib/financialReadOnlyQuestions'
+
+jest.mock('@/lib/supabase', () => ({
+  supabase: {
+    rpc: jest.fn(),
+  },
+}))
+
+const USER_ID = '5a9acbe1-6699-439b-9465-82184f95ae5f'
+
+describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
+  beforeEach(async () => {
+    jest.clearAllMocks()
+    await db.syncQueue.clear()
+    await db.financialOutbox.clear()
+    await db.transactions.clear()
+    await db.chat_history.clear()
+  })
+
+  it('quarantines legacy invalid chat_history deletes while committing valid chat and independent financial writes with ACK', async () => {
+    const now = '2026-12-27T10:00:00.000Z'
+    const committedVersion = '2026-12-27T10:00:01.000Z'
+
+    // 2 legacy invalid chat_history deletes (missing user_id — exact Muse root cause)
+    await db.syncQueue.add({
+      id: 'q-bad-1',
+      user_id: USER_ID,
+      table: 'chat_history',
+      operation: 'delete',
+      record_id: 'legacy-chat-1',
+      data: { id: 'legacy-chat-1' },
+      attempts: 1,
+      revision: 0,
+      created_at: now,
+    } as any)
+    await db.syncQueue.add({
+      id: 'q-bad-2',
+      user_id: USER_ID,
+      table: 'chat_history',
+      operation: 'delete',
+      record_id: 'legacy-chat-2',
+      data: { id: 'legacy-chat-2' },
+      attempts: 1,
+      revision: 0,
+      created_at: now,
+    } as any)
+
+    // 3rd item: valid chat_history create
+    await db.chat_history.add({
+      id: 'chat-valid-3',
+      user_id: USER_ID,
+      session_id: 'sess-1',
+      role: 'user',
+      content: 'quanto gastei com fornecedores?',
+      created_at: now,
+      sync_status: 'pending',
+    } as any)
+    await db.syncQueue.add({
+      id: 'q-chat-3',
+      user_id: USER_ID,
+      table: 'chat_history',
+      operation: 'create',
+      record_id: 'chat-valid-3',
+      data: { id: 'chat-valid-3', user_id: USER_ID },
+      attempts: 0,
+      revision: 0,
+      created_at: now,
+    } as any)
+
+    // Independent valid financial transaction create
+    await db.transactions.add({
+      id: 'tx-valid-1',
+      user_id: USER_ID,
+      context: 'dfl',
+      type: 'expense',
+      amount: 123.45,
+      description: 'Compra Fornecedor Teste',
+      date: '2026-12-27',
+      status: 'done',
+      affects_balance: true,
+      created_at: now,
+      updated_at: now,
+      sync_status: 'pending',
+    } as any)
+    await db.syncQueue.add({
+      id: 'q-tx-1',
+      user_id: USER_ID,
+      table: 'transactions',
+      operation: 'create',
+      record_id: 'tx-valid-1',
+      data: { id: 'tx-valid-1', user_id: USER_ID },
+      attempts: 0,
+      revision: 0,
+      created_at: now,
+    } as any)
+
+    ;(supabase.rpc as jest.Mock).mockImplementation(async (_fn: string, args: any) => ({
+      data: {
+        batch_id: args.p_batch_id,
+        status: 'committed',
+        versions: {
+          'chat_history/chat-valid-3': committedVersion,
+          'transactions/tx-valid-1': committedVersion,
+        },
+        accounts: {},
+      },
+      error: null,
+    }))
+
+    const remainingFailures = await pushAtomicFinancialBatch(USER_ID, true, () => true)
+    expect(remainingFailures).toBe(2)
+    expect(supabase.rpc).toHaveBeenCalledTimes(1)
+
+    // Valid transaction & valid chat received ACK and drained from syncQueue
+    const remainingQueue = await db.syncQueue.where('user_id').equals(USER_ID).toArray()
+    expect(remainingQueue.map((item) => item.id).sort()).toEqual(['q-bad-1', 'q-bad-2'])
+    for (const bad of remainingQueue) {
+      expect(isReviewRequiredError(bad.last_error)).toBe(true)
+    }
+
+    const syncedTx = await db.transactions.get('tx-valid-1')
+    expect(syncedTx?.sync_status).toBe('synced')
+    const syncedChat = await db.chat_history.get('chat-valid-3')
+    expect(syncedChat?.sync_status).toBe('synced')
+
+    // Re-running with only quarantined conversational items makes zero unnecessary RPC calls
+    const secondRun = await pushAtomicFinancialBatch(USER_ID, false, () => true)
+    expect(secondRun).toBe(0)
+    expect(supabase.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails closed when a financial delete lacks a valid owner (never silently skips financial records)', async () => {
+    await db.syncQueue.add({
+      id: 'q-fin-bad',
+      user_id: USER_ID,
+      table: 'transactions',
+      operation: 'delete',
+      record_id: 'tx-missing-owner',
+      data: { id: 'tx-missing-owner' },
+      attempts: 0,
+      revision: 0,
+      created_at: '2026-12-27T10:00:00.000Z',
+    } as any)
+
+    const failures = await pushAtomicFinancialBatch(USER_ID, true, () => true)
+    expect(failures).toBe(1)
+    expect(supabase.rpc).not.toHaveBeenCalled()
+    const preserved = await db.syncQueue.get('q-fin-bad')
+    expect(preserved).toBeTruthy()
+    expect(preserved?.last_error).toMatch(/proprietário válido/i)
+  })
+
+  it('GF02/GOLD-F10: answers dynamic categories with traceable source items and strict context isolation', () => {
+    const refDate = new Date(2026, 11, 27, 12)
+    const cats = [
+      { id: 'c-sup', name: 'Fornecedores' },
+      { id: 'c-health', name: 'Saúde' },
+      { id: 'c-rent', name: 'Aluguel' },
+    ]
+    const txs = [
+      { id: 't1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-sup', description: 'Distribuidora Alfa', amount: 850.25, date: '2026-12-05' },
+      { id: 't2', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-sup', description: 'Atacado Beta', amount: 149.75, date: '2026-12-11' },
+      { id: 't3', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-rent', description: 'Galpão Loja', amount: 1200, date: '2026-12-01' },
+      { id: 't4', context: 'personal', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-health', description: 'Farmácia', amount: 95.5, date: '2026-12-15' },
+    ]
+
+    const qSup = interpretFinancialReadOnlyQuestion('gastos com fornecedores este mês', refDate)
+    const aSup = answerFinancialReadOnlyQuestion(qSup!, txs as any, cats, 'dfl', refDate)
+    expect(aSup.state).toBe('ready')
+    expect(aSup.expense).toBe(1000)
+    expect(aSup.items?.length).toBe(2)
+    expect(aSup.items?.map((i) => i.description)).toEqual(['Distribuidora Alfa', 'Atacado Beta'])
+
+    // Personal category MUST NOT leak into dfl context
+    const qHealth = interpretFinancialReadOnlyQuestion('despesas de saude', refDate)
+    const aHealthInDfl = answerFinancialReadOnlyQuestion(qHealth!, txs as any, cats, 'dfl', refDate)
+    expect(aHealthInDfl.state).toBe('no-data')
+    const aHealthInPersonal = answerFinancialReadOnlyQuestion(qHealth!, txs as any, cats, 'personal', refDate)
+    expect(aHealthInPersonal.state).toBe('ready')
+    expect(aHealthInPersonal.expense).toBe(95.5)
+
+    // Linear projection methodology
+    const qProj = interpretFinancialReadOnlyQuestion('como vai fechar o mês?', refDate)
+    const aProj = answerFinancialReadOnlyQuestion(qProj!, txs as any, cats, 'dfl', refDate)
+    expect(aProj.state).toBe('ready')
+    expect(aProj.detail).toMatch(/Estimativa linear/i)
+    expect(aProj.items?.length).toBe(3)
+  })
+})

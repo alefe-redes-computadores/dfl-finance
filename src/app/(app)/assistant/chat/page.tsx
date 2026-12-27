@@ -661,9 +661,17 @@ function AssistantChatContent() {
             lines.push('')
             lines.push(`Total${answer.category ? ` em ${answer.category}` : ''}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
           }
+          if (answer.items && answer.items.length > 0) {
+            lines.push('')
+            lines.push('Origem dos valores:')
+            for (const src of answer.items.slice(0, 5)) {
+              const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
+              lines.push(`- ${dt} · ${src.description || 'Lançamento'}: **${brl(src.amount)}**`)
+            }
+          }
         }
         lines.push('')
-        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini)._')
+        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini; mesma regra das Análises)._')
 
         const assistantPayload = {
           id: crypto.randomUUID(),

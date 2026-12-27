@@ -17,8 +17,9 @@ export default function DataSafetyPage() {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false), [preview, setPreview] = useState<RecoveryBackup | null>(null)
   const [batchProof, setBatchProof] = useState<{ count: number; items: Array<{ batch_id: string; created_at: string }>; error: string | null } | null>(null)
-  const [pendingOps, setPendingOps] = useState<Array<{ id?: number; table: string; operation: string; record_id?: string; last_error?: string; error?: string; attempts?: number }>>([])
+  const [pendingOps, setPendingOps] = useState<Array<{ id?: number | string; table: string; operation: string; record_id?: string; last_error?: string; error?: string; attempts?: number }>>([])
   const [showPendingDetails, setShowPendingDetails] = useState(false)
+  const [confirmDismissId, setConfirmDismissId] = useState<string | null>(null)
   const effectiveContext = appMode === 'personal_only' ? 'personal' : context
   const loadSyncProof = async (uid: string) => {
     const [{ data, count, error }, queueRows] = await Promise.all([
@@ -62,6 +63,17 @@ export default function DataSafetyPage() {
   const retryPendingSync = async () => {
     if (!user?.id || isSyncing || !isOnline) return
     await forceSync()
+    await loadSyncProof(user.id)
+  }
+  const dismissInvalidConversationalOp = async (op: { id?: number | string; table: string; last_error?: string; error?: string }) => {
+    if (!user?.id || op.id == null) return
+    const isConversational = op.table === 'chat_history' || op.table === 'chat_sessions'
+    const errMsg = String(op.last_error || op.error || '')
+    const isReview = /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(errMsg)
+    if (!isConversational || !isReview) return
+    await db.syncQueue.delete(op.id as any)
+    setConfirmDismissId(null)
+    showToast('Pendência conversacional inválida removida. Registros financeiros preservados.', 'success')
     await loadSyncProof(user.id)
   }
   const exportBackup = async () => {
@@ -166,9 +178,37 @@ export default function DataSafetyPage() {
                       <p className="mt-1 text-[10px] text-rose-700 dark:text-rose-300">{errMsg}</p>
                     )}
                     {needsReview && isConversational && (
-                      <p className="mt-1 text-[10px] text-slate-600 dark:text-slate-300">
-                        Operação conversacional preservada; não bloqueia novos lançamentos financeiros.
-                      </p>
+                      <div className="mt-2 space-y-1.5">
+                        <p className="text-[10px] text-slate-600 dark:text-slate-300">
+                          Operação conversacional preservada; não bloqueia novos lançamentos financeiros.
+                        </p>
+                        {confirmDismissId === String(op.id) ? (
+                          <div className="flex items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => void dismissInvalidConversationalOp(op)}
+                              className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-[10px] font-semibold text-white"
+                            >
+                              Confirmar remoção
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDismissId(null)}
+                              className="rounded-lg border border-black/10 px-2.5 py-1.5 text-[10px] font-semibold text-slate-600 dark:border-white/15 dark:text-slate-300"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDismissId(String(op.id))}
+                            className="text-[10px] font-semibold text-[#0F766E] underline underline-offset-2 dark:text-[#50C9A0]"
+                          >
+                            Resolver removendo pendência conversacional inválida
+                          </button>
+                        )}
+                      </div>
                     )}
                   </li>
                 )

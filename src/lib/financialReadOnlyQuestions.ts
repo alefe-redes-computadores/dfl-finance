@@ -20,6 +20,7 @@ export type ReadOnlyFinancialQuestion = {
 }
 export type LocalNamedCategory = { id: string; name: string }
 export type ReadOnlyCategoryBreakdownItem = { id: string; name: string; amount: number; count: number }
+export type ReadOnlySourceItem = { id?: string; date?: string; description?: string; amount: number }
 export type ReadOnlyFinancialAnswer = {
   state: 'ready' | 'no-data' | 'missing-category'
   title: string
@@ -30,6 +31,7 @@ export type ReadOnlyFinancialAnswer = {
   net: number
   category?: string
   breakdown?: ReadOnlyCategoryBreakdownItem[]
+  items?: ReadOnlySourceItem[]
 }
 
 function fold(value: string): string {
@@ -137,6 +139,14 @@ export function answerFinancialReadOnlyQuestion(
     ...zero, state: 'no-data', title: 'Sem lançamentos para essa consulta',
     detail: `Não há registros compatíveis disponíveis neste dispositivo em ${question.periodLabel}.`,
   }
+  const toSourceItems = (rows: readonly FinancialTransactionLike[]): ReadOnlySourceItem[] =>
+    rows.slice(0, 8).map((tx: any) => ({
+      id: tx.id,
+      date: tx.date,
+      description: tx.description || undefined,
+      amount: Math.round((Number(tx.amount) || 0) * 100) / 100,
+    }))
+
   if (question.kind === 'top-category') {
     const expenseTxs = realized.filter(isExpenseTransaction)
     const totals = new Map<string, { cents: number; count: number }>()
@@ -164,6 +174,7 @@ export function answerFinancialReadOnlyQuestion(
       count: expenseTxs.length,
       category: top.name,
       breakdown,
+      items: toSourceItems(expenseTxs),
     }
   }
   const flow = getFinancialFlowSummary(selected)
@@ -186,13 +197,15 @@ export function answerFinancialReadOnlyQuestion(
       income: projectedIncome,
       expense: projectedExpense,
       net: projectedNet,
+      items: toSourceItems(selected),
     }
   }
   return {
     state: 'ready',
     title: question.kind === 'income' ? 'Receitas do período' : question.kind === 'flow' ? 'Fluxo do período' : 'Despesas do período',
-    detail: `${question.periodLabel} · Somente movimentações compatíveis com as regras das Análises.`,
+    detail: `${question.periodLabel} · Somente movimentações realizadas (mesma regra das Análises; sem transferências nem reservas de meta).`,
     count: flow.count, income: flow.income, expense: flow.expense, net: flow.balance,
     ...(chosen ? { category: chosen.name } : {}),
+    items: toSourceItems(selected),
   }
 }
