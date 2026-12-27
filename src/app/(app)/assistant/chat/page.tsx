@@ -58,6 +58,7 @@ import {
   answerFinancialReadOnlyQuestion,
   interpretFinancialReadOnlyQuestion,
   solveCertimLocalFallback,
+  detectLocalFinancialIntentGuard,
 } from '@/lib/financialReadOnlyQuestions'
 
 interface Message {
@@ -588,7 +589,10 @@ function AssistantChatContent() {
     }
 
     const userMessage = input.trim()
-    const localQuestion = interpretFinancialReadOnlyQuestion(userMessage)
+    const intentGuard = detectLocalFinancialIntentGuard(userMessage, (categories.data || []) as any[])
+    const localQuestion = intentGuard.isCompound
+      ? null
+      : interpretFinancialReadOnlyQuestion(userMessage)
     const localFallback = !localQuestion
       ? solveCertimLocalFallback(userMessage, {
           context: effectiveContext as 'dfl' | 'personal',

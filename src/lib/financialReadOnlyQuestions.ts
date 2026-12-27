@@ -56,11 +56,69 @@ function monthAt(year: number, month: number): { start: string; end: string; mon
 }
 const MONTH_WORDS = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)'
 
+export type LocalFinancialIntentGuard = {
+  wantsBalance: boolean
+  wantsCards: boolean
+  wantsProjection: boolean
+  wantsIncome: boolean
+  wantsTopCategory: boolean
+  wantsCategory: boolean
+  namedCategory: LocalNamedCategory | null
+  explicitMissingMatch: RegExpMatchArray | null
+  topics: string[]
+  isCompound: boolean
+}
+
+/** GP-F03: autoridade única de detecção de intenção composta antes da escolha do interpretador.
+ * Não cria um terceiro motor de resposta — apenas impede captura parcial por regexes estreitos. */
+export function detectLocalFinancialIntentGuard(
+  input: string,
+  categories: readonly LocalNamedCategory[] = []
+): LocalFinancialIntentGuard {
+  const normalized = fold(input)
+  const wantsBalance = /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)
+  const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
+  const wantsProjection = /\b(?:projec(?:ao|oes)|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
+  const wantsIncome = /\b(?:recebi|ganhei|receitas?|quanto entrou)\b/.test(normalized)
+  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos)\b/.test(normalized)
+  const namedCategory = categories.find((c) => c?.name && normalized.includes(fold(c.name))) || null
+  const explicitMissingMatch = !wantsTopCategory
+    ? normalized.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
+    : null
+  const hasExplicitNamedExpense = Boolean(
+    !wantsTopCategory && (namedCategory || /\b(?:gastei|gasto|despesas?)\s+(?:com|em|na categoria|de categoria|de|da|do)\s+/.test(normalized))
+  )
+  const wantsCategory = Boolean(!wantsTopCategory && (namedCategory || explicitMissingMatch || hasExplicitNamedExpense))
+
+  const topics: string[] = []
+  if (wantsBalance) topics.push('saldo em contas')
+  if (wantsCards) topics.push('cartões/faturas')
+  if (wantsProjection) topics.push('projeção de fechamento')
+  if (wantsIncome) topics.push('receitas')
+  if (wantsTopCategory) topics.push('gastos por categoria')
+  else if (wantsCategory) topics.push(`categoria${namedCategory ? ` (${namedCategory.name})` : ''}`)
+
+  return {
+    wantsBalance,
+    wantsCards,
+    wantsProjection,
+    wantsIncome,
+    wantsTopCategory,
+    wantsCategory,
+    namedCategory,
+    explicitMissingMatch,
+    topics,
+    isCompound: topics.length > 1,
+  }
+}
+
 /** Nao interpreta datas complexas, periodos vagos ou classificacoes duvidosas. */
 export function interpretFinancialReadOnlyQuestion(input: string, reference = new Date()): ReadOnlyFinancialQuestion | null {
   if (input.length > 240) return null
   let base = fold(input)
   if (!base || /\b(?:pendentes?|proximos?|futuro|previst[oa]s?|cartao|cartoes|nubank|comparar|por que|porque|deveria)\b/.test(base)) return null
+  // GP-F03: perguntas compostas nunca devem ser capturadas parcialmente pelo motor estrito R430
+  if (detectLocalFinancialIntentGuard(input).isCompound) return null
   const today = new Date(reference.getFullYear(), reference.getMonth(), 15, 12)
   let year = today.getFullYear(), month = today.getMonth() + 1
   let matched = false
@@ -259,26 +317,15 @@ export function solveCertimLocalFallback(
     return monthAt(ref.getFullYear(), ref.getMonth() + 1)
   }
 
-  const wantsBalance = /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)
-  const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
-  const wantsProjection = /\b(?:projec|previs|fechamento|fechar o mes|se continuar|estimativa|ritmo)\b/.test(normalized)
-  const namedCat = params.categories.find((c) => c?.name && normalized.includes(fold(c.name)))
-  const explicitMissing = normalized.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
-  const wantsCategory = Boolean(namedCat || explicitMissing)
-  const intentCount = [wantsBalance, wantsCards, wantsProjection, wantsCategory].filter(Boolean).length
+  const intent = detectLocalFinancialIntentGuard(input, params.categories)
+  const { wantsBalance, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
 
-  // GP-F02: perguntas compostas não devem ser respondidas pela primeira palavra encontrada
-  if (intentCount > 1) {
-    const topics = [
-      wantsBalance ? 'saldo em contas' : null,
-      wantsCards ? 'cartões/faturas' : null,
-      wantsProjection ? 'projeção de fechamento' : null,
-      wantsCategory ? `categoria${namedCat ? ` (${namedCat.name})` : ''}` : null,
-    ].filter(Boolean)
+  // GP-F02 / GP-F03: perguntas compostas nunca devem ser respondidas pela primeira palavra encontrada
+  if (intent.isCompound) {
     return {
       title: `Pergunta com múltiplos temas (${ctxLabel})`,
       lines: [
-        `Identifiquei mais de uma consulta na mesma frase: **${topics.join(', ')}**.`,
+        `Identifiquei mais de uma consulta na mesma frase: **${intent.topics.join(', ')}**.`,
         'Para evitar misturar períodos ou totais diferentes, pergunte um tema por vez que eu calculo localmente com exatidão.',
       ],
     }

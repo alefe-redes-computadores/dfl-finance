@@ -277,4 +277,35 @@ describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
     expect(compound?.title).toMatch(/múltiplos temas/i)
     expect(compound?.lines.join(' ')).toMatch(/um tema por vez/i)
   })
+
+  it('GP-F03: blocks compound queries partially matched by R430 before interpreter selection', () => {
+    const { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, solveCertimLocalFallback } = require('@/lib/financialReadOnlyQuestions')
+    const refDate = new Date(2026, 11, 27, 12)
+    const cats = [{ id: 'c-sup', name: 'Fornecedores' }]
+    const cases = [
+      'gastos por categoria e projeção do mês',
+      'quanto gastei com Fornecedores e qual meu saldo?',
+      'quanto recebi em outubro e quanto gastei com Fornecedores?',
+    ]
+    for (const phrase of cases) {
+      const guard = detectLocalFinancialIntentGuard(phrase, cats)
+      expect(guard.isCompound).toBe(true)
+      expect(interpretFinancialReadOnlyQuestion(phrase, refDate)).toBeNull()
+      const fb = solveCertimLocalFallback(phrase, {
+        context: 'dfl',
+        transactions: [],
+        categories: cats,
+        accounts: [],
+        creditCards: [],
+        creditInvoices: [],
+        reference: refDate,
+      })
+      expect(fb?.title).toMatch(/múltiplos temas/i)
+    }
+
+    // Single-intent R430 queries MUST remain accepted directly
+    expect(interpretFinancialReadOnlyQuestion('quanto gastei com alimentação no mês passado', refDate)?.kind).toBe('category-expense')
+    expect(interpretFinancialReadOnlyQuestion('qual a categoria com mais gastos em outubro', refDate)?.kind).toBe('top-category')
+    expect(interpretFinancialReadOnlyQuestion('quanto recebi em outubro', refDate)?.kind).toBe('income')
+  })
 })

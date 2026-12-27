@@ -45,8 +45,11 @@ export type SyncStatus = 'idle' | 'syncing' | 'online' | 'offline'
 
 export type SyncCycleResult = {
   success: boolean
+  financialConfirmed?: boolean
   pushFailures: number
   pendingCount: number
+  actionablePendingCount?: number
+  reviewRequiredCount?: number
   pullSuccess: boolean
   pullFailedTables: SyncTableName[]
 }
@@ -74,6 +77,7 @@ type SyncSnapshot = {
   syncStatus: SyncStatus
   isOnline: boolean
   pendingCount: number
+  reviewRequiredCount: number
   hasFinancialOutbox: boolean
   isSyncing: boolean
   isBalanceReconciling: boolean
@@ -90,6 +94,7 @@ const SERVER_SNAPSHOT: SyncSnapshot = {
   syncStatus: 'idle',
   isOnline: true,
   pendingCount: 0,
+  reviewRequiredCount: 0,
   hasFinancialOutbox: false,
   isSyncing: false,
   isBalanceReconciling: false,
@@ -845,33 +850,42 @@ async function runSyncCycle(
 
     if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
     const remainingPendingCount = await refreshPendingCount(userId,epoch)
-
-    const success =
-      pushFailures === 0 &&
-      remainingPendingCount === 0 &&
-      !(await db.financialOutbox.get(userId)) &&
-      pullResult.success
+    const hasOutbox = Boolean(await db.financialOutbox.get(userId))
 
     if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
-    if (scopeCurrent(userId,epoch)) {
-      const pending = await getPendingSyncItems(userId)
-      if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
-      const firstError = pending.find(item => {
-        if (!item.last_error) return false
-        const isConv = item.table === 'chat_history' || item.table === 'chat_sessions'
-        const isReview = /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(item.last_error)
-        return !(isConv && isReview)
-      })?.last_error
-      setSnapshot({
-        lastSyncAttemptAt: new Date().toISOString(),
-        ...(success ? { lastSuccessfulSyncAt: new Date().toISOString() } : {}),
-        lastSyncError: success ? null : firstError || (pullResult.success ? 'Confirmação remota pendente.' : 'Recebimento remoto incompleto.'),
-      })
+    const pending = await getPendingSyncItems(userId)
+    if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
+
+    const isQuarantinedConvReview = (item: { table: string; last_error?: string | null }) => {
+      if (!item.last_error) return false
+      const isConv = item.table === 'chat_history' || item.table === 'chat_sessions'
+      return isConv && /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(item.last_error)
     }
+
+    const reviewRequiredCount = pending.filter(isQuarantinedConvReview).length
+    const actionablePendingCount = Math.max(0, remainingPendingCount - reviewRequiredCount)
+    const financialConfirmed =
+      pushFailures === 0 &&
+      actionablePendingCount === 0 &&
+      !hasOutbox
+    const success = financialConfirmed && pullResult.success
+
+    const firstError = pending.find(item => Boolean(item.last_error) && !isQuarantinedConvReview(item))?.last_error
+    setSnapshot({
+      reviewRequiredCount,
+      lastSyncAttemptAt: new Date().toISOString(),
+      ...(success ? { lastSuccessfulSyncAt: new Date().toISOString() } : {}),
+      lastSyncError: success
+        ? null
+        : firstError || (pullResult.success ? 'Confirmação remota pendente.' : 'Recebimento remoto incompleto.'),
+    })
     return {
       success,
+      financialConfirmed,
       pushFailures,
       pendingCount: remainingPendingCount,
+      actionablePendingCount,
+      reviewRequiredCount,
       pullSuccess: pullResult.success,
       pullFailedTables: pullResult.failedTables,
     }

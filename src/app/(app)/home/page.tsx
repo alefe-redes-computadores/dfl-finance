@@ -1052,10 +1052,14 @@ function HomeContent() {
       vibrate(10)
       try {
         const result = await forceSync()
-        if (result.success && result.pendingCount === 0) {
-          // O próprio hook de sincronização já apresenta a confirmação.
+        const actionablePending = result.actionablePendingCount ?? result.pendingCount
+        const reviewPending = result.reviewRequiredCount ?? 0
+        if (result.success && actionablePending === 0) {
           hapticSuccess()
-        } else if (!result.success && result.pendingCount === 0) {
+          if (reviewPending > 0) {
+            showToast(`Dados financeiros confirmados · ${reviewPending} item(ns) de conversa aguardam revisão.`, 'info')
+          }
+        } else if (!result.success && actionablePending === 0) {
           showToast('Não foi possível confirmar a atualização. Seus dados locais foram preservados.', 'warning')
         }
       } catch (error) {

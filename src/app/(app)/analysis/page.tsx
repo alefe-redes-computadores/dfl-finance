@@ -772,7 +772,7 @@ function AnalysisContent() {
                 Análises
               </h1>
               <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">
-                Realizado do período (sem transferências nem reservas de meta)
+                Realizado do período (sem transferências, pendentes, quitação de fatura nem reservas de meta)
               </p>
             </div>
 
