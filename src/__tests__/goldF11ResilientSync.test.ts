@@ -199,4 +199,32 @@ describe('GOLD-F11 resilient sync behavioral proof (real Dexie)', () => {
     expect(aProj.detail).toMatch(/Estimativa linear/i)
     expect(aProj.items?.length).toBe(3)
   })
+
+  it('GF13: solveCertimLocalFallback answers balance, missing category, and free-form projection locally without Gemini', () => {
+    const { solveCertimLocalFallback } = require('@/lib/financialReadOnlyQuestions')
+    const refDate = new Date(2026, 11, 27, 12)
+    const params = {
+      context: 'dfl' as const,
+      transactions: [
+        { id: 't1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, category_id: 'c-sup', description: 'Atacado', amount: 270, date: '2026-12-10' },
+      ],
+      categories: [{ id: 'c-sup', name: 'Fornecedores' }],
+      accounts: [
+        { id: 'a1', name: 'PJ Principal', context: 'dfl', balance: 1000.5, is_archived: false },
+        { id: 'a2', name: 'Pessoal', context: 'personal', balance: 500, is_archived: false },
+      ],
+      creditCards: [{ id: 'cc1', name: 'PJ Card', context: 'dfl', limit_amount: 5000 }],
+      reference: refDate,
+    }
+
+    const bal = solveCertimLocalFallback('qual meu saldo agora?', params)
+    expect(bal?.lines.join(' ')).toContain('1.000,50')
+    expect(bal?.lines.join(' ')).not.toContain('500,00')
+
+    const missing = solveCertimLocalFallback('quanto gastei na categoria PetShop', params)
+    expect(missing?.title).toMatch(/não encontrada/i)
+
+    const proj = solveCertimLocalFallback('se continuar nesse ritmo como vou fechar o mês?', params)
+    expect(proj?.lines.join(' ')).toMatch(/estimativa/i)
+  })
 })

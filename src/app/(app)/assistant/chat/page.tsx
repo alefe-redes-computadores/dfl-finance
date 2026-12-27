@@ -57,6 +57,7 @@ import {
 import {
   answerFinancialReadOnlyQuestion,
   interpretFinancialReadOnlyQuestion,
+  solveCertimLocalFallback,
 } from '@/lib/financialReadOnlyQuestions'
 
 interface Message {
@@ -301,18 +302,24 @@ function AssistantChatContent() {
   ])
 
   useEffect(() => {
+    if (!sessionId) {
+      setMessages([])
+      return
+    }
     const sorted =
-      [...(localMessages as any[])].sort(
-        (a, b) =>
-          String(a.created_at || '').localeCompare(
-            String(b.created_at || '')
-          )
-      )
+      (localMessages as any[])
+        .filter((msg) => msg && msg.session_id === sessionId)
+        .sort(
+          (a, b) =>
+            String(a.created_at || '').localeCompare(
+              String(b.created_at || '')
+            )
+        )
 
     setMessages(
       sorted as Message[]
     )
-  }, [localMessages])
+  }, [localMessages, sessionId])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -582,8 +589,17 @@ function AssistantChatContent() {
 
     const userMessage = input.trim()
     const localQuestion = interpretFinancialReadOnlyQuestion(userMessage)
+    const localFallback = !localQuestion
+      ? solveCertimLocalFallback(userMessage, {
+          context: effectiveContext as 'dfl' | 'personal',
+          transactions: (tx.data || []) as any[],
+          categories: (categories.data || []) as any[],
+          accounts: (accounts.data || []) as any[],
+          creditCards: (creditCards.data || []) as any[],
+        })
+      : null
 
-    if (!aiEnabled && !localQuestion) {
+    if (!aiEnabled && !localQuestion && !localFallback) {
       errorHaptic()
 
       showToast(
@@ -626,45 +642,58 @@ function AssistantChatContent() {
 
       setMessages(history)
 
-      if (localQuestion) {
-        const answer = answerFinancialReadOnlyQuestion(
-          localQuestion,
-          (tx.data || []) as any[],
-          (categories.data || []) as any[],
-          effectiveContext as 'dfl' | 'personal'
-        )
+      if (localQuestion || localFallback) {
         const brl = (v: number) =>
           `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-        const lines: string[] = [`**${answer.title}** (${effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'})`, answer.detail]
-        if (answer.state === 'ready') {
-          if (answer.breakdown && answer.breakdown.length > 0) {
-            lines.push('')
-            lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
-            for (const item of answer.breakdown) {
-              lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
+        let lines: string[] = []
+        if (localQuestion) {
+          const answer = answerFinancialReadOnlyQuestion(
+            localQuestion,
+            (tx.data || []) as any[],
+            (categories.data || []) as any[],
+            effectiveContext as 'dfl' | 'personal'
+          )
+          lines = [`**${answer.title}** (${effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'})`, answer.detail]
+          if (answer.state === 'ready') {
+            if (answer.breakdown && answer.breakdown.length > 0) {
+              lines.push('')
+              lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+              for (const item of answer.breakdown) {
+                lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
+              }
+            } else if (localQuestion.kind === 'projection') {
+              lines.push('')
+              lines.push(`- Despesas projetadas (estimativa): **${brl(answer.expense)}**`)
+              lines.push(`- Receitas projetadas (estimativa): **${brl(answer.income)}**`)
+              lines.push(`- Saldo projetado (estimativa): **${brl(answer.net)}**`)
+              lines.push(`- Base: ${answer.count} lançamento${answer.count === 1 ? '' : 's'} realizado${answer.count === 1 ? '' : 's'} local${answer.count === 1 ? '' : 'is'}.`)
+            } else if (localQuestion.kind === 'income') {
+              lines.push('')
+              lines.push(`Total de receitas: **${brl(answer.income)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+            } else if (localQuestion.kind === 'flow') {
+              lines.push('')
+              lines.push(`- Receitas: **${brl(answer.income)}**`)
+              lines.push(`- Despesas: **${brl(answer.expense)}**`)
+              lines.push(`- Saldo líquido: **${brl(answer.net)}**`)
+            } else {
+              lines.push('')
+              lines.push(`Total${answer.category ? ` em ${answer.category}` : ''}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
             }
-          } else if (localQuestion.kind === 'projection') {
-            lines.push('')
-            lines.push(`- Despesas projetadas: **${brl(answer.expense)}**`)
-            lines.push(`- Receitas projetadas: **${brl(answer.income)}**`)
-            lines.push(`- Saldo projetado: **${brl(answer.net)}**`)
-            lines.push(`- Base: ${answer.count} lançamento${answer.count === 1 ? '' : 's'} realizado${answer.count === 1 ? '' : 's'} local${answer.count === 1 ? '' : 'is'}.`)
-          } else if (localQuestion.kind === 'income') {
-            lines.push('')
-            lines.push(`Total de receitas: **${brl(answer.income)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
-          } else if (localQuestion.kind === 'flow') {
-            lines.push('')
-            lines.push(`- Receitas: **${brl(answer.income)}**`)
-            lines.push(`- Despesas: **${brl(answer.expense)}**`)
-            lines.push(`- Saldo líquido: **${brl(answer.net)}**`)
-          } else {
-            lines.push('')
-            lines.push(`Total${answer.category ? ` em ${answer.category}` : ''}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+            if (answer.items && answer.items.length > 0) {
+              lines.push('')
+              lines.push('Origem dos valores:')
+              for (const src of answer.items.slice(0, 5)) {
+                const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
+                lines.push(`- ${dt} · ${src.description || 'Lançamento'}: **${brl(src.amount)}**`)
+              }
+            }
           }
-          if (answer.items && answer.items.length > 0) {
+        } else if (localFallback) {
+          lines = [`**${localFallback.title}**`, ...localFallback.lines]
+          if (localFallback.sourceItems && localFallback.sourceItems.length > 0) {
             lines.push('')
             lines.push('Origem dos valores:')
-            for (const src of answer.items.slice(0, 5)) {
+            for (const src of localFallback.sourceItems.slice(0, 5)) {
               const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
               lines.push(`- ${dt} · ${src.description || 'Lançamento'}: **${brl(src.amount)}**`)
             }
@@ -847,7 +876,7 @@ function AssistantChatContent() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-36 font-sans dark:bg-[#0E151B]">
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-48 font-sans dark:bg-[#0E151B]">
       <PageHeader
         variant="internal"
         title="Certim"

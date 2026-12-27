@@ -1968,7 +1968,9 @@ function HomeContent() {
                   <div className="flex items-center gap-2 rounded-[16px] bg-emerald-50/60 px-3 py-3 dark:bg-emerald-500/5">
                     <Check size={15} className="shrink-0 text-emerald-500" />
                     <p className="text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                      Tudo em dia. Nenhuma prioridade financeira aberta.
+                      {typeof pendingCount === 'number' && pendingCount > 0
+                        ? `Sem prioridades vencendo. Há ${pendingCount} ${pendingCount === 1 ? 'registro local aguardando revisão ou confirmação' : 'registros locais aguardando revisão ou confirmação'}.`
+                        : 'Tudo em dia. Nenhuma prioridade financeira aberta.'}
                     </p>
                   </div>
                 </div>

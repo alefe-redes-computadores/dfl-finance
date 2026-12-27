@@ -209,3 +209,183 @@ export function answerFinancialReadOnlyQuestion(
     items: toSourceItems(selected),
   }
 }
+
+export type CertimLocalFallbackResult = {
+  title: string
+  lines: string[]
+  sourceItems?: ReadOnlySourceItem[]
+}
+
+/** GF13: autoridade local determinística para perguntas naturais que fogem do regex estrito R430.
+ * Nunca fabrica números e nunca empurra saldo/fatura/categoria/projeção para o Gemini. */
+export function solveCertimLocalFallback(
+  input: string,
+  params: {
+    context: 'dfl' | 'personal'
+    transactions: readonly FinancialTransactionLike[]
+    categories: readonly LocalNamedCategory[]
+    accounts?: readonly any[]
+    creditCards?: readonly any[]
+    creditInvoices?: readonly any[]
+    reference?: Date
+  }
+): CertimLocalFallbackResult | null {
+  const normalized = fold(input)
+  if (!normalized || normalized.length > 260) return null
+  const ref = params.reference || new Date()
+  const ctxLabel = params.context === 'dfl' ? 'Empresa' : 'Pessoal'
+  const brl = (v: number) =>
+    `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+  // 1. Saldo / Caixa local
+  if (/\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)) {
+    const activeAccounts = (params.accounts || []).filter(
+      (a: any) => a && a.context === params.context && !a.is_archived
+    )
+    if (!activeAccounts.length) {
+      return {
+        title: `Saldo (${ctxLabel})`,
+        lines: [`Nenhuma conta ativa encontrada no contexto ${ctxLabel} neste dispositivo.`],
+      }
+    }
+    const totalCents = activeAccounts.reduce((acc: number, a: any) => acc + Math.round((Number(a.balance) || 0) * 100), 0)
+    return {
+      title: `Saldo em contas (${ctxLabel})`,
+      lines: [
+        `Total local: **${brl(totalCents / 100)}** (${activeAccounts.length} conta${activeAccounts.length === 1 ? '' : 's'}).`,
+        ...activeAccounts.slice(0, 6).map((a: any) => `- ${a.name || 'Conta'}: **${brl(Number(a.balance) || 0)}**`),
+      ],
+    }
+  }
+
+  // 2. Cartões / Faturas / Limites locais
+  if (/\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)) {
+    const cards = (params.creditCards || []).filter((c: any) => c && c.context === params.context)
+    if (!cards.length) {
+      return {
+        title: `Cartões e faturas (${ctxLabel})`,
+        lines: [`Nenhum cartão cadastrado no contexto ${ctxLabel} neste dispositivo.`],
+      }
+    }
+    const lines = cards.map((card: any) => {
+      const limit = Number(card.limit_amount ?? card.limit) || 0
+      const invoices = (params.creditInvoices || []).filter(
+        (inv: any) => inv && inv.credit_card_id === card.id && inv.status !== 'paid'
+      )
+      const invTotalCents = invoices.reduce(
+        (sum: number, inv: any) =>
+          sum + Math.max(0, Math.round((Number(inv.total_amount) || 0) * 100) - Math.round((Number(inv.paid_amount) || 0) * 100)),
+        0
+      )
+      return `- ${card.name || 'Cartão'}: limite **${brl(limit)}** · faturas em aberto/futuras **${brl(invTotalCents / 100)}**`
+    })
+    return {
+      title: `Cartões e faturas (${ctxLabel})`,
+      lines,
+    }
+  }
+
+  // 3. Projeção / Estimativa em frase livre
+  if (/\b(?:projec|previs|fechamento|fechar o mes|se continuar|estimativa|ritmo)\b/.test(normalized)) {
+    const span = monthAt(ref.getFullYear(), ref.getMonth() + 1)
+    const answer = answerFinancialReadOnlyQuestion(
+      { ...span, kind: 'projection' },
+      params.transactions,
+      params.categories,
+      params.context,
+      ref
+    )
+    if (answer.state === 'no-data') {
+      return {
+        title: `Projeção de fechamento (${ctxLabel})`,
+        lines: [answer.detail, '_Estimativa local não calculada por falta de lançamentos realizados no período._'],
+      }
+    }
+    return {
+      title: `Projeção de fechamento (${ctxLabel})`,
+      lines: [
+        answer.detail,
+        `- Despesas projetadas (estimativa): **${brl(answer.expense)}**`,
+        `- Receitas projetadas (estimativa): **${brl(answer.income)}**`,
+        `- Saldo projetado (estimativa): **${brl(answer.net)}**`,
+        '_Valores projetados são estimativas lineares, nunca valores realizados._',
+      ],
+      sourceItems: answer.items,
+    }
+  }
+
+  // 4. Categoria dinâmica citada em frase livre (existente ou inexistente!)
+  const namedCat = params.categories.find((c) => c?.name && normalized.includes(fold(c.name)))
+  const explicitMissing = normalized.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
+  if (namedCat || explicitMissing) {
+    const targetName = namedCat ? namedCat.name : explicitMissing![1].trim()
+    const span = monthAt(ref.getFullYear(), ref.getMonth() + 1)
+    const answer = answerFinancialReadOnlyQuestion(
+      { ...span, kind: 'category-expense', category: targetName },
+      params.transactions,
+      params.categories,
+      params.context,
+      ref
+    )
+    if (answer.state === 'missing-category') {
+      return {
+        title: `Categoria não encontrada (${ctxLabel})`,
+        lines: [answer.detail],
+      }
+    }
+    if (answer.state === 'no-data') {
+      return {
+        title: `${targetName} (${ctxLabel})`,
+        lines: [answer.detail],
+      }
+    }
+    return {
+      title: `Despesas em ${answer.category || targetName} (${ctxLabel})`,
+      lines: [
+        answer.detail,
+        `Total realizado: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`,
+      ],
+      sourceItems: answer.items,
+    }
+  }
+
+  // 5. Qualquer pedido de resumo / quanto gastei / quanto recebi em frase livre
+  if (/\b(?:gastei|gastos?|despesas?|recebi|receitas?|resumo|balanco|fluxo|por categoria)\b/.test(normalized)) {
+    const span = monthAt(ref.getFullYear(), ref.getMonth() + 1)
+    const kind: ReadOnlyQuestionKind = /por categoria/.test(normalized)
+      ? 'top-category'
+      : /receb|receit/.test(normalized)
+        ? 'income'
+        : /resumo|balanco|fluxo/.test(normalized)
+          ? 'flow'
+          : 'expense'
+    const answer = answerFinancialReadOnlyQuestion(
+      { ...span, kind },
+      params.transactions,
+      params.categories,
+      params.context,
+      ref
+    )
+    if (answer.state === 'no-data') {
+      return { title: `${answer.title} (${ctxLabel})`, lines: [answer.detail] }
+    }
+    const lines = [answer.detail]
+    if (answer.breakdown?.length) {
+      lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count}).`)
+      for (const item of answer.breakdown) {
+        lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
+      }
+    } else if (kind === 'income') {
+      lines.push(`Total de receitas realizadas: **${brl(answer.income)}** (${answer.count}).`)
+    } else if (kind === 'flow') {
+      lines.push(`- Receitas realizadas: **${brl(answer.income)}**`)
+      lines.push(`- Despesas realizadas: **${brl(answer.expense)}**`)
+      lines.push(`- Saldo líquido realizado: **${brl(answer.net)}**`)
+    } else {
+      lines.push(`Total de despesas realizadas: **${brl(answer.expense)}** (${answer.count}).`)
+    }
+    return { title: `${answer.title} (${ctxLabel})`, lines, sourceItems: answer.items }
+  }
+
+  return null
+}

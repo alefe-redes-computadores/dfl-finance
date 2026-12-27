@@ -856,7 +856,12 @@ async function runSyncCycle(
     if (scopeCurrent(userId,epoch)) {
       const pending = await getPendingSyncItems(userId)
       if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
-      const firstError = pending.find(item => item.last_error)?.last_error
+      const firstError = pending.find(item => {
+        if (!item.last_error) return false
+        const isConv = item.table === 'chat_history' || item.table === 'chat_sessions'
+        const isReview = /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(item.last_error)
+        return !(isConv && isReview)
+      })?.last_error
       setSnapshot({
         lastSyncAttemptAt: new Date().toISOString(),
         ...(success ? { lastSuccessfulSyncAt: new Date().toISOString() } : {}),
