@@ -240,4 +240,82 @@ export async function auditR15Terminal(browser, port, record, out) {
     record('r15:populated-behavior',false,err.stack||String(err))
     await shot('failure').catch(()=>{})
   } finally { await context.close() }
+  await auditCertimV(browser,origin,record,out)
+}
+
+// Convergence V: distinct browser storage, independent monetary oracle,
+// no production credentials or remote calls. Exercise the actual Chat UI.
+async function auditCertimV(browser, origin, record, out) {
+  const context=await browser.newContext({viewport:{width:320,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'})
+  await context.addInitScript(()=>{
+    const uid='00000000-0000-4000-8000-000000000001'
+    localStorage.setItem('dfl_app_mode','full')
+    localStorage.setItem('dfl_active_context','dfl')
+    localStorage.setItem('dfl_user_settings_core_'+uid,JSON.stringify({theme:'dark',app_mode:'full',updated_at:'2026-01-01T00:00:00Z'}))
+    localStorage.setItem('dfl_user_preferences_'+uid,JSON.stringify({hide_overview_values:false}))
+  })
+  const page=await context.newPage()
+  page.setDefaultTimeout(30000)
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort('blockedbyclient'))
+  let cloud=0
+  page.on('request',r=>{if(r.url().includes('/api/assistant/chat')&&r.method()==='POST')cloud++})
+  const go=async route=>{await page.goto(origin+route,{waitUntil:'domcontentloaded'});await page.locator('.app-page > .page-transition > :first-child').waitFor()}
+  try{
+    await go('/home')
+    await page.waitForFunction(async()=>(await indexedDB.databases()).some(db=>db.name==='DFLFinanceDB'&&db.version>=80))
+    const period=await page.evaluate(async()=>{
+      const user_id='00000000-0000-4000-8000-000000000001',stamp=new Date().toISOString()
+      const d=new Date(),date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-01'
+      const base={user_id,context:'dfl',created_at:stamp,updated_at:stamp,sync_status:'synced'}
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('DFLFinanceDB');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(['accounts','categories','transactions'],'readwrite')
+        for(const [id,name] of [['x','Banco Horizonte'],['y','Caixa Central']])tx.objectStore('accounts').put({...base,id,name,type:'checking',balance:1000,is_archived:false,color:'#0F766E'})
+        for(const [id,name,type] of [['a','Mercadorias atacado','expense'],['b','Combustível frota','expense'],['c','Serviços digitais','expense'],['d','Vendas balcão','income']])tx.objectStore('categories').put({...base,id,name,type,icon:'wallet',color:'#0F766E',is_archived:false})
+        for(const [id,type,category_id,account_id,amount,description,status] of [
+          ['m','expense','a','x',300,'Compra estoque','done'],
+          ['f','expense','b','y',120,'Abastecimento','done'],
+          ['s','expense','c','x',80,'Hospedagem','done'],
+          ['p','expense','c','y',50,'Servidor pendente','pending'],
+          ['v','income','d','x',600,'Venda cartão','done'],
+          ['w','income','d','y',400,'Venda dinheiro','done']
+        ])tx.objectStore('transactions').put({...base,id,type,category_id,account_id,amount,description,status,date,paid_date:status==='done'?date:undefined,affects_balance:true})
+        tx.objectStore('transactions').put({...base,id:'personal-decoy',context:'personal',type:'expense',amount:9999,description:'Pessoal isolado',status:'done',date,category_id:'a',account_id:'x',affects_balance:true})
+        tx.oncomplete=resolve;tx.onerror=reject;tx.onabort=reject
+      })
+      db.close();return date.slice(0,7).split('-').reverse().join('/')
+    })
+    await go('/assistant/chat')
+    const field=page.getByPlaceholder(/Pergunte/), replies=page.locator('[data-message-role="assistant"]')
+    await field.waitFor()
+    const cases=[
+      ['rank-exclusion',`qual categoria teve maior despesa em ${period} excluindo Mercadorias?`,/Maior categoria[^]*Combustível frota[^]*120,00/,/Compra estoque|9\.999,00/],
+      ['corrected-rank','na verdade, a menor categoria de despesas',/Menor categoria[^]*Serviços digitais[^]*80,00/,/Compra estoque|9\.999,00/],
+      ['multiple-exclusions',`qual maior categoria de gastos em ${period} sem Mercadorias e Combustível?`,/Maior categoria[^]*Serviços digitais[^]*80,00/,/Compra estoque|Abastecimento/],
+      ['compound-account',`quanto recebi na conta Banco Horizonte e quanto gastei na conta Caixa Central em ${period}?`,/600,00[^]*120,00/,/Compra estoque|Venda dinheiro/],
+      ['share-not-variation',`compare a participação percentual de Mercadorias no total de despesas de ${period}`,/300,00[^]*500,00[^]*60%/,/Variação sobre/],
+      ['realized-origin',`qual a origem das receitas realizadas por conta em ${period}?`,/Banco Horizonte[^]*600,00[^]*Caixa Central[^]*400,00/,/Compra estoque|Abastecimento|Hospedagem/],
+      ['compare-accounts',`compare despesas de Banco Horizonte com Caixa Central em ${period}`,/380,00[^]*120,00[^]*-260,00/,/9\.999,00/]
+    ]
+    for(const [name,q,expected,forbidden] of cases){
+      const before=await replies.count()
+      await field.fill(q);await field.press('Enter');await replies.nth(before).waitFor()
+      const answer=await replies.nth(before).innerText()
+      assert.match(answer,expected,name);assert.doesNotMatch(answer,forbidden,name)
+      record('convergence-v:chat:'+name,true)
+      await field.waitFor({state:'visible'})
+    }
+    assert.equal(cloud,0)
+    await page.screenshot({path:path.join(out,'convergence-v-chat.jpg'),type:'jpeg',quality:75})
+    await go('/transactions/new')
+    const cta=page.getByRole('button',{name:'Adicionar despesa',exact:true})
+    await cta.waitFor()
+    await cta.scrollIntoViewIfNeeded()
+    assert.ok(await cta.evaluate(el=>{let p=el;while(p&&p.classList&&!p.classList.contains('app-page')){if(['fixed','sticky'].includes(getComputedStyle(p).position))return false;p=p.parentElement}return true}))
+    record('convergence-v:cta-flow-320',true)
+    await page.screenshot({path:path.join(out,'convergence-v-cta.jpg'),type:'jpeg',quality:75})
+  }catch(err){
+    record('convergence-v:adversarial-session',false,err.stack||String(err))
+    await page.screenshot({path:path.join(out,'convergence-v-failure.jpg'),type:'jpeg',quality:75}).catch(()=>{})
+  }finally{await context.close()}
 }

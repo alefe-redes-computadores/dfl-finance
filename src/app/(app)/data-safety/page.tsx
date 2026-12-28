@@ -43,6 +43,7 @@ export default function DataSafetyPage() {
   const { forceSync, isSyncing, isOnline, lastSuccessfulSyncAt, lastSyncError, pendingVerified, pendingCount, reviewRequiredCount, hasFinancialOutbox:engineOutbox } = useLocalSync()
   const input = useRef<HTMLInputElement>(null)
   const proofSequence = useRef(0)
+  const remoteProofSequence = useRef(0)
   const activeUserIdRef = useRef<string | null>(null)
   const [busy, setBusy] = useState(false), [preview, setPreview] = useState<RecoveryBackup | null>(null)
   const [batchProof, setBatchProof] = useState<BatchProofState>(null)
@@ -58,9 +59,9 @@ export default function DataSafetyPage() {
     return () => { activeUserIdRef.current = null }
   }, [user?.id])
 
-  const loadSyncProof = useCallback(async (uid: string) => {
-    const seq = ++proofSequence.current
-    const alive = () => seq === proofSequence.current && activeUserIdRef.current === uid
+  const loadRemoteProof = useCallback(async (uid: string) => {
+    const seq = ++remoteProofSequence.current
+    const alive = () => seq === remoteProofSequence.current && activeUserIdRef.current === uid
     const remoteRequest = Promise.resolve(supabase.from('finance_sync_batches')
       .select('batch_id, created_at, result', { count: 'exact' }).eq('user_id', uid)
       .order('created_at', { ascending: false }).limit(8))
@@ -78,6 +79,12 @@ export default function DataSafetyPage() {
       error: null,
     })
     })
+    await publishRemote
+  }, [])
+
+  const loadSyncProof = useCallback(async (uid: string) => {
+    const seq = ++proofSequence.current
+    const alive = () => seq === proofSequence.current && activeUserIdRef.current === uid
     try {
       const [queue,dispRes] = await Promise.all([readQueueSnapshot(uid),readDispositionReceipts(uid)])
       if (alive()) setQueueState({status:'ready',items:queue.items,hasFinancialOutbox:queue.hasOutbox,outboxId:queue.outboxId,
@@ -85,7 +92,6 @@ export default function DataSafetyPage() {
     } catch {
       if (alive()) setQueueState({status:'error',error:'Não foi possível conferir a fila local e a caixa de saída financeira.'})
     }
-    await publishRemote
   }, [])
 
   useEffect(() => {
@@ -105,10 +111,14 @@ export default function DataSafetyPage() {
     void loadSyncProof(user.id)
   }, [user?.id,pendingVerified,pendingCount,reviewRequiredCount,engineOutbox,lastSuccessfulSyncAt,loadSyncProof])
 
+  useEffect(() => {
+    if (user?.id && isOnline) void loadRemoteProof(user.id)
+  }, [user?.id,isOnline,lastSuccessfulSyncAt,loadRemoteProof])
+
   const retryPendingSync = async () => {
     if (!user?.id || isSyncing || !isOnline) return
     await forceSync()
-    await loadSyncProof(user.id)
+    await Promise.all([loadSyncProof(user.id),loadRemoteProof(user.id)])
   }
 
   const dismissInvalidConversationalOp = async (op: LocalSyncQueue) => {
@@ -180,10 +190,8 @@ export default function DataSafetyPage() {
     pendingVerified: queueState.status === 'ready' ? pendingVerified : false,
   })
 
-  const remoteConfirmed =
-    queueVerifiedEmpty &&
-    Boolean(batchProof && !batchProof.error) &&
-    safety.kind === 'verified'
+  const remoteHistoryVerified = Boolean(batchProof && !batchProof.error)
+  const remoteConfirmed = queueVerifiedEmpty && remoteHistoryVerified && safety.kind === 'verified'
 
   const statusHeadline =
     queueState.status === 'loading'
@@ -196,7 +204,7 @@ export default function DataSafetyPage() {
             ? 'Confirmação remota pendente'
             : convReviewOps.length > 0
               ? 'Dados financeiros sem pendência acionável · revisão conversacional aberta'
-              : remoteConfirmed
+              : remoteHistoryVerified
                 ? 'Fila local vazia · histórico remoto consultado'
                 : batchProof?.error
                   ? 'Fila vazia verificada · servidor indisponível para comprovar lotes'
@@ -285,6 +293,7 @@ export default function DataSafetyPage() {
               : <Clock size={15} className="shrink-0" />}
           {statusHeadline}
         </p>
+        {remoteHistoryVerified && <p>Histórico remoto consultado: {batchProof?.count} lote(s). {remoteConfirmed ? 'Sessão atual com confirmação registrada.' : 'Sem nova confirmação registrada nesta sessão.'}</p>}
       </div>
 
       {queueState.status === 'error' && (

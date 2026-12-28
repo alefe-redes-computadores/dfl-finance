@@ -1360,7 +1360,7 @@ function NewTransactionContent() {
                   )}
 
                   <div className="text-left min-w-0">
-                    <span className={`text-[14px] font-semibold block truncate ${selectedCat ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
+                    <span className={`text-[14px] font-semibold block whitespace-normal break-words [overflow-wrap:anywhere] ${selectedCat ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
                       {selectedCat ? selectedCat.name : 'Selecionar categoria'}
                     </span>
                   </div>
@@ -1389,7 +1389,7 @@ function NewTransactionContent() {
                     </div>
 
                     <div className="text-left min-w-0">
-                      <span className={`text-[14px] font-semibold block truncate ${selectedCard ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
+                      <span className={`text-[14px] font-semibold block whitespace-normal break-words [overflow-wrap:anywhere] ${selectedCard ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
                         {selectedCard ? selectedCard.name : 'Nenhum cartão'}
                       </span>
                     </div>
@@ -1426,7 +1426,7 @@ function NewTransactionContent() {
                     </div>
 
                     <div className="text-left min-w-0">
-                      <span className={`text-[14px] font-semibold block truncate ${selectedAcc ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
+                      <span className={`text-[14px] font-semibold block whitespace-normal break-words [overflow-wrap:anywhere] ${selectedAcc ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
                         {selectedAcc ? selectedAcc.name : isPaid ? 'Selecionar conta' : 'Opcional'}
                       </span>
                     </div>
@@ -1457,7 +1457,7 @@ function NewTransactionContent() {
                     </div>
 
                     <div className="text-left min-w-0">
-                      <span className={`text-[14px] font-semibold block truncate ${selectedContact ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
+                      <span className={`text-[14px] font-semibold block whitespace-normal break-words [overflow-wrap:anywhere] ${selectedContact ? 'text-gray-900 dark:text-[#F3F5F7]' : 'text-gray-500 dark:text-gray-400'}`}>
                         {selectedContact ? selectedContact.name : 'Nenhum'}
                       </span>
                     </div>
@@ -1681,8 +1681,8 @@ function NewTransactionContent() {
         </fieldset>
       </div>
 
-      {/* CTA FIXO INFERIOR - COM Z-INDEX MAIOR */}
-      <div className="sticky bottom-0 z-50 bg-gradient-to-t from-[#F7F6F2] dark:from-[#0E151B] via-[#F7F6F2]/90 dark:via-[#0E151B]/90 to-transparent px-4 pt-2 pb-[max(1.25rem,var(--safe-area-bottom))]">
+      {/* CTA em fluxo: não sobrepõe campos ou teclado. */}
+      <div className="shrink-0 bg-[#F7F6F2] dark:bg-[#0E151B] px-4 pt-2 pb-[max(1.25rem,var(--safe-area-bottom))]">
         <FinanceActionButton tone={isIncome?'income':'expense'} busy={isSubmitting} disabled={isSubmitting||uploading||committed} onClick={()=>{vibrate([10,50]);void handleSave()}} icon={<Check size={20}/>} label={committed?'Registro salvo neste aparelho':isIncome?'Adicionar receita':'Adicionar despesa'} busyLabel={isIncome?'Registrando receita…':'Registrando despesa…'}/>
       </div>
 

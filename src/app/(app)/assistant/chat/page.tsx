@@ -698,15 +698,27 @@ function AssistantChatContent() {
           lines = [`**${localFallback.title}**`, ...localFallback.lines]
           if (localFallback.sourceItems && localFallback.sourceItems.length > 0) {
             lines.push('')
-            lines.push('Origem dos valores (até 5 registros):')
-            const unique = Array.from(new Map(localFallback.sourceItems.map(src => [src.id, src])).values())
-            // Show both states whenever they contribute evidence, even if the latest
-            // five records all have the same status.
-            const examples = [unique.find(src => src.status === 'done'), unique.find(src => src.status === 'pending')].filter((src): src is typeof unique[number] => Boolean(src))
-            const sample = [...examples, ...unique.filter(src => !examples.includes(src))].slice(0, 5)
-            for (const src of sample) {
-              const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
-              lines.push(`- ${dt} · ${src.description || 'Lançamento'}${src.status ? ` · ${src.status === 'pending' ? 'Pendente' : 'Realizado'}` : ''}: **${brl(src.amount)}**`)
+            // Preserve each operand's provenance instead of concatenating a pooled
+            // sample that can attribute an expense to an income query.
+            const groups = new Map<string, typeof localFallback.sourceItems>()
+            for (const src of localFallback.sourceItems) {
+              const txRow = src.id ? tx.data?.find(row => row.id === src.id) : undefined
+              const metric = src.metric || (txRow?.type === 'income' ? 'income' : txRow?.type === 'expense' || txRow?.type === 'sangria' ? 'expense' : undefined)
+              const accountName = src.account || accounts.data?.find(a => a.id === txRow?.account_id && a.context === effectiveContext)?.name
+              const group = src.scope || (metric === 'income' ? 'Receitas' : metric === 'expense' ? 'Despesas' : 'Registros')
+              const existing = groups.get(group) || []
+              existing.push({...src, account:accountName,metric})
+              groups.set(group,existing)
+            }
+            for (const [label, items] of Array.from(groups.entries())) {
+              lines.push('Origem dos valores · '+label+' (até 5 registros):')
+              const unique = items.filter((src,i)=>!src.id||items.findIndex(other=>other.id===src.id)===i)
+              const examples = [unique.find(src => src.status === 'done'), unique.find(src => src.status === 'pending')].filter((src): src is typeof unique[number] => Boolean(src))
+              const sample = [...examples, ...unique.filter(src => !examples.includes(src))].slice(0, 5)
+              for (const src of sample) {
+                const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
+                lines.push(`- ${dt} · ${src.description || 'Lançamento'}${src.account ? ' · '+src.account : ''}${src.status ? ` · ${src.status === 'pending' ? 'Pendente' : 'Realizado'}` : ''}: **${brl(src.amount)}**`)
+              }
             }
           }
         }
