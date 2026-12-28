@@ -63,11 +63,11 @@ function monthAt(year: number, month: number): { start: string; end: string; mon
 const MONTH_WORDS = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)'
 
 /** Civil month parsing: never delegate human dates to Date.parse. */
-const MONTH_PERIOD_PATTERN = String.raw`(?:\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b|\bdia (?:0?[1-9]|[12]\d|3[01])(?: de [a-z]+(?: de 20\d{2})?)?\b|\b(?:hoje|ontem|esta semana|semana passada|ano passado|ano anterior|este ano|esse ano|neste ano|ultimos (?:7|15|30|60|90) dias)\b|\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/20\d{2}\b|\b(?:mes passado|mes anterior|mes atual|este mes|esse mes|neste mes|nesse mes)\b|\b(?:20\d{2})-(?:0[1-9]|1[0-2])\b|\b(?:em|no ano de) 20\d{2}\b|\b(?:0?[1-9]|1[0-2])/(?:20\d{2}|\d{2})\b|\b${MONTH_WORDS}(?:\s+(?:de\s+)?20\d{2})?\b)`
+const MONTH_PERIOD_PATTERN = String.raw`(?:\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b|\bdia (?:0?[1-9]|[12]\d|3[01])(?: de [a-z]+(?: de 20\d{2})?)?\b(?![/\d])|\b(?:hoje|ontem|esta semana|semana passada|ano passado|ano anterior|este ano|esse ano|neste ano|ultimos (?:7|15|30|60|90) dias)\b|\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/20\d{2}\b|\b(?:mes passado|mes anterior|mes atual|este mes|esse mes|neste mes|nesse mes)\b|\b(?:20\d{2})-(?:0[1-9]|1[0-2])\b|\b(?:em|no ano de) 20\d{2}\b|\b(?:0?[1-9]|1[0-2])/(?:20\d{2}|\d{2})\b|\b${MONTH_WORDS}(?:\s+(?:de\s+)?20\d{2})?\b)`
 export function findCertimMonth(input: string, reference = new Date()) {
   const normalized = fold(input)
   const isoDay = normalized.match(/\b(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/)
-  const namedDay = normalized.match(/\bdia (\d{1,2})(?: de ([a-z]+)(?: de (20\d{2}))?)?\b/)
+  const namedDay = normalized.match(/\bdia (\d{1,2})(?: de ([a-z]+)(?: de (20\d{2}))?)?\b(?![/\d])/)
   if (isoDay || namedDay) {
     const y = isoDay ? Number(isoDay[1]) : Number(namedDay?.[3] || reference.getFullYear())
     const m = isoDay ? Number(isoDay[2]) : namedDay?.[2] ? MONTHS[namedDay[2]] : reference.getMonth()+1
@@ -155,7 +155,7 @@ export function detectLocalFinancialIntentGuard(
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
   const wantsProjection = /\b(?:projec(?:ao|oes)|projetad[oa]s?|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
   const wantsIncome = /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
-  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos)|categoria (?:que )?mais (?:consome|pesa)|categoria (?:com |de )?(?:maior|mais alto) (?:gasto|despesa)|maior despesa|maior gasto|qual categoria (?:mais|teve mais))\b/.test(normalized)
+  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos)|categoria (?:que )?mais (?:consome|pesa)|categoria (?:com |de )?(?:maior|mais alto) (?:gasto|despesa)|maior despesa|maior gasto|qual categoria (?:mais|teve mais|teve menos)|(?:maior|menor) categoria(?: de (?:despesas|gastos))?|categoria (?:com |de )?(?:menor|menos) (?:gasto|gastos|despesa|despesas)|onde (?:eu )?menos gastei)\b/.test(normalized)
   const namedCategory = /\b(?:gastei|gasto|gastos|despesa|despesas|categoria|categorias|saidas)\b/.test(normalized) ? [...categories].sort((a,b) => b.name.length - a.name.length).find((c) => c?.name && (` ${normalized.replace(/[^a-z0-9 ]/g, " ")} `).includes(` ${fold(c.name)} `)) || null : null
   const explicitMissingMatch = !wantsTopCategory
     ? metricText.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
@@ -261,9 +261,8 @@ export function answerFinancialReadOnlyQuestion(
   })
   const zero = { count: 0, income: 0, expense: 0, net: 0 }
   const categoryName = question.category ? fold(question.category) : ''
-  const chosen = categoryName
-    ? (categories.find(item => fold(item.name) === categoryName) || null)
-    : null
+  const matchedCategories = categoryName ? categories.filter(item => fold(item.name) === categoryName) : []
+  const chosen = matchedCategories.length === 1 ? matchedCategories[0] : null
   if (categoryName && !chosen) return {
     ...zero, state: 'missing-category', title: 'Categoria não identificada',
     detail: `Não encontrei a categoria “${question.category}” neste contexto (${context === 'dfl' ? 'Empresa' : 'Pessoal'}). Confira o nome em Categorias.`,
@@ -400,11 +399,20 @@ export function solveCertimLocalFallback(
   if (/\b(?:\d{1,2}\/\d{1,2}\/\d{4}|20\d{2}-\d{2}-\d{2}|dia \d{1,2})\b/.test(normalized) && !findCertimMonth(normalized,ref)) return {
     title: 'Período inválido', lines: ['Informe uma data válida no calendário. Nenhum total foi presumido.'],
   }
-  if (/\b(?:desde|ate|entre)\b/.test(normalized) && (normalized.match(new RegExp(MONTH_PERIOD_PATTERN,'g')) || []).length > 1 && !detectLocalFinancialIntentGuard(normalized).isCompound) return {title:'Intervalo de consulta',lines:['Para consultar um intervalo, abra o Extrato e selecione as datas inicial e final. Nenhum mês isolado foi assumido.']}
+  const periodTokens = normalized.match(new RegExp(MONTH_PERIOD_PATTERN,'g')) || []
+  const spans = periodTokens.map(token => findCertimMonth(token,ref))
+  if (spans.some(span => !span)) return {title:'Período inválido',lines:['Uma das datas não é válida. Nenhum total foi presumido.']}
+  const periods = spans.filter((span): span is NonNullable<typeof span> => span !== null)
+  const isRange = periods.length === 2 && /\b(?:entre|desde|de)\b.*\b(?:ate|a|e)\b/.test(normalized) &&
+    (/\b(?:entre|desde|ate)\b/.test(normalized) || /\d\s+a\s+\d/.test(normalized)) &&
+    !/\b(?:compar|versus|diferen[cç]a)\w*/.test(normalized)
+  const range = isRange ? {start:periods[0].start,end:periods[1].end,month:periods[0].month,
+    periodLabel: periods[0].periodLabel+' a '+periods[1].periodLabel} : null
+  if (range && range.start > range.end) return {title:'Intervalo inválido',lines:['A data inicial é posterior à final. Nenhum total foi presumido.']}
   const requestedState = /\b(?:pendentes?|em aberto|a pagar|nao pag[oa]s?)\b/.test(normalized) ? 'pending' :
     /\b(?:realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?)\b/.test(normalized) ? 'realized' : null
   const stateLabel = requestedState === 'pending' ? 'pendente' : 'realizado'
-  const resolveExplicitSpan = () => findCertimMonth(normalized, ref) || monthAt(ref.getFullYear(), ref.getMonth() + 1)
+  const resolveExplicitSpan = () => range || findCertimMonth(normalized, ref) || monthAt(ref.getFullYear(), ref.getMonth() + 1)
 
   const describeStates = (span: ReturnType<typeof monthAt>, kind: ReadOnlyQuestionKind, categoryId?: string) => {
     const states = getFinancialStateBreakdown(params.transactions.filter(tx =>
@@ -430,10 +438,55 @@ export function solveCertimLocalFallback(
   const intent = detectLocalFinancialIntentGuard(input, params.categories)
   const { wantsBalance, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
 
+  // Comparison is an operation over comparable slices, not a competing keyword.
+  // Every operand uses the same financial authority, state and context.
+  const comparison = /\b(?:compar\w*|versus|vs|diferenca|variacao|cresceu|caiu|aumentou|diminuiu)\b/.test(normalized)
+  const categoryWords = (value:string) => ' '+fold(value).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()+' '
+  const namedCategories = params.categories.filter(c=>c.name && categoryWords(normalized).includes(categoryWords(c.name)))
+    .sort((a,b)=>categoryWords(normalized).indexOf(categoryWords(a.name))-categoryWords(normalized).indexOf(categoryWords(b.name)))
+  const hasExpense = /\b(?:gastei|gasto|gastos|despesa|despesas|saidas)\b/.test(normalized)
+  const hasIncome = /\b(?:recebi|ganhei|receitas?|entradas?)\b/.test(normalized)
+  if (comparison || (!isRange && periods.length > 1 && !intent.isCompound && (hasExpense || hasIncome))) {
+    if (wantsBalance || wantsCards || wantsProjection || /\bconta\b/.test(normalized) || periods.length > 2 ||
+        (/\b(?:pendentes?|em aberto|a pagar|nao pag[oa]s?)\b/.test(normalized) && /\b(?:realizad[oa]s?|quitad[oa]s?|liquidad[oa]s?)\b/.test(normalized)) ||
+        (namedCategories.length > 1 && periods.length > 1) || (hasIncome && hasExpense && periods.length > 1))
+      return {title:'Comparação precisa de critérios',lines:['Indique dois valores comparáveis, com a mesma base e contexto. Não presumi uma comparação entre bases diferentes.']}
+    const metric = hasIncome && !hasExpense ? 'income' : 'expense'
+    const basis = requestedState || 'competence'
+    const basisLabel=basis==='competence'?'competência':basis==='pending'?'pendente':'realizado'
+    const slices: {label:string;span:ReturnType<typeof monthAt>;id?:string;metric:'income'|'expense'}[]=[]
+    if (periods.length===2) {
+      for(const span of periods) slices.push({label:span.periodLabel,span,id:namedCategories[0]?.id,metric})
+    } else if (namedCategories.length===2) {
+      for(const category of namedCategories) slices.push({label:category.name,span:resolveExplicitSpan(),id:category.id,metric})
+    } else if(hasIncome && hasExpense) {
+      slices.push({label:'Receitas',span:resolveExplicitSpan(),metric:'income'},{label:'Despesas',span:resolveExplicitSpan(),metric:'expense'})
+    }
+    if(slices.length!==2 || (!hasIncome&&!hasExpense) || new Set(namedCategories.map(c=>fold(c.name))).size!==namedCategories.length) {
+      return {title:'Comparação precisa de critérios',lines:['Informe os dois períodos ou categorias e a métrica desejada. Nenhum valor foi presumido.']}
+    }
+    if(wantsCategory && !namedCategories.length && /\bcategoria\b|\b(?:gastos?|despesas?|gastei)\s+(?:com|da|do)\s+[a-z]/.test(normalized.replace(new RegExp(MONTH_PERIOD_PATTERN,'g'),' ').replace(/\s+(?:com|de|em|no|e|a)\s*$/,''))) return {title:'Categoria não identificada',lines:['Informe a categoria cadastrada antes da comparação.']}
+    const values=slices.map(slice=>{
+      const state=getFinancialStateBreakdown(params.transactions.filter(tx=>slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx)),
+        {context:params.context,start:slice.span.start,end:slice.span.end,categoryId:slice.id,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})[basis]
+      return {...slice,cents:Math.round((slice.metric==='income'?state.income:state.expense)*100),count:state.count}
+    })
+    const [a,b]=values
+    const difference=b.cents-a.cents
+    return {title:'Comparação ('+ctxLabel+' · '+basisLabel+')',lines:[
+      ...values.map(v=>v.label+' · '+v.span.periodLabel+': **'+brl(v.cents/100)+'** ('+v.count+' lançamento(s) local(is)).'),
+      'Diferença (segundo − primeiro): **'+brl(difference/100)+'**.',
+      ...(a.cents>0?['Variação sobre a primeira base: '+(difference/a.cents*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%.']:['Variação percentual indisponível quando a primeira base é zero.']),
+      'Fonte: Extrato local · '+basisLabel+'. Ausência de registros locais não confirma ausência no servidor.'
+    ]}
+  }
+  // A list of named categories without explicit comparison must not choose the first.
+  if(namedCategories.length>1 && wantsCategory) return {title:'Categorias solicitadas',lines:['Identifiquei '+namedCategories.map(c=>c.name).join(' e ')+'. Informe se deseja comparar as categorias ou consultar uma delas; não escolhi uma arbitrariamente.']}
   // Preserve the individual periods in explicit clauses. Never collapse different metrics
   // into one number or silently assign an ambiguous period to another clause.
   if (intent.isCompound) {
     const explicitPeriods = normalized.match(new RegExp(MONTH_PERIOD_PATTERN, 'g')) || []
+    if (range) return {title:'Consulta composta com intervalo',lines:['Identifiquei o intervalo '+range.periodLabel+'. Informe uma métrica por consulta para não atribuir datas incorretas.']}
     const sharedPeriod = explicitPeriods.length === 1 ? explicitPeriods[0] : ''
     // Break at semantic separators, not at commas used by numbers.
     const clauses = normalized.split(/\s+(?:e|tambem|alem disso|bem como)\s+|[;?]\s*|,(?=\s*[a-z])\s*/).filter(Boolean)
@@ -470,6 +523,7 @@ export function solveCertimLocalFallback(
     }
   }
 
+  if (periods.length > 1 && !range) return {title:'Períodos múltiplos',lines:['Informe qual métrica pertence a cada período. Não reduzi duas datas a um único mês.']}
   // Receivables are not cash. Reuse the existing named control of debtors,
   // including partial settlements; do not substitute the balance of accounts.
   if (intent.wantsReceivables) {
@@ -484,7 +538,7 @@ export function solveCertimLocalFallback(
   // The indexed Search answer and the conversation share the exact account/category
   // resolution, including pending vs settled; never silently drop a named account.
   const scoped = interpretScopedFinancialQuestion(normalized,ref)
-  if (scoped && (scoped.accountQuery || scoped.categoryQuery)) {
+  if (scoped && (scoped.accountQuery || scoped.categoryQuery) && !range) {
     const answer = answerScopedFinancialQuestion(scoped,params.transactions,params.categories,
       (params.accounts || []).filter(a=>a.context === params.context),params.context,
       new Set((params.creditInvoices || []).filter(i=>i.status==='paid').map(i=>String(i.id))))
@@ -692,7 +746,10 @@ export function solveCertimLocalFallback(
       ref
     )
     const states = describeStates(span, kind)
-    const lines = [...states.lines, ...(answer.breakdown?.length ? ['Maior categoria por competência: **'+answer.breakdown[0].name+'**.'] : [])]
+    const minRank = /\b(?:menor|menos|mais baix[oa])\b/.test(normalized)
+    const rankedCategories = answer.breakdown?.slice().sort((a,b)=>minRank?a.amount-b.amount:b.amount-a.amount)
+    const leaders=rankedCategories?.filter(item=>item.amount===rankedCategories[0].amount).map(item=>item.name).join(' e ')
+    const lines = [...states.lines, ...(leaders ? [(minRank?'Menor':'Maior')+' categoria por competência: **'+leaders+'**.'] : [])]
     if (/\b(?:maior|menor) (?:despesa|gasto|receita)\b/.test(normalized) && !/\bcategorias?\b/.test(normalized)) {
       const source=requestedState?states.states[requestedState].rows:states.states.competence.rows
       const ordered=[...source].sort((a,b)=>(/\bmenor\b/.test(normalized)?1:-1)*(Number(a.amount)-Number(b.amount)))
@@ -713,7 +770,7 @@ export function solveCertimLocalFallback(
     }
     if (answer.breakdown?.length) {
       lines.push(`Total de despesas por competência: **${brl(answer.expense)}** (${answer.count}).`)
-      for (const item of answer.breakdown) {
+      for (const item of rankedCategories || answer.breakdown) {
         const itemStates = describeStates(span, 'category-expense', item.id).states
         lines.push(`- ${item.name}: competência **${brl(item.amount)}** (${item.count}); realizado **${brl(itemStates.realized.expense)}**; pendente **${brl(itemStates.pending.expense)}**.`)
       }
@@ -756,6 +813,7 @@ export function expandCertimContinuation(input: string, previous: string | undef
   if (!previous) return input
   const normalized = fold(input)
   const priorMonth = findCertimMonth(previous, reference)
+  const priorPeriods = fold(previous).match(new RegExp(MONTH_PERIOD_PATTERN,'g')) || []
   const corrected = normalized.match(/^(?:na verdade|corrigindo|nao(?:,| quero)?|quis dizer|eu quis dizer)\s*[, ]*\s*(?:quero (?:ver )?)?(?:as |os |o |a )?(.+)$/)
   const candidate = (corrected?.[1] || normalized.replace(/^e\s+/, '')).replace(/^(?:quero|prefiro|mostre)\s+/, '').replace(/\s*,?\s*(?:nao|em vez de) (?:o |a |as |os )?(?:saldo|receitas?|despesas?|gastos?|projecao|faturas?)$/, '')
   const currentIntent = detectLocalFinancialIntentGuard(candidate)
@@ -763,9 +821,9 @@ export function expandCertimContinuation(input: string, previous: string | undef
     return previous.replace(/\b(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)\b/gi,'').trim()+' '+candidate
   }
   if ((corrected || /^e\s+/.test(normalized)) && currentIntent.topics.length && !findCertimMonth(candidate, reference)) {
-    const metric = currentIntent.topics.length === 1 ? currentIntent.wantsIncome ? 'quanto recebi' : currentIntent.wantsExpense ? 'quanto gastei' : currentIntent.wantsTopCategory ? 'gastos por categoria' : null : null
+    const metric = currentIntent.topics.length === 1 && !currentIntent.wantsTopCategory && !currentIntent.wantsCategory && !/\b(?:maior|menor|mais|menos|compar\w*)\b/.test(candidate) ? currentIntent.wantsIncome ? 'quanto recebi' : currentIntent.wantsExpense ? 'quanto gastei' : currentIntent.wantsTopCategory ? 'gastos por categoria' : null : null
     const topic = metric || candidate
-    const suffix = priorMonth ? priorMonth.start === `${priorMonth.month}-01` && priorMonth.end === monthAt(Number(priorMonth.month.slice(0,4)),Number(priorMonth.month.slice(5))).end ? priorMonth.month.split('-').reverse().join('/') : priorMonth.token : ''
+    const suffix = priorPeriods.length > 1 ? (/\b(?:entre|desde|ate)\b/.test(fold(previous)) && !/\bcompar\w*\b/.test(fold(previous)) ? 'entre '+priorPeriods.join(' e ') : priorPeriods.join(' e ')) : priorMonth ? priorMonth.start === `${priorMonth.month}-01` && priorMonth.end === monthAt(Number(priorMonth.month.slice(0,4)),Number(priorMonth.month.slice(5))).end ? priorMonth.month.split('-').reverse().join('/') : priorMonth.token : ''
     return suffix && !currentIntent.wantsBalance ? `${topic} em ${suffix}` : topic
   }
   const singleMonth = findCertimMonth(candidate, reference)

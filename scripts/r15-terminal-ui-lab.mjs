@@ -106,6 +106,26 @@ export async function auditR15Terminal(browser, port, record, out) {
     }
     assert.equal(cloudRequests,0)
     record('r17:F01:varied-civil-period-and-correction-ui',true)
+    const previousPeriod=await page.evaluate(()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()})
+    for(const [question,expected] of [
+      [`Compare despesas de ${previousPeriod} com ${period}`, /Comparação/],
+      [`Qual categoria teve mais gastos em ${period}?`, /Fornecedores R15/],
+      ['Na verdade, a menor categoria de despesas', /Menor categoria/],
+      [`quanto gastei entre 01/${period} e 02/${period}?`, /123,45/],
+    ]) {
+      const replies=page.locator('[data-message-role="assistant"]')
+      const before=await replies.count()
+      await field.fill(question);await field.press('Enter')
+      await replies.nth(before).waitFor()
+      const reply=await replies.nth(before).innerText()
+      assert.match(reply,expected)
+      assert.doesNotMatch(reply,/9\.876,54|janeiro de 2012/)
+      if(question.startsWith('Compare')) {assert.match(reply,/203,45/);assert.match(reply,/0,00/)}
+      if(question.startsWith('Na verdade')) assert.match(reply,/Fornecedores R15/)
+    }
+    assert.equal(cloudRequests,0)
+    record('r19:certim-comparison-minimum-and-range-through-chat',true)
+
     await go('/home')
     await page.getByText(/2 lançamentos a mais nesta visão/).waitFor()
     await page.getByRole('button',{name:'Ocultar saldos'}).click()
@@ -130,6 +150,7 @@ export async function auditR15Terminal(browser, port, record, out) {
     })
     await go('/home')
     await page.getByText(/1 lançamento alterado/).waitFor()
+    await page.getByRole('list',{name:'Detalhes das alterações locais'}).getByText(/edição · despesa · não baixado/).waitFor()
     record('r16:F03:change-retained-until-reviewed-and-edit',true)
     await shot('certim')
     await go('/search')
@@ -179,6 +200,9 @@ export async function auditR15Terminal(browser, port, record, out) {
         return {overflow:root ? root.scrollWidth-root.clientWidth : 999,dockVisible:!!dock && getComputedStyle(dock).position!=='fixed' && [...dock.querySelectorAll('button')].every(el=>getComputedStyle(el).position!=='fixed')}
       })
       assert.ok(geometry.overflow<=2 && geometry.dockVisible,JSON.stringify(geometry))
+      const nav=await page.getByRole('navigation',{name:'Navegação principal'}).boundingBox()
+      const fab=await page.getByRole('button',{name:'Adicionar movimentação'}).boundingBox()
+      assert.ok(nav && fab && fab.y>=nav.y && fab.y+fab.height<=nav.y+nav.height,JSON.stringify({nav,fab}))
       record('r15:F07:extrato-viewport-'+width,true)
       await go('/home')
       await page.getByText('Editado R16',{exact:true}).first().waitFor()

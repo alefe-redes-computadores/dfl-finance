@@ -362,8 +362,8 @@ export default function BottomNav() {
             )
           })}
 
-          <div className="pointer-events-none absolute left-1/2 top-0 z-[45] -translate-x-1/2 -translate-y-[38%]">
-            <div className="pointer-events-auto rounded-full border border-black/5 bg-[#F7F6F2] p-1.5 shadow-sm dark:border-white/10 dark:bg-[#0E151B]">
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-[45] -translate-x-1/2 -translate-y-1/2">
+            <div className="pointer-events-auto rounded-full border border-black/5 bg-[#F7F6F2] p-1 shadow-sm dark:border-white/10 dark:bg-[#0E151B]">
               <button
                 type="button"
                 onClick={handleCentralAction}

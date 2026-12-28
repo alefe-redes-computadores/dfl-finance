@@ -94,6 +94,28 @@ export function describeHomeChanges(previous: HomeVisitSignature | null, current
   return 'Há lançamentos alterados desde sua última visita.'
 }
 
+/** Explain actual changes without storing additional financial information or exposing amounts. */
+export function describeHomeChangeDetails(previous: HomeVisitSignature | null, current: HomeVisitSignature, rows: HomeDecisionTransaction[]): string[] {
+  if (!previous?.records || !current.records ||
+      Object.keys(previous.records).length !== previous.count ||
+      Object.keys(current.records).length !== current.count) return []
+  const groups = new Map<string, number>()
+  for (const row of rows) {
+    if (row.id == null) continue
+    const id = fingerprint(text(row.id))
+    const before = previous.records[id]
+    const after = current.records[id]
+    if (!after) continue
+    const action = !before ? 'novo' : !before.settled && after.settled ? 'baixa' : before.content !== after.content ? 'edição' : null
+    if (!action) continue
+    const type = row.type === 'income' ? 'receita' : row.type === 'expense' ? 'despesa' : row.type === 'transfer' ? 'transferência' : 'lançamento'
+    const status = after.settled ? 'realizado' : 'não baixado'
+    const label = action + ' · ' + type + ' · ' + status
+    groups.set(label, (groups.get(label) || 0) + 1)
+  }
+  return Array.from(groups.entries()).map(([label, count]) => count + ' × ' + label)
+}
+
 export type HomeTrustInput = {
   isOnline: boolean
   isSyncing: boolean
