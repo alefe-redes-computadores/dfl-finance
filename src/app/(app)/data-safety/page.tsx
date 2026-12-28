@@ -55,11 +55,12 @@ export default function DataSafetyPage() {
 
   useEffect(() => {
     activeUserIdRef.current = user?.id ?? null
+    return () => { activeUserIdRef.current = null }
   }, [user?.id])
 
-  const loadSyncProof = useCallback(async (uid: string, isCurrent?: () => boolean) => {
+  const loadSyncProof = useCallback(async (uid: string) => {
     const seq = ++proofSequence.current
-    const alive = () => seq === proofSequence.current && (isCurrent ? isCurrent() : activeUserIdRef.current === uid)
+    const alive = () => seq === proofSequence.current && activeUserIdRef.current === uid
     const remoteRequest = Promise.resolve(supabase.from('finance_sync_batches')
       .select('batch_id, created_at, result', { count: 'exact' }).eq('user_id', uid)
       .order('created_at', { ascending: false }).limit(8))
@@ -97,7 +98,6 @@ export default function DataSafetyPage() {
     setQueueState({ status: 'loading' })
     setBatchProof(null)
     setConfirmDismissId(null)
-    return () => { proofSequence.current++; activeUserIdRef.current = null }
   }, [user?.id])
 
   useEffect(() => {
