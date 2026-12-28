@@ -9,6 +9,7 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { useNativeAuth } from '@/contexts/NativeAuthContext'
 import { HmlEnvironmentBadge, isHmlRuntime } from '@/components/HmlEnvironmentBadge'
+import { isHmlAuthTarget, resolveAuthRedirect } from '@/lib/hmlAuthRedirect'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -27,6 +28,10 @@ export default function LoginPage() {
     setError('')
 
     try {
+      if (hml && !isHmlAuthTarget(process.env.NEXT_PUBLIC_SUPABASE_URL, Capacitor.isNativePlatform(), window.location.origin)) {
+        setError('Ambiente de autenticação HML inválido.')
+        return
+      }
       const normalizedEmail = email.trim().toLowerCase()
       if (!normalizedEmail || !password) {
         setError('Informe seu e-mail e sua senha.')
@@ -58,21 +63,24 @@ export default function LoginPage() {
   }
 
   async function handleGoogle() {
-    if (hml) return
+    if (loading || isProcessing) return
     setLoading(true)
     setError('')
     
     try {
       const isNative = Capacitor.isNativePlatform()
       
-      /*
-       * O fluxo nativo usa o navegador do sistema + PKCE.
-       * O retorno é capturado por useAuthDeepLink através
-       * do contrato exato dfl://callback.
-       */
-      const redirectUrl = isNative
-        ? 'dfl://callback'
-        : window.location.origin
+      const redirectUrl = resolveAuthRedirect({
+        hml,
+        native: isNative,
+        origin: window.location.origin,
+        supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      })
+      if (!redirectUrl) {
+        setError('Ambiente de autenticação HML inválido.')
+        setLoading(false)
+        return
+      }
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -171,15 +179,14 @@ export default function LoginPage() {
               )}
             </button>
 
-            {!hml && <>
-            <button
+            {!hml && <button
               type="button"
               disabled={loading || isProcessing}
               onClick={() => { setAuthMode(mode => mode === 'login' ? 'register' : 'login'); setError('') }}
               className="w-full rounded-2xl px-3 py-2 text-sm font-semibold text-teal-700 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 disabled:opacity-50 dark:text-teal-300"
             >
               {authMode === 'login' ? 'Primeiro acesso? Criar conta' : 'Já tenho conta. Entrar'}
-            </button>
+            </button>}
 
             <div className="flex items-center gap-3 py-3">
               <div className="flex-1 h-px bg-gray-200 dark:bg-slate-700" />
@@ -204,7 +211,6 @@ export default function LoginPage() {
               )}
               {loading || isProcessing ? 'Conectando...' : 'Google'}
             </button>
-            </>}
             {hml && <p className="text-sm text-gray-600 dark:text-gray-300 text-center">Use somente a conta de teste do ambiente de homologação.</p>}
           </div>
         </div>

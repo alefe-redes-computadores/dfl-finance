@@ -55,6 +55,18 @@ jobs:
             echo 'HML Supabase target missing or invalid'; exit 1;
           }
           test -n "$HML_ANON_KEY" || { echo 'HML public anon key missing'; exit 1; }
+          python3 - <<'PYTHON'
+          import base64, json, os
+          try:
+              parts = os.environ["HML_ANON_KEY"].split(".")
+              assert len(parts) == 3
+              payload = parts[1]
+              claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+              assert claims.get("role") == "anon"
+              assert claims.get("ref") == "lsjlbssmasghzrbfnlkl"
+          except Exception:
+              raise SystemExit("HML key must be the public anon JWT for the isolated project") from None
+          PYTHON
           test "$NEXT_PUBLIC_DFL_SERVER_ORIGIN" = 'https://dfl-finance-hml.vercel.app'
           test "$GITHUB_RUN_NUMBER" -gt 1084
           printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$HML_URL" "$HML_ANON_KEY" >> "$GITHUB_ENV"
