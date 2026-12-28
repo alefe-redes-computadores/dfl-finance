@@ -44,6 +44,8 @@ export type ScopedFinancialAnswer = {
   account?: string
   category?: string
   records?: ScopedRecord[]
+  /** All contributing states, separately from the competence-only Search list. */
+  sourceRecords?: ScopedRecord[]
 }
 
 const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -213,8 +215,13 @@ export function answerScopedFinancialQuestion(
     pendingAmount: q.metric === 'income' ? states.pending.income : states.pending.expense,
     realizedCount: states.realized.count, pendingCount: states.pending.count,
   }
+  const sourceRecords = states.rows.filter(tx => Boolean(tx.id)).map(tx => ({
+    id: tx.id!, label: (tx as ScopedTransaction).description || (q.metric === 'income' ? 'Receita' : 'Despesa'),
+    date: tx.date || '', amount: Number(tx.amount) || 0, status:states.realized.rows.includes(tx)?'done':'pending',
+    href: `/transactions/details?id=${encodeURIComponent(tx.id!)}`,
+  })).sort((a,b)=>b.date.localeCompare(a.date))
   if (!realized.length) return {
-    ...base, ...stateAmounts, state: 'no-data', account: account?.name, category: category?.name,
+    ...base, ...stateAmounts, sourceRecords, state: 'no-data', account: account?.name, category: category?.name,
     detail: states.pending.count ? `Há lançamentos pendentes em ${q.period.label}, sem valor por competência reconhecido.` : `Nenhum lançamento compatível disponível neste dispositivo em ${q.period.label}. Não confunda ausência local com total zero.`,
   }
   const flow = getFinancialFlowSummary(realized)
@@ -225,7 +232,7 @@ export function answerScopedFinancialQuestion(
     href: `/transactions/details?id=${encodeURIComponent(tx.id!)}`,
   })).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
   return {
-    state: 'ready', title, count: realized.length, amount, records, ...stateAmounts,
+    state: 'ready', title, count: realized.length, amount, records, sourceRecords, ...stateAmounts,
     category: category?.name, account: account?.name,
     detail: `${q.period.label} · competência e estados de pagamento do Extrato; não é saldo bancário.`,
   }

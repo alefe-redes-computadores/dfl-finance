@@ -129,6 +129,29 @@ export async function auditR15Terminal(browser, port, record, out) {
     assert.equal(cloudRequests,0)
     record('r19:certim-comparison-minimum-and-range-through-chat',true)
 
+    // Independent arithmetic from the seeded fixture (one realized expense
+    // 123.45, one pending 80, no income; never use the engine as oracle).
+    for(const [question,expected,excluded] of [
+      [`Qual percentual das despesas foi de Fornecedores em ${period}?`, /100%/, /203,45/],
+      [`Quanto gastei de 01/${period} a 02/${period}?`, /123,45/, /Comparação/],
+      [`Quanto recebi em ${previousPeriod} e quanto gastei em ${period}?`, /múltiplos temas/, /Comparação/],
+      [`Não quero receitas, apenas despesas em ${period}`, /123,45/, /Receitas realizadas/],
+      [`Quanto gastei com fornecedores em ${period}?`, /Fornecedores R15/, /9\.876,54/],
+    ]) {
+      const replies=page.locator('[data-message-role="assistant"]')
+      const before=await replies.count()
+      await field.fill(question);await field.press('Enter')
+      await replies.nth(before).waitFor()
+      const reply=await replies.nth(before).innerText()
+      assert.match(reply,expected);assert.doesNotMatch(reply,excluded)
+      if(question.startsWith('Quanto gastei com')) {
+        assert.match(reply,/Compra sintética R15/);assert.match(reply,/Pendente sintético R15/)
+      }
+    }
+    assert.equal(cloudRequests,0)
+    record('r20:independent-conversational-arithmetic-and-source-ui',true)
+
+
     await go('/home')
     await page.getByText(/2 lançamentos a mais nesta visão/).waitFor()
     await page.getByRole('button',{name:'Ocultar saldos'}).click()

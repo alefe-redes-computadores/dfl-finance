@@ -699,7 +699,12 @@ function AssistantChatContent() {
           if (localFallback.sourceItems && localFallback.sourceItems.length > 0) {
             lines.push('')
             lines.push('Origem dos valores (até 5 registros):')
-            for (const src of localFallback.sourceItems.slice(0, 5)) {
+            const unique = Array.from(new Map(localFallback.sourceItems.map(src => [src.id, src])).values())
+            // Show both states whenever they contribute evidence, even if the latest
+            // five records all have the same status.
+            const examples = [unique.find(src => src.status === 'done'), unique.find(src => src.status === 'pending')].filter((src): src is typeof unique[number] => Boolean(src))
+            const sample = [...examples, ...unique.filter(src => !examples.includes(src))].slice(0, 5)
+            for (const src of sample) {
               const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
               lines.push(`- ${dt} · ${src.description || 'Lançamento'}${src.status ? ` · ${src.status === 'pending' ? 'Pendente' : 'Realizado'}` : ''}: **${brl(src.amount)}**`)
             }
@@ -980,7 +985,7 @@ function AssistantChatContent() {
                   }`}
                 >
                   <div
-                    className={`min-w-0 max-w-[88%] break-words rounded-[24px] border px-4 py-3 shadow-sm ${
+                    className={`min-w-0 max-w-[88%] break-words [overflow-wrap:anywhere] rounded-[24px] border px-4 py-3 shadow-sm ${
                       message.role === 'user'
                         ? 'border-teal-600 bg-teal-600 text-white'
                         : 'border-gray-200/70 bg-white dark:border-slate-800 dark:bg-slate-900'

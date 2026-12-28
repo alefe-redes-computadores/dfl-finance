@@ -65,6 +65,18 @@ export default function DataSafetyPage() {
       .order('created_at', { ascending: false }).limit(8))
       .then(res => ({ok:!res.error,res}))
       .catch(() => ({ok:false,res:{data:null,count:null,error:new Error('network')}}))
+    const publishRemote = remoteRequest.then(remoteRes => {
+    if (!alive()) return
+    if (!remoteRes.ok || remoteRes.res.count == null) {
+      setBatchProof({ count: 0, items: [], error: 'Não foi possível consultar lotes no servidor agora.' })
+      return
+    }
+    setBatchProof({
+      count: remoteRes.res.count,
+      items: (remoteRes.res.data || []) as NonNullable<BatchProofState>['items'],
+      error: null,
+    })
+    })
     try {
       const [queue,dispRes] = await Promise.all([readQueueSnapshot(uid),readDispositionReceipts(uid)])
       if (alive()) setQueueState({status:'ready',items:queue.items,hasFinancialOutbox:queue.hasOutbox,outboxId:queue.outboxId,
@@ -72,17 +84,7 @@ export default function DataSafetyPage() {
     } catch {
       if (alive()) setQueueState({status:'error',error:'Não foi possível conferir a fila local e a caixa de saída financeira.'})
     }
-    const remoteRes = await remoteRequest
-    if (!alive()) return
-    if (!remoteRes.ok) {
-      setBatchProof({ count: 0, items: [], error: 'Não foi possível consultar lotes no servidor agora.' })
-      return
-    }
-    setBatchProof({
-      count: remoteRes.res.count ?? 0,
-      items: (remoteRes.res.data || []) as NonNullable<BatchProofState>['items'],
-      error: null,
-    })
+    await publishRemote
   }, [])
 
   useEffect(() => {
@@ -96,8 +98,8 @@ export default function DataSafetyPage() {
     setQueueState({ status: 'loading' })
     setBatchProof(null)
     setConfirmDismissId(null)
-    void loadSyncProof(user.id, () => active && activeUserIdRef.current === user.id)
-    return () => { active = false }
+    if (!pendingVerified) void loadSyncProof(user.id, () => active && activeUserIdRef.current === user.id)
+    return () => { active = false; activeUserIdRef.current = null }
   }, [user?.id, loadSyncProof])
 
   useEffect(() => {

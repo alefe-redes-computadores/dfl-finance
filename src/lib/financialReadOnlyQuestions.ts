@@ -373,6 +373,161 @@ export type CertimLocalFallbackResult = {
   sourceItems?: ReadOnlySourceItem[]
 }
 
+type CertimSpan = ReturnType<typeof monthAt>
+type CertimMetric = 'income' | 'expense'
+type CertimBasis = 'competence' | 'realized' | 'pending'
+type CertimSlice = { metric: CertimMetric; span: CertimSpan; category?: LocalNamedCategory }
+type CertimAnalyticsPlan =
+  | { operation: 'compare'; basis: CertimBasis; slices: [CertimSlice, CertimSlice] }
+  | { operation: 'percentage'; basis: CertimBasis; slice: CertimSlice }
+  | { operation: 'category'; basis: CertimBasis; slice: CertimSlice }
+  | { operation: 'rank'; basis: CertimBasis; slice: CertimSlice; direction: 'min' | 'max'; group: 'category' | 'transaction' }
+  | { operation: 'compound'; clauses: string[] }
+  | { operation: 'clarify'; reason: string }
+
+const words = (value:string) => fold(value).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()
+const categoryStop = new Set(['categoria','categorias','gastos','despesas','receitas','entradas','saidas','empresa','pessoal','conta','total','pagamento','geral','outros'])
+const categoryEquivalents: Record<string, string[]> = {
+  alimentacao: ['comida', 'refeicao', 'refeicoes'],
+  combustivel: ['gasolina','diesel','abastecimento'],
+}
+function categoryMentions(input:string, categories:readonly LocalNamedCategory[]) {
+  const phrase=' '+words(input)+' '
+  const candidates: {category:LocalNamedCategory; index:number; length:number; full:boolean}[]=[]
+  for(const category of categories) {
+    const label=words(category.name)
+    if(!label)continue
+    const exact=phrase.indexOf(' '+label+' ')
+    if(exact>=0){candidates.push({category,index:exact,length:label.length,full:true});continue}
+    for(const token of label.split(' ').filter(w=>w.length>=4&&!categoryStop.has(w))) {
+      for(const alias of [token,...(categoryEquivalents[token]||[])]) {
+        const index=phrase.indexOf(' '+alias+' ')
+        if(index>=0)candidates.push({category,index,length:alias.length,full:false})
+      }
+    }
+  }
+  // Longest complete name wins over overlapping aliases. Ambiguity at an
+  // identical mention is retained, never silently resolved to a cadastro.
+  const sorted=candidates.sort((a,b)=>a.index-b.index||Number(b.full)-Number(a.full)||b.length-a.length)
+  const visible=sorted.filter(x=>!sorted.some(y=>y.category.id!==x.category.id&&y.full&&y.index<=x.index&&y.index+y.length>=x.index+x.length&&(!x.full||y.length>x.length)))
+  const unique=visible.filter((item,i)=>visible.findIndex(x=>x.category.id===item.category.id)===i)
+  return {matches:unique,ambiguous:unique.some((a,i)=>unique.some((b,j)=>i!==j&&a.index===b.index))}
+}
+function analyticsMetric(input:string):CertimMetric|undefined {
+  const income=/\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(input)
+  const expense=/\b(?:gastei|gastos?|despesas?|saidas?)\b/.test(input)
+  return income===expense?undefined:income?'income':'expense'
+}
+function analyticsBasis(input:string):CertimBasis {
+  return /\b(?:pendentes?|em aberto|a pagar|nao pag[oa]s?)\b/.test(input)?'pending':
+    /\b(?:realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?)\b/.test(input)?'realized':'competence'
+}
+function scanCertimPeriods(input:string,ref:Date) {
+  const matches=Array.from(input.matchAll(new RegExp(MONTH_PERIOD_PATTERN,'g')))
+  const trailingYear=matches.length===2&&matches[1][0].match(/\b20\d{2}\b/)?.[0]
+  return matches.map(m=>({token:m[0],index:m.index!,end:m.index!+m[0].length,span:findCertimMonth(trailingYear&&new RegExp('^(?:'+MONTH_WORDS+')$').test(m[0])?m[0]+' de '+trailingYear:m[0],ref)}))
+}
+function rangeBetween(input:string, periods:ReturnType<typeof scanCertimPeriods>) {
+  if(periods.length!==2 || !periods[0].span || !periods[1].span)return null
+  const gap=input.slice(periods[0].end,periods[1].index).trim()
+  if(!/^(?:a|ate)$/.test(gap)&&!(gap==='e'&&/\bentre\s*$/.test(input.slice(0,periods[0].index))))return null
+  return {...periods[0].span,end:periods[1].span.end,periodLabel:periods[0].span.periodLabel+' a '+periods[1].span.periodLabel}
+}
+/** Compile independent, explicit operands before performing financial operations.
+ * This representation cannot invoke a write or calculate using returned prose. */
+function compileCertimAnalytics(input:string, categories:readonly LocalNamedCategory[], ref:Date):CertimAnalyticsPlan|null {
+  const comparison=/\b(?:compar\w*|versus|vs|diferenca|variacao|cresceu|caiu|aumentou|diminuiu)\b/.test(input)
+  const percentage=/\b(?:percentual|porcentagem|percentagem|participacao|representa)\b|%/.test(input)
+  const rank=/\b(?:maior|menor)\b/.test(input)||(/\b(?:qual|quais|onde)\b/.test(input)&&/\b(?:mais|menos)\b/.test(input))
+  const periods=scanCertimPeriods(input,ref), range=rangeBetween(input,periods)
+  const mentions=categoryMentions(input,categories)
+  const basis=analyticsBasis(input)
+  const metric=analyticsMetric(input)
+  const guarded=/\b(?:saldo|faturas?|cart(?:ao|oes)|projec\w*|previs\w*|a receber|contas?)\b/.test(input)
+  // Split only before a new financial question, never inside a category name,
+  // date range or comparison operand.
+  const clauses=input.split(/\s+(?:e|tambem|alem disso|bem como)\s+(?=(?:(?:qual|quanto|quais|mostre|me diga|compare|calcule)\b))|[;?]\s*/).filter(Boolean)
+  if(clauses.length>1 && clauses.every(x=>detectLocalFinancialIntentGuard(x,categories).topics.length>0 || /\bcompar\w*\b/.test(x))) {
+    const shared=range?'entre '+periods[0].token+' e '+periods[1].token:periods.length===1?periods[0].token:''
+    return {operation:'compound',clauses:clauses.map(x=>shared&&!findCertimMonth(x,ref)&&!detectLocalFinancialIntentGuard(x).wantsBalance?x+' em '+shared:x)}
+  }
+  if(guarded)return null
+  if(mentions.ambiguous && (comparison||percentage||/\b(?:com|categoria|da|do)\b/.test(input)))return {operation:'clarify',reason:'Há categorias com nomes compatíveis. Indique o nome completo para evitar misturar registros.'}
+  const span=range||periods[0]?.span||monthAt(ref.getFullYear(),ref.getMonth()+1)
+  if(comparison || (!range&&periods.length===2&&metric&&!detectLocalFinancialIntentGuard(input,categories).isCompound)) {
+    if(periods.length>2||mentions.matches.length>2||(!metric&&!/\b(?:receitas?|entradas?)\b/.test(input)))return {operation:'clarify',reason:'Indique dois valores comparáveis, com a mesma base e contexto.'}
+    if(/\b(?:pendentes?|em aberto|a pagar)\b/.test(input)&&/\b(?:realizad[oa]s?|quitad[oa]s?|liquidad[oa]s?)\b/.test(input))return {operation:'clarify',reason:'Não misture bases de pagamento; escolha realizado, pendente ou competência.'}
+    const [first,second]=mentions.matches.map(x=>x.category)
+    const [p1,p2]=periods.map(x=>x.span)
+    let slices:[CertimSlice,CertimSlice]|null=null
+    if(metric&&p1&&p2) {
+      slices=[{metric,span:p1,category:first},{metric,span:p2,category:second||first}]
+    } else if(metric&&first&&second) {
+      slices=[{metric,span,category:first},{metric,span,category:second}]
+    } else if(!metric&&/\b(?:receitas?|entradas?)\b/.test(input)&&/\b(?:despesas?|gastos?)\b/.test(input)) {
+      const incomeFirst=input.search(/\b(?:receitas?|entradas?)\b/)<input.search(/\b(?:despesas?|gastos?)\b/)
+      slices=[{metric:incomeFirst?'income':'expense',span:p1||span,category:first},{metric:incomeFirst?'expense':'income',span:p2||span,category:second}]
+    }
+    if(!slices)return null
+    if(slices[0].metric===slices[1].metric&&slices[0].span.start===slices[1].span.start&&slices[0].span.end===slices[1].span.end&&slices[0].category?.id===slices[1].category?.id)return {operation:'clarify',reason:'Os dois critérios são iguais. Informe outro período, categoria ou métrica.'}
+    return {operation:'compare',basis,slices}
+  }
+  if(rank&&metric&&(!/\b(?:e|ou)\s+(?:quanto|qual|receitas?|despesas?|saldo)\b/.test(input))) {
+    const group=/\bcategorias?\b|\bonde\b/.test(input)?'category':'transaction'
+    return {operation:'rank',basis,slice:{metric,span,category:mentions.matches[0]?.category},direction:/\b(?:menor|menos)\b/.test(input)?'min':'max',group}
+  }
+  if(percentage&&metric&&mentions.matches.length===1)return {operation:'percentage',basis,slice:{metric,span,category:mentions.matches[0].category}}
+  if(metric&&range&&mentions.matches.length<=1)return {operation:'category',basis,slice:{metric,span,category:mentions.matches[0]?.category}}
+  if(metric&&mentions.matches.length===1&&!mentions.matches[0].full&&/\b(?:com|categoria|da|do|de)\b/.test(input))return {operation:'category',basis,slice:{metric,span,category:mentions.matches[0].category}}
+  return null
+}
+
+function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<typeof solveCertimLocalFallback>[1]):CertimLocalFallbackResult|null {
+  const ctx=params.context==='dfl'?'Empresa':'Pessoal'
+  const brl=(v:number)=>'R$ '+(v/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})
+  const pct=(v:number)=>v.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%'
+  if(plan.operation==='clarify')return {title:'Consulta precisa de critérios',lines:[plan.reason,'Nenhum valor foi presumido.']}
+  if(plan.operation==='compound'){
+    const results=plan.clauses.map(q=>solveCertimLocalFallback(q,params))
+    if(results.some(x=>!x))return {title:'Consulta composta incompleta',lines:['Não consegui interpretar todos os temas com segurança.'] }
+    return {title:'Consultas com múltiplos temas ('+ctx+')',lines:results.flatMap(r=>['**'+r!.title+'**',...r!.lines,'']),sourceItems:results.flatMap(r=>r?.sourceItems||[])}
+  }
+  const basisLabel=plan.basis==='competence'?'competência reconhecida':plan.basis==='pending'?'pendente':'realizado'
+  const getStates=(slice:CertimSlice)=>getFinancialStateBreakdown(params.transactions.filter(tx=>slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx)),{context:params.context,start:slice.span.start,end:slice.span.end,categoryId:slice.category?.id,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})
+  const values=(slice:CertimSlice)=>{const states=getStates(slice);const cents=(row:typeof states.competence)=>Math.round((slice.metric==='income'?row.income:row.expense)*100);return {states,cents:cents(states[plan.basis]),realized:cents(states.realized),pending:cents(states.pending)}}
+  const proof=(slice:CertimSlice,selected=false)=>{const states=getStates(slice);const rows=selected?states[plan.basis].rows:states.rows;return rows.map(tx=>({id:tx.id,date:tx.date||undefined,description:(tx as any).description,amount:Number(tx.amount)||0,status:states.realized.rows.includes(tx)?'done':'pending'}))}
+  const footer='Fonte: Extrato local · '+basisLabel+'. Ausência de registros locais não confirma ausência no servidor.'
+  const basisNote='A competência reconhecida inclui compras no cartão ainda não baixadas; pendências fora do cartão não integram essa base. Realizado e pendente são estados, não parcelas para somar à competência.'
+  if(plan.operation==='compare'){
+    const [a,b]=plan.slices.map(values), diff=b.cents-a.cents
+    return {title:'Comparação ('+ctx+' · '+basisLabel+')',lines:[
+      ...plan.slices.flatMap((slice,i)=>{const v=i?b:a;return [(slice.category?.name|| (slice.metric==='income'?'Receitas':'Despesas'))+' · '+slice.span.periodLabel+': **'+brl(v.cents)+'** ('+v.states[plan.basis].count+' lançamento(s) local(is)).',...(plan.basis==='competence'?['Realizado: '+brl(v.realized)+' · pendente: '+brl(v.pending)+'.']:[])]}),
+      'Diferença (segundo − primeiro): **'+brl(diff)+'**.',
+      ...(a.cents>0?['Variação sobre a primeira base: '+pct(diff/a.cents*100)+'.']:['Variação percentual indisponível quando a primeira base é zero.']),
+      ...(plan.basis==='competence'?[basisNote]:[]),footer],sourceItems:plan.slices.flatMap(slice=>proof(slice,plan.basis!=='competence'))}
+  }
+  const {slice}=plan, v=values(slice)
+  const titleSuffix=' ('+ctx+' · '+slice.span.periodLabel+')'
+  const statesLine=(slice.metric==='income'?'Receitas realizadas: ':'Despesas realizadas: ')+'**'+brl(v.realized)+'** · pendentes: **'+brl(v.pending)+'**.'
+  if(plan.operation==='percentage'){
+    const total=values({...slice,category:undefined}).cents
+    return {title:'Participação percentual'+titleSuffix,lines:[slice.category!.name+': **'+brl(v.cents)+'** de **'+brl(total)+'** ('+basisLabel+').',total>0?'Participação: **'+pct(v.cents/total*100)+'**.':'Percentual indisponível: base total zero.',statesLine,footer],sourceItems:proof(slice,plan.basis!=='competence')}
+  }
+  if(plan.operation==='category')return {title:(slice.metric==='income'?'Receitas':'Despesas')+(slice.category?' em '+slice.category.name:' do período')+titleSuffix,lines:[statesLine,(plan.basis==='competence'?'Total por competência: ':'Filtro '+basisLabel+': ')+'**'+brl(v.cents)+'**.',footer],sourceItems:proof(slice,plan.basis!=='competence')}
+  const groups=new Map<string,{name:string;cents:number;rows:FinancialTransactionLike[]}>()
+  for(const row of v.states[plan.basis].rows){
+    const key=plan.group==='category'?row.category_id||'':row.id||'row-'+groups.size
+    const categoryName=params.categories.find(c=>c.id===row.category_id)?.name
+    const name=plan.group==='category'?categoryName||'Sem categoria':[(row as any).description||'Lançamento',categoryName].filter(Boolean).join(' · ')
+    const group=groups.get(key)||{name,cents:0,rows:[] as FinancialTransactionLike[]};group.cents+=Math.round(Number(row.amount||0)*100);group.rows.push(row);groups.set(key,group)
+  }
+  const ranked=Array.from(groups.values()).sort((a,b)=>(plan.direction==='min'?1:-1)*(a.cents-b.cents))
+  const leader=ranked[0], label=(plan.direction==='min'?'Menor':'Maior')+(plan.group==='category'?' categoria':' lançamento')
+  return {title:(plan.group==='category'?'Gastos por categoria':'Lançamento de destaque')+titleSuffix,lines:[
+    ...(leader?[label+' · '+basisLabel+': **'+ranked.filter(x=>x.cents===leader.cents).map(x=>x.name+' · '+brl(x.cents)).join(' e ')+'**.']:['Não há lançamento compatível com o estado e período.']),
+    statesLine,'Total na base '+basisLabel+': **'+brl(v.cents)+'**.',footer],sourceItems:proof(slice,plan.basis!=='competence')}
+}
+
 /** GF13: autoridade local determinística para perguntas naturais que fogem do regex estrito R430.
  * Nunca fabrica números e nunca empurra saldo/fatura/categoria/projeção para o Gemini. */
 export function solveCertimLocalFallback(
@@ -403,11 +558,7 @@ export function solveCertimLocalFallback(
   const spans = periodTokens.map(token => findCertimMonth(token,ref))
   if (spans.some(span => !span)) return {title:'Período inválido',lines:['Uma das datas não é válida. Nenhum total foi presumido.']}
   const periods = spans.filter((span): span is NonNullable<typeof span> => span !== null)
-  const isRange = periods.length === 2 && /\b(?:entre|desde|de)\b.*\b(?:ate|a|e)\b/.test(normalized) &&
-    (/\b(?:entre|desde|ate)\b/.test(normalized) || /\d\s+a\s+\d/.test(normalized)) &&
-    !/\b(?:compar|versus|diferen[cç]a)\w*/.test(normalized)
-  const range = isRange ? {start:periods[0].start,end:periods[1].end,month:periods[0].month,
-    periodLabel: periods[0].periodLabel+' a '+periods[1].periodLabel} : null
+  const range = !/\b(?:compar|versus|diferen[cç]a)\w*/.test(normalized) ? rangeBetween(normalized,scanCertimPeriods(normalized,ref)) : null
   if (range && range.start > range.end) return {title:'Intervalo inválido',lines:['A data inicial é posterior à final. Nenhum total foi presumido.']}
   const requestedState = /\b(?:pendentes?|em aberto|a pagar|nao pag[oa]s?)\b/.test(normalized) ? 'pending' :
     /\b(?:realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?)\b/.test(normalized) ? 'realized' : null
@@ -427,7 +578,7 @@ export function solveCertimLocalFallback(
     const selected = requestedState ? states[requestedState] : null
     if (selected) lines.unshift('Filtro '+stateLabel+': **'+brl(kind === 'income' ? selected.income : kind === 'flow' ? selected.income-selected.expense : selected.expense)+'** ('+selected.count+' lançamento(s)).')
     return { lines: [...lines, 'Fonte: Extrato local, período e contexto acima. Pendente não é quitado; previsão é consultada separadamente.'],
-      sourceItems: (selected?.rows || states.rows).slice(0,8).map(tx => ({id:tx.id, date:tx.date || undefined, description:(tx as any).description, amount:Number(tx.amount)||0, status:states.realized.rows.includes(tx) ? 'done' : 'pending'})),
+      sourceItems: (selected?.rows || states.rows).map(tx => ({id:tx.id, date:tx.date || undefined, description:(tx as any).description, amount:Number(tx.amount)||0, status:states.realized.rows.includes(tx) ? 'done' : 'pending'})),
       states }
   }
 
@@ -435,57 +586,16 @@ export function solveCertimLocalFallback(
   if (explicitContext && (/^(empresa|dfl|pj)$/.test(explicitContext) ? 'dfl' : 'personal') !== params.context) {
     return { title: 'Contexto diferente', lines: ['Alterne para o contexto solicitado antes de consultar seus dados. Nenhum valor do outro contexto foi usado.'] }
   }
+  const plan=compileCertimAnalytics(normalized,params.categories,ref)
+  if(plan) return executeCertimAnalytics(plan,params)
   const intent = detectLocalFinancialIntentGuard(input, params.categories)
   const { wantsBalance, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
 
-  // Comparison is an operation over comparable slices, not a competing keyword.
-  // Every operand uses the same financial authority, state and context.
-  const comparison = /\b(?:compar\w*|versus|vs|diferenca|variacao|cresceu|caiu|aumentou|diminuiu)\b/.test(normalized)
-  const categoryWords = (value:string) => ' '+fold(value).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()+' '
-  const namedCategories = params.categories.filter(c=>c.name && categoryWords(normalized).includes(categoryWords(c.name)))
-    .sort((a,b)=>categoryWords(normalized).indexOf(categoryWords(a.name))-categoryWords(normalized).indexOf(categoryWords(b.name)))
-  const hasExpense = /\b(?:gastei|gasto|gastos|despesa|despesas|saidas)\b/.test(normalized)
-  const hasIncome = /\b(?:recebi|ganhei|receitas?|entradas?)\b/.test(normalized)
-  if (comparison || (!isRange && periods.length > 1 && !intent.isCompound && (hasExpense || hasIncome))) {
-    if (wantsBalance || wantsCards || wantsProjection || /\bconta\b/.test(normalized) || periods.length > 2 ||
-        (/\b(?:pendentes?|em aberto|a pagar|nao pag[oa]s?)\b/.test(normalized) && /\b(?:realizad[oa]s?|quitad[oa]s?|liquidad[oa]s?)\b/.test(normalized)) ||
-        (namedCategories.length > 1 && periods.length > 1) || (hasIncome && hasExpense && periods.length > 1))
-      return {title:'Comparação precisa de critérios',lines:['Indique dois valores comparáveis, com a mesma base e contexto. Não presumi uma comparação entre bases diferentes.']}
-    const metric = hasIncome && !hasExpense ? 'income' : 'expense'
-    const basis = requestedState || 'competence'
-    const basisLabel=basis==='competence'?'competência reconhecida':basis==='pending'?'pendente':'realizado'
-    const slices: {label:string;span:ReturnType<typeof monthAt>;id?:string;metric:'income'|'expense'}[]=[]
-    if (periods.length===2) {
-      for(const span of periods) slices.push({label:span.periodLabel,span,id:namedCategories[0]?.id,metric})
-    } else if (namedCategories.length===2) {
-      for(const category of namedCategories) slices.push({label:category.name,span:resolveExplicitSpan(),id:category.id,metric})
-    } else if(hasIncome && hasExpense) {
-      slices.push({label:'Receitas',span:resolveExplicitSpan(),metric:'income'},{label:'Despesas',span:resolveExplicitSpan(),metric:'expense'})
-    }
-    if(slices.length!==2 || (!hasIncome&&!hasExpense) || new Set(namedCategories.map(c=>fold(c.name))).size!==namedCategories.length) {
-      return {title:'Comparação precisa de critérios',lines:['Informe os dois períodos ou categorias e a métrica desejada. Nenhum valor foi presumido.']}
-    }
-    if(wantsCategory && !namedCategories.length && /\bcategoria\b|\b(?:gastos?|despesas?|gastei)\s+(?:com|da|do)\s+[a-z]/.test(normalized.replace(new RegExp(MONTH_PERIOD_PATTERN,'g'),' ').replace(/\s+(?:com|de|em|no|e|a)\s*$/,''))) return {title:'Categoria não identificada',lines:['Informe a categoria cadastrada antes da comparação.']}
-    const values=slices.map(slice=>{
-      const states=getFinancialStateBreakdown(params.transactions.filter(tx=>slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx)),
-        {context:params.context,start:slice.span.start,end:slice.span.end,categoryId:slice.id,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})
-      const state=states[basis]
-      const cents=(row:typeof state)=>Math.round((slice.metric==='income'?row.income:row.expense)*100)
-      return {...slice,cents:cents(state),count:state.count,realized:cents(states.realized),pending:cents(states.pending)}
-    })
-    const [a,b]=values
-    const difference=b.cents-a.cents
-    return {title:'Comparação ('+ctxLabel+' · '+basisLabel+')',lines:[
-      ...values.flatMap(v=>[(v.label===v.span.periodLabel?v.label:v.label+' · '+v.span.periodLabel)+': **'+brl(v.cents/100)+'** ('+v.count+' lançamento(s) local(is)).',
-        ...(basis==='competence'?['Realizado: '+brl(v.realized/100)+' · pendente: '+brl(v.pending/100)+'.']:[])]),
-      'Diferença (segundo − primeiro): **'+brl(difference/100)+'**.',
-      ...(a.cents>0?['Variação sobre a primeira base: '+(difference/a.cents*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%.']:['Variação percentual indisponível quando a primeira base é zero.']),
-      ...(basis==='competence'?['A competência reconhecida inclui compras no cartão ainda não baixadas; pendências fora do cartão não integram essa base. Realizado e pendente são estados, não parcelas para somar à competência.']:[]),
-      'Fonte: Extrato local · '+basisLabel+'. Ausência de registros locais não confirma ausência no servidor.'
-    ]}
-  }
-  // A list of named categories without explicit comparison must not choose the first.
-  if(namedCategories.length>1 && wantsCategory) return {title:'Categorias solicitadas',lines:['Identifiquei '+namedCategories.map(c=>c.name).join(' e ')+'. Informe se deseja comparar as categorias ou consultar uma delas; não escolhi uma arbitrariamente.']}
+  // Unsupported comparison criteria never fall into a single-metric answer.
+  if (/\b(?:compar\w*|versus|vs|diferenca|variacao|cresceu|caiu|aumentou|diminuiu)\b/.test(normalized))
+    return {title:'Comparação precisa de critérios',lines:['Informe dois critérios comparáveis, com período, métrica e contexto claros. Nenhum valor foi presumido.']}
+  const namedCategories=categoryMentions(normalized,params.categories).matches.map(x=>x.category)
+  if(namedCategories.length>1&&wantsCategory)return {title:'Categorias solicitadas',lines:['Identifiquei '+namedCategories.map(x=>x.name).join(' e ')+'. Indique se deseja comparar as categorias ou consultar cada uma.']}
   // Preserve the individual periods in explicit clauses. Never collapse different metrics
   // into one number or silently assign an ambiguous period to another clause.
   if (intent.isCompound) {
@@ -551,7 +661,7 @@ export function solveCertimLocalFallback(
     return {title,lines:[...labels,answer.detail,...(answer.realizedAmount === undefined ? [] : [
       `Realizado: **${brl(answer.realizedAmount)}** · pendente: **${brl(answer.pendingAmount || 0)}**.`,
       ...(answer.amount === undefined ? [] : [`Por competência: **${brl(answer.amount)}**.`])
-    ])],sourceItems:answer.records?.map(item=>({id:item.id,description:item.label,date:item.date,amount:item.amount,status:item.status}))}
+    ])],sourceItems:(answer.sourceRecords||answer.records)?.map(item=>({id:item.id,description:item.label,date:item.date,amount:item.amount,status:item.status}))}
   }
   if (/\b(?:na|pela|da) conta\b/.test(normalized) && (intent.wantsExpense || intent.wantsIncome || intent.wantsCategory)) {
     return {title:'Consulta por conta',lines:['Não identifiquei com segurança o nome da conta e o período. Informe a conta e um período válido; não somei outras contas.']}
@@ -814,8 +924,14 @@ export function replayCertimContinuation(input: string, priorTurns: readonly str
 }
 
 export function expandCertimContinuation(input: string, previous: string | undefined, reference = new Date()): string {
-  if (!previous) return input
   const normalized = fold(input)
+  // Explicit replacement is not a follow-up to the excluded clause.
+  const replacement = normalized.match(/^(?:nao(?: quero| preciso| pedi)?|corrigindo|na verdade)\s+.+?(?:[,;]\s*|\s+)(?:apenas|somente|so|e sim|mas)\s+(.+)$/)
+  if(replacement) {
+    const selected=replacement[1]
+    return findCertimMonth(selected,reference)||!previous?selected:expandCertimContinuation('na verdade '+selected,previous,reference)
+  }
+  if(!previous)return input
   const priorMonth = findCertimMonth(previous, reference)
   const priorPeriods = fold(previous).match(new RegExp(MONTH_PERIOD_PATTERN,'g')) || []
   const corrected = normalized.match(/^(?:na verdade|corrigindo|nao(?:,| quero)?|quis dizer|eu quis dizer)\s*[, ]*\s*(?:quero (?:ver )?)?(?:as |os |o |a )?(.+)$/)
@@ -827,7 +943,7 @@ export function expandCertimContinuation(input: string, previous: string | undef
   if ((corrected || /^e\s+/.test(normalized)) && currentIntent.topics.length && !findCertimMonth(candidate, reference)) {
     const metric = currentIntent.topics.length === 1 && !currentIntent.wantsTopCategory && !currentIntent.wantsCategory && !/\b(?:maior|menor|mais|menos|compar\w*)\b/.test(candidate) ? currentIntent.wantsIncome ? 'quanto recebi' : currentIntent.wantsExpense ? 'quanto gastei' : currentIntent.wantsTopCategory ? 'gastos por categoria' : null : null
     const topic = metric || candidate
-    const suffix = priorPeriods.length > 1 ? (/\b(?:entre|desde|ate)\b/.test(fold(previous)) && !/\bcompar\w*\b/.test(fold(previous)) ? 'entre '+priorPeriods.join(' e ') : priorPeriods.join(' e ')) : priorMonth ? priorMonth.start === `${priorMonth.month}-01` && priorMonth.end === monthAt(Number(priorMonth.month.slice(0,4)),Number(priorMonth.month.slice(5))).end ? priorMonth.month.split('-').reverse().join('/') : priorMonth.token : ''
+    const suffix = priorPeriods.length > 1 && /\bcompar\w*\b/.test(fold(previous)) ? '' : priorPeriods.length > 1 ? (/\b(?:entre|desde|ate)\b/.test(fold(previous)) && !/\bcompar\w*\b/.test(fold(previous)) ? 'entre '+priorPeriods.join(' e ') : priorPeriods.join(' e ')) : priorMonth ? priorMonth.start === `${priorMonth.month}-01` && priorMonth.end === monthAt(Number(priorMonth.month.slice(0,4)),Number(priorMonth.month.slice(5))).end ? priorMonth.month.split('-').reverse().join('/') : priorMonth.token : ''
     return suffix && !currentIntent.wantsBalance ? `${topic} em ${suffix}` : topic
   }
   const singleMonth = findCertimMonth(candidate, reference)
