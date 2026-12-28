@@ -1,5 +1,6 @@
 name: DFL Finance - WhatsApp owner pilot isolated laboratory
 on:
+  workflow_call:
   pull_request:
     paths:
       - 'supabase/functions/whatsapp-access/**'

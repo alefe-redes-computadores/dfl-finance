@@ -43,6 +43,16 @@ jobs:
       - name: Freeze main and backend ownership
         shell: bash
         run: |
+          # PRs retain the original head-ref fence. Manual runs must also be
+          # bound to an explicitly authorized branch, never a tag or main.
+          authorized_head="${GITHUB_HEAD_REF:-}"
+          if [[ "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" ]]; then
+            if [[ "${GITHUB_REF_TYPE:-}" != "branch" || "${GITHUB_REF_NAME:-}" != "finance/gold-360-evolution-20261224" ]]; then
+              echo "Finance GOLD: manual certification restricted to the authorized GOLD 360 branch"
+              exit 1
+            fi
+            authorized_head="$GITHUB_REF_NAME"
+          fi
           git diff --check origin/main...HEAD
           git diff --name-only origin/main...HEAD > /tmp/finance-gold-changed.txt
           echo "Changed files:"
@@ -54,13 +64,13 @@ jobs:
               src/lib/syncEngine.ts) ;;
               src/app/api/ocr-receipt/route.ts) ;;
               supabase/functions/_shared/whatsappAccessPolicy.ts|supabase/functions/whatsapp-access/index.ts|supabase/functions/whatsapp-webhook/index.ts|supabase/migrations/20261210191525_finance_whatsapp_client_readonly_integrity_r474.sql|supabase/migrations/20261211155806_finance_whatsapp_verified_access_gold_w01_w04.sql)
-                if [[ "${GITHUB_HEAD_REF:-}" != "engineering/whatsapp-verified-access-gold-20261210" ]]; then
+                if [[ "${authorized_head}" != "engineering/whatsapp-verified-access-gold-20261210" ]]; then
                   echo "Finance GOLD: WhatsApp exception restricted to authorized pilot branch"
                   exit 1
                 fi
                 ;;
               supabase/hml/09_hml_v84_atomic_batch_delta.sql|supabase/hml/10_hml_fix_seed_context_dfl_personal.sql|supabase/hml/11_hml_schema_column_parity_delta.sql|supabase/hml/12_hml_fix_subscriptions_due_day_null.sql|supabase/hml/MIGRATION_CLASSIFICATION.md|supabase/hml/hml_16_tables_columns.json)
-                if [[ "${GITHUB_HEAD_REF:-}" != "finance/gold-360-evolution-20261224" ]]; then
+                if [[ "${authorized_head}" != "finance/gold-360-evolution-20261224" ]]; then
                   echo "Finance GOLD: HML artifact exception restricted to authorized GOLD 360 branch"
                   exit 1
                 fi
@@ -76,7 +86,7 @@ jobs:
                 fi
                 ;;
               src/lib/db.ts)
-                if [[ "${GITHUB_HEAD_REF:-}" != "finance/gold-360-evolution-20261224" ]]; then
+                if [[ "${authorized_head}" != "finance/gold-360-evolution-20261224" ]]; then
                   echo "Finance GOLD: DFLFinanceDB v8 exception restricted to authorized GOLD 360 branch"
                   exit 1
                 fi
@@ -88,7 +98,7 @@ jobs:
               src/app/api/assistant/chat/route.ts)
                 # R16 authorizes only credential-free capability discovery. The existing
                 # authenticated POST, provider invocation and CORS contract remain frozen.
-                if [[ "${GITHUB_HEAD_REF:-}" != "finance/gold-360-evolution-20261224" ]]; then
+                if [[ "${authorized_head}" != "finance/gold-360-evolution-20261224" ]]; then
                   echo "Finance GOLD: Certim capability exception restricted to GOLD 360"
                   exit 1
                 fi
@@ -192,3 +202,9 @@ jobs:
           if-no-files-found: warn
       - name: Production-shaped build with dummy lab-only origins
         run: npm run build
+
+  # The existing WhatsApp isolated contract workflow is also required when
+  # PR synchronize was not emitted by the GitHub writer. No real provider or DB.
+  manual-whatsapp-contract:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/finance/gold-360-evolution-20261224'
+    uses: ./.github/workflows/whatsapp-owner-pilot.yml
