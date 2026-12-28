@@ -58,12 +58,12 @@ for (const name of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
 `)
 
 }
-fs.writeFileSync('android/app/src/main/res/values/dfl_finance_brand.xml', '<?xml version="1.0" encoding="utf-8"?><resources><color name="dfl_finance_launcher_background">#F7F6F2</color><color name="dfl_finance_splash_background">#0E151B</color><color name="dfl_finance_notification_color">#0F766E</color></resources>\n')
+fs.writeFileSync('android/app/src/main/res/values/dfl_finance_brand.xml', '<?xml version="1.0" encoding="utf-8"?><resources><color name="dfl_finance_launcher_background">#F5F3ED</color><color name="dfl_finance_splash_background">#0E151B</color><color name="dfl_finance_notification_color">#20C77A</color></resources>\n')
 const stylesPath = 'android/app/src/main/res/values/styles.xml'
 const styles = fs.readFileSync(stylesPath, 'utf8')
 const launchTheme = '<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">'
 if (!styles.includes(launchTheme)) throw new Error('Tema de splash Android não encontrado')
 if (!styles.includes('windowSplashScreenAnimatedIcon')) {
-  fs.writeFileSync(stylesPath, styles.replace(launchTheme, launchTheme + '\n        <item name="windowSplashScreenBackground">@color/dfl_finance_splash_background</item>\n        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>'))
+  fs.writeFileSync(stylesPath, styles.replace(launchTheme, launchTheme + '\n        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>'))
 }
 console.log('Finance R06: large notification icon and adaptive monochrome restored.')
