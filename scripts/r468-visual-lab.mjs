@@ -96,7 +96,7 @@ async function go(page, port, route) {
 async function auditR470Viewport(page, route, suffix) {
   // A rota pode concluir domcontentloaded antes de Suspense/IndexedDB pintar a tela.
   // Aguarda um filho real na superfície, sem transformar estado vazio temporário em aprovação.
-  await page.locator('.app-page > .page-transition > :first-child')
+  await page.locator('.app-page > .page-transition > :first-child:not([data-financial-privacy-surface]):not([data-finance-route-loading])')
     .waitFor({ state: 'attached', timeout: 30000 })
   const metrics = await page.evaluate(() => {
     const shell = document.querySelector('.app-page')
@@ -187,13 +187,19 @@ async function auditR470Viewport(page, route, suffix) {
 // Sample the initial painted frames as well as the settled route.
 async function auditCenteredRouteWidth(page, route, suffix) {
   const label = 'candidate:r473:route-width:' + route + ':' + suffix
-  const selector = '.app-page > .page-transition > :only-child.mx-auto:is(.max-w-md,.max-w-lg,.max-w-xl,.max-w-2xl)'
+  const selector = '.app-page > .page-transition > :only-child.mx-auto:is(.max-w-md,.max-w-lg,.max-w-xl,.max-w-2xl):not([data-financial-privacy-surface]):not([data-finance-route-loading])'
   if (route === '/more') await page.getByRole('navigation', { name: 'Atalhos frequentes' }).waitFor({ state: 'visible' })
   if (route === '/conciliation') await page.getByRole('heading', { name: 'Inbox financeira' }).waitFor({ state: 'visible' })
-  await page.locator(selector).waitFor({ state: 'visible', timeout: 30000 })
-  const width = await page.locator(selector).evaluate(root => {
+  // Measure the actual financial route, not the fail-closed privacy screen.
+  // Query and measure in one browser task so React cannot detach the selected
+  // node between waitFor and evaluate. Geometry violations still fail below.
+  const handle = await page.waitForFunction(selector => {
+    const root = document.querySelector(selector)
+    if (!(root instanceof HTMLElement) || !root.isConnected) return false
     const host = root.parentElement
+    if (!(host instanceof HTMLElement)) return false
     const rect = root.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return false
     const hostRect = host.getBoundingClientRect()
     const cap = parseFloat(getComputedStyle(root).maxWidth)
     return {
@@ -202,7 +208,9 @@ async function auditCenteredRouteWidth(page, route, suffix) {
       viewport: innerWidth, documentWidth: document.documentElement.scrollWidth,
       frames: window.__r473WidthFrames || null,
     }
-  })
+  }, selector, { timeout: 30000 })
+  const width = await handle.jsonValue()
+  await handle.dispose()
   record(label + ':settled', Number.isFinite(width.expected) &&
     Math.abs(width.actual - width.expected) <= 2 &&
     Math.abs(width.left - width.right) <= 2 &&

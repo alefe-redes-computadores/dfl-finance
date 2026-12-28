@@ -39,7 +39,7 @@ export function FinancialPrivacySurface({pathname,children}:{pathname:string;chi
   const privacy=useFinancialPrivacy(),router=useRouter()
   if(!privacy.hidden||pathname==='/more')return <>{children}</>
   const title=ROUTES[pathname.split('/')[1]]||'Finance'
-  return <main className="mx-auto w-full max-w-md px-5 pb-8 pt-6" aria-label={title}>
+  return <main data-financial-privacy-surface="true" className="mx-auto w-full max-w-md px-5 pb-8 pt-6" aria-label={title}>
     <div className="flex items-center gap-3">
       <button type="button" onClick={()=>router.back()} className="rounded-xl p-2 text-slate-600 dark:text-slate-300" aria-label="Voltar"><ArrowLeft size={21}/></button>
       <h1 className="text-xl font-semibold text-slate-900 dark:text-white">{title}</h1>
