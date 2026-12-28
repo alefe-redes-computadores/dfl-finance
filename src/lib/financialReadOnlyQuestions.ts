@@ -453,7 +453,7 @@ export function solveCertimLocalFallback(
       return {title:'Comparação precisa de critérios',lines:['Indique dois valores comparáveis, com a mesma base e contexto. Não presumi uma comparação entre bases diferentes.']}
     const metric = hasIncome && !hasExpense ? 'income' : 'expense'
     const basis = requestedState || 'competence'
-    const basisLabel=basis==='competence'?'competência':basis==='pending'?'pendente':'realizado'
+    const basisLabel=basis==='competence'?'competência reconhecida':basis==='pending'?'pendente':'realizado'
     const slices: {label:string;span:ReturnType<typeof monthAt>;id?:string;metric:'income'|'expense'}[]=[]
     if (periods.length===2) {
       for(const span of periods) slices.push({label:span.periodLabel,span,id:namedCategories[0]?.id,metric})
@@ -467,16 +467,20 @@ export function solveCertimLocalFallback(
     }
     if(wantsCategory && !namedCategories.length && /\bcategoria\b|\b(?:gastos?|despesas?|gastei)\s+(?:com|da|do)\s+[a-z]/.test(normalized.replace(new RegExp(MONTH_PERIOD_PATTERN,'g'),' ').replace(/\s+(?:com|de|em|no|e|a)\s*$/,''))) return {title:'Categoria não identificada',lines:['Informe a categoria cadastrada antes da comparação.']}
     const values=slices.map(slice=>{
-      const state=getFinancialStateBreakdown(params.transactions.filter(tx=>slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx)),
-        {context:params.context,start:slice.span.start,end:slice.span.end,categoryId:slice.id,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})[basis]
-      return {...slice,cents:Math.round((slice.metric==='income'?state.income:state.expense)*100),count:state.count}
+      const states=getFinancialStateBreakdown(params.transactions.filter(tx=>slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx)),
+        {context:params.context,start:slice.span.start,end:slice.span.end,categoryId:slice.id,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})
+      const state=states[basis]
+      const cents=(row:typeof state)=>Math.round((slice.metric==='income'?row.income:row.expense)*100)
+      return {...slice,cents:cents(state),count:state.count,realized:cents(states.realized),pending:cents(states.pending)}
     })
     const [a,b]=values
     const difference=b.cents-a.cents
     return {title:'Comparação ('+ctxLabel+' · '+basisLabel+')',lines:[
-      ...values.map(v=>v.label+' · '+v.span.periodLabel+': **'+brl(v.cents/100)+'** ('+v.count+' lançamento(s) local(is)).'),
+      ...values.flatMap(v=>[(v.label===v.span.periodLabel?v.label:v.label+' · '+v.span.periodLabel)+': **'+brl(v.cents/100)+'** ('+v.count+' lançamento(s) local(is)).',
+        ...(basis==='competence'?['Realizado: '+brl(v.realized/100)+' · pendente: '+brl(v.pending/100)+'.']:[])]),
       'Diferença (segundo − primeiro): **'+brl(difference/100)+'**.',
       ...(a.cents>0?['Variação sobre a primeira base: '+(difference/a.cents*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%.']:['Variação percentual indisponível quando a primeira base é zero.']),
+      ...(basis==='competence'?['A competência reconhecida inclui compras no cartão ainda não baixadas; pendências fora do cartão não integram essa base. Realizado e pendente são estados, não parcelas para somar à competência.']:[]),
       'Fonte: Extrato local · '+basisLabel+'. Ausência de registros locais não confirma ausência no servidor.'
     ]}
   }

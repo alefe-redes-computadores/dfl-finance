@@ -41,3 +41,18 @@ it('preserva ordem textual da comparação, independente da ordem do cadastro',(
 it('não mistura bases de estado numa comparação',()=>{
  expect(answer('compare despesas realizadas de novembro de 2026 com despesas pendentes de dezembro de 2026')).toMatch(/precisa de critérios/)
 })
+
+it('reconcilia competência reconhecida, realizado e pendente sem dupla contagem',()=>{
+ const rows=[...transactions,
+  {id:'f',context,type:'expense',status:'pending',category_id:'food',amount:80,date:'2026-12-10'},
+  {id:'g',context,type:'expense',status:'pending',category_id:'fuel',amount:25,date:'2026-12-10',credit_card_id:'card'},
+ ]
+ const query=(q:string)=>{const r=solveCertimLocalFallback(q,{...params,transactions:rows});return [r?.title,...(r?.lines||[])].join(' ')}
+ const result=query('compare despesas de novembro de 2026 com dezembro de 2026')
+ expect(result).toContain('competência reconhecida')
+ expect(result).toContain('190,00')
+ expect(result).toContain('Realizado: R$ 165,00 · pendente: R$ 105,00')
+ expect(result).toMatch(/Diferença.*160,00/)
+ expect(result).not.toContain('270,00')
+ expect(query('compare despesas pendentes de novembro de 2026 com dezembro de 2026')).toMatch(/Diferença.*105,00/)
+})

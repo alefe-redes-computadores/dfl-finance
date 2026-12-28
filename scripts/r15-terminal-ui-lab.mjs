@@ -109,6 +109,7 @@ export async function auditR15Terminal(browser, port, record, out) {
     const previousPeriod=await page.evaluate(()=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()})
     for(const [question,expected] of [
       [`Compare despesas de ${previousPeriod} com ${period}`, /Comparação/],
+      [`compare despesas pendentes de ${previousPeriod} com ${period}`, /Diferença.*80,00/],
       [`Qual categoria teve mais gastos em ${period}?`, /Fornecedores R15/],
       ['Na verdade, a menor categoria de despesas', /Menor categoria/],
       [`quanto gastei entre 01/${period} e 02/${period}?`, /123,45/],
@@ -120,7 +121,9 @@ export async function auditR15Terminal(browser, port, record, out) {
       const reply=await replies.nth(before).innerText()
       assert.match(reply,expected)
       assert.doesNotMatch(reply,/9\.876,54|janeiro de 2012/)
-      if(question.startsWith('Compare')) {assert.match(reply,/203,45/);assert.match(reply,/0,00/)}
+      if(question.startsWith('Compare')) {
+        assert.match(reply,/competência reconhecida/);assert.match(reply,/Diferença.*123,45/);assert.match(reply,/Realizado: R\$ 123,45 · pendente: R\$ 80,00/);assert.match(reply,/0,00/);assert.doesNotMatch(reply,/203,45/)
+      }
       if(question.startsWith('Na verdade')) assert.match(reply,/Fornecedores R15/)
     }
     assert.equal(cloudRequests,0)
