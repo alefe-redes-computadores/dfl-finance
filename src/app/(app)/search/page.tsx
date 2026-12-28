@@ -45,7 +45,7 @@ import { resolveFinancialNavigationIntent } from '@/lib/financialNavigationInten
 import { financialSearchRequestKey, financialSearchPhase } from '@/lib/financialSearchContinuity'
 import FinancialCommandHub from '@/components/FinancialCommandHub'
 import { isFinancialCommandOnlyQuery } from '@/lib/financialCommandOnly'
-import { interpretFinancialReadOnlyQuestion } from '@/lib/financialReadOnlyQuestions'
+import { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion } from '@/lib/financialReadOnlyQuestions'
 import { interpretFinancialQuestion360 } from '@/lib/financialQuestion360'
 import { interpretScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
 import FinancialScopedAnswer from '@/components/FinancialScopedAnswer'
@@ -461,18 +461,24 @@ export default function Page() {
     () => smartDraft || navigationIntent || !trimmedQuery ? null : resolveCertimNavigationIntent(trimmedQuery),
     [smartDraft, navigationIntent, trimmedQuery]
   )
+  const localCompoundIntent = useMemo(() => {
+    if (smartDraft || navigationIntent || !effectiveQuery) return false
+    const intent = detectLocalFinancialIntentGuard(effectiveQuery)
+    const normalized = effectiveQuery.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    return intent.isCompound || (intent.wantsCards && /\b(?:maior|menor|mais alt[oa]|mais baix[oa])\b/.test(normalized)) || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro)\b/.test(normalized)
+  }, [effectiveQuery, smartDraft, navigationIntent])
   // R433: entidades nomeadas e janelas especificas sem consultar IA.
-  const scopedIntent = useMemo(() => smartDraft || navigationIntent || !effectiveQuery ? null
-    : interpretScopedFinancialQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent])
+  const scopedIntent = useMemo(() => smartDraft || navigationIntent || localCompoundIntent || !effectiveQuery ? null
+    : interpretScopedFinancialQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent, localCompoundIntent])
   // R430: consultas mensais simples mantidas, R433 evita confundir conta com categoria.
-  const readOnlyIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || !effectiveQuery ? null
-    : interpretFinancialReadOnlyQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent, scopedIntent])
+  const readOnlyIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || localCompoundIntent || !effectiveQuery ? null
+    : interpretFinancialReadOnlyQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent, scopedIntent, localCompoundIntent])
 
   // R432: consultas financeiras verificaveis sem competir com o Gemini.
   // O motor R430 tem prioridade; consultas abertas nunca produzem totais presumidos.
-  const question360 = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || !effectiveQuery
+  const question360 = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || localCompoundIntent || !effectiveQuery
     ? null : interpretFinancialQuestion360(effectiveQuery),
-    [effectiveQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent])
+    [effectiveQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent, localCompoundIntent])
 
   const certimContextRef = useRef(context as 'dfl' | 'personal')
   useEffect(() => {
@@ -483,18 +489,18 @@ export default function Page() {
   }, [context])
 
   useEffect(() => {
-    if (scopedIntent || readOnlyIntent || question360) {
+    if (scopedIntent || readOnlyIntent || question360 || localCompoundIntent) {
       certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')
     }
-  }, [scopedIntent, readOnlyIntent, question360, effectiveQuery, context])
+  }, [scopedIntent, readOnlyIntent, question360, localCompoundIntent, effectiveQuery, context])
 
   const extendedCommands = useMemo(() => navigationIntent || !trimmedQuery
     ? [] : resolveExtendedFinancialCommands(trimmedQuery), [trimmedQuery, navigationIntent])
   // R434: complementa apenas pedidos explicitos de cadastro nao reconhecidos pela R429.
   // Nenhum dado nomeado na frase e transferido silenciosamente ao formulario.
-  const demoIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || question360 || !trimmedQuery || extendedCommands.length
+  const demoIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || question360 || localCompoundIntent || !trimmedQuery || extendedCommands.length
     ? null : resolveFinancialDemoIntent(trimmedQuery),
-    [trimmedQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent, question360, extendedCommands])
+    [trimmedQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent, question360, localCompoundIntent, extendedCommands])
   const commands = useMemo(() => navigationIntent || !trimmedQuery ? []
     : [...extendedCommands, ...(demoIntent ? [demoIntent] : []), ...resolveFinancialCommands(trimmedQuery)].slice(0, 3),
     [trimmedQuery, navigationIntent, extendedCommands, demoIntent])
@@ -503,9 +509,9 @@ export default function Page() {
   const commandOnly = useMemo(() =>
     isFinancialCommandOnlyQuery(trimmedQuery, commands.map(command => command.id)) || extendedCommands.length > 0 || !!demoIntent,
     [trimmedQuery, commands, extendedCommands, demoIntent])
-  const helpIntent = useMemo(() => smartDraft || navigationIntent || commandOnly || scopedIntent || readOnlyIntent || question360
+  const helpIntent = useMemo(() => smartDraft || navigationIntent || commandOnly || scopedIntent || readOnlyIntent || question360 || localCompoundIntent
     ? null : resolveFinancialHelp(trimmedQuery),
-    [trimmedQuery, smartDraft, navigationIntent, commandOnly, scopedIntent, readOnlyIntent, question360])
+    [trimmedQuery, smartDraft, navigationIntent, commandOnly, scopedIntent, readOnlyIntent, question360, localCompoundIntent])
   const recoveryActions = useMemo(() => suggestFinancialRecovery(trimmedQuery, hubScope), [trimmedQuery, hubScope])
 
   const visibleItems = useMemo(() => {
@@ -527,9 +533,9 @@ export default function Page() {
   // Nada é sugerido enquanto o teclado estiver ativo ou durante edição de lançamentos.
   const resultGuidance = useMemo(() => {
     if (searchPhase !== 'ready' || loading || smartDraft || navigationIntent || !trimmedQuery || inputFocused) return null
-    if (helpIntent || question360 || scopedIntent) return null
+    if (helpIntent || question360 || scopedIntent || localCompoundIntent) return null
     return buildFinancialResultGuidance(items, resultFacets, preferredFinancialSearchKind(trimmedQuery), activeFilters)
-  }, [searchPhase, loading, smartDraft, navigationIntent, helpIntent, question360, scopedIntent, trimmedQuery, inputFocused, items, resultFacets, activeFilters])
+  }, [searchPhase, loading, smartDraft, navigationIntent, helpIntent, question360, scopedIntent, localCompoundIntent, trimmedQuery, inputFocused, items, resultFacets, activeFilters])
 
   // Ao trocar usuario/contexto, filtros anteriores nao devem causar lista vazia enganosa.
   useEffect(() => { setActiveFilters([]) }, [user?.id, context])
@@ -570,6 +576,9 @@ export default function Page() {
       setLoading(false)
       setSearchError(false)
       return
+    }
+    if (localCompoundIntent) {
+      setItems([]); setResolvedQuery(''); setResolvedSearchKey(''); setFailedSearchKey(''); setLoading(false); setSearchError(false); return
     }
     if (question360) {
       // R432: cada pergunta usa somente as tabelas necessarias no contexto atual.
@@ -631,7 +640,7 @@ export default function Page() {
       clearTimeout(timer)
     }
   // R428 baseline dependency tail: navigationIntent, commandOnly])
-  }, [trimmedQuery, user?.id, context, searchAttempt, requestKey, smartDraft, navigationIntent, commandOnly, readOnlyIntent, helpIntent, question360, scopedIntent])
+  }, [trimmedQuery, user?.id, context, searchAttempt, requestKey, smartDraft, navigationIntent, commandOnly, readOnlyIntent, helpIntent, question360, scopedIntent, localCompoundIntent])
 
   const openResult = (item: GlobalSearchResult) => {
     vibrate([10])
@@ -928,7 +937,7 @@ export default function Page() {
         )}
 
         <div className="sr-only" aria-live="polite" aria-atomic="true">
-          {scopedIntent ? 'Consulta financeira combinada disponível' : question360 ? 'Consulta financeira local disponível' : navigationIntent ? 'Comando de navegação disponível'
+          {localCompoundIntent || scopedIntent ? 'Consulta financeira combinada disponível' : question360 ? 'Consulta financeira local disponível' : navigationIntent ? 'Comando de navegação disponível'
             : commandOnly ? 'Ação pronta para abrir após confirmação'
             : searchPhase === 'loading' && trimmedQuery.length >= 2 && !smartDraft ? 'Buscando'
             : searchPhase === 'error' ? 'A busca falhou'
@@ -1000,9 +1009,15 @@ export default function Page() {
         )}
 
         {readOnlyIntent && !smartDraft && !navigationIntent && !commandOnly && (
-          <FinancialReadOnlyAnswer question={readOnlyIntent} userId={user?.id ?? null}
+          <FinancialReadOnlyAnswer question={readOnlyIntent} query={effectiveQuery} userId={user?.id ?? null}
             context={context as 'dfl' | 'personal'} onTalk={continueWithGemini}
             onView={() => { vibrate([6]); router.push(`/transactions?month=${readOnlyIntent.month}&filter=${readOnlyIntent.kind === 'income' ? 'income' : readOnlyIntent.kind === 'flow' ? 'all' : 'expense'}`) }} />
+        )}
+
+        {localCompoundIntent && !smartDraft && !navigationIntent && !commandOnly && (
+          <FinancialReadOnlyAnswer question={null} query={effectiveQuery} userId={user?.id ?? null}
+            context={context as 'dfl' | 'personal'} onTalk={continueWithGemini}
+            onView={() => { vibrate([6]); router.push('/transactions') }} />
         )}
 
         {question360 && !smartDraft && !navigationIntent && !commandOnly && (
@@ -1041,7 +1056,7 @@ export default function Page() {
           </section>
         )}
 
-        {scopedIntent ? null : helpIntent || readOnlyIntent || question360 ? null : smartDraft || navigationIntent || commandOnly || !trimmedQuery ? null : trimmedQuery.length < 2 ? (
+        {scopedIntent ? null : helpIntent || readOnlyIntent || question360 || localCompoundIntent ? null : smartDraft || navigationIntent || commandOnly || !trimmedQuery ? null : trimmedQuery.length < 2 ? (
           <div className="mt-10 flex flex-col items-center px-7 text-center">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-[20px] bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400">
               <Search size={24} />
@@ -1091,7 +1106,7 @@ export default function Page() {
                 <p className="mt-1 text-[11.5px] leading-[1.6] text-slate-500 dark:text-slate-400">
                   {items.length > 0 && activeFilters.length > 0
                     ? 'Existem resultados na consulta, mas nenhum com os filtros atuais.'
-                    : `A pesquisa por “${trimmedQuery}” não retornou registros locais. Experimente um cadastro como “novo cartão”, escolha uma área abaixo ou continue com o Gemini.`}
+                    : `A pesquisa por “${trimmedQuery}” não retornou registros locais. Experimente um cadastro como “novo cartão”, escolha uma área abaixo ou continue no Certim.`}
                 </p>
               </div>
             </div>
@@ -1117,9 +1132,9 @@ export default function Page() {
                 </div>
                 <button type="button" onClick={continueWithGemini}
                   className="mt-3 flex min-h-11 w-full items-center justify-between gap-2 rounded-[14px] border border-teal-500/25 bg-teal-50 px-3.5 text-left text-[12px] font-bold text-teal-800 transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-teal-500/20 dark:bg-teal-950/35 dark:text-teal-200">
-                  <span>Conversar com Gemini sobre esta pergunta</span><ChevronRight size={16} aria-hidden="true" />
+                  <span>Continuar no Certim sobre esta pergunta</span><ChevronRight size={16} aria-hidden="true" />
                 </button>
-                <p className="mt-2.5 text-[10px] leading-4 text-slate-400 dark:text-slate-500">Sugestões de navegação, não resultados encontrados. O envio ao Gemini ocorre só no chat, após sua confirmação, incluindo o contexto estruturado do Assistente. Dados não são alterados.</p>
+                <p className="mt-2.5 text-[10px] leading-4 text-slate-400 dark:text-slate-500">Sugestões de navegação, não resultados encontrados. O chat recebe o texto apenas após sua confirmação. Consultas locais não exigem um provedor externo. Dados não são alterados.</p>
               </div>
             )}
           </section>

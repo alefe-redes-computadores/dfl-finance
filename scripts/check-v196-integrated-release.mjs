@@ -1,3 +1,4 @@
+import { checksLedgerMovementView } from './check-ledger-view-contract.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -97,7 +98,7 @@ check('Totais preservam valores de dividas', () => {
 })
 
 check('Transferencias preservam agrupamento', () => {
-  assert.ok(tx.includes('transfer_group_id'))
+  assert.ok(checksLedgerMovementView(tx))
   assert.ok(tx.includes('transaction._transferView'))
 })
 

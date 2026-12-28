@@ -132,7 +132,7 @@ for(const [title,value] of [
  ['R431 preservada',screen.includes('resolveFinancialHelp(trimmedQuery)')],
  ['R432 preservada',screen.includes('interpretFinancialQuestion360(effectiveQuery)')],
  ['R433 integracao',screen.includes('interpretScopedFinancialQuestion(effectiveQuery)')],
- ['R432 mantem contrato de fallback',screen.includes('helpIntent || readOnlyIntent || question360 ? null')],
+ ['R432 mantem contrato de fallback',screen.includes('helpIntent || readOnlyIntent || question360 || localCompoundIntent ? null')],
  ['R433 mostra resposta propria',screen.includes('<FinancialScopedAnswer question={scopedIntent}')],
  ['R433 bloqueia varredura busca genérica',screen.includes('if (scopedIntent) {')],
  ['R433 preserva Gemini somente por toque',screen.includes('onTalk={continueWithGemini}')],

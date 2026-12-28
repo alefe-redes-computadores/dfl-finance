@@ -40,7 +40,7 @@ export default function FinancialCommandHelp({ topic, onExample, onOpen, onTalk 
       {topic.geminiHint && (
         <button type="button" onClick={onTalk}
           className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-teal-700 px-3 text-[11px] font-semibold text-white transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-400 dark:bg-teal-600">
-          <MessageSquareText size={15} aria-hidden="true" /> Continuar esta pergunta no Gemini
+          <MessageSquareText size={15} aria-hidden="true" /> Continuar esta pergunta no Certim
         </button>
       )}
       <p className="mt-3 flex items-start gap-1.5 text-[9.5px] leading-4 text-slate-400 dark:text-slate-500"><ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> Frases abrem caminhos ou respostas de leitura. Nenhuma ação financeira é confirmada silenciosamente.</p>

@@ -91,9 +91,9 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
       )}
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <button type="button" onClick={() => router.push('/transactions')} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold text-slate-700 transition active:scale-[0.99] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><BarChart3 size={15} aria-hidden="true" /> Abrir extrato <ArrowUpRight size={13} aria-hidden="true" /></button>
-        <button type="button" onClick={onTalk} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] bg-teal-700 px-3 text-[11px] font-semibold text-white transition active:scale-[0.99] dark:bg-teal-600"><MessageSquareText size={15} aria-hidden="true" /> Aprofundar no Gemini</button>
+        <button type="button" onClick={onTalk} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] bg-teal-700 px-3 text-[11px] font-semibold text-white transition active:scale-[0.99] dark:bg-teal-600"><MessageSquareText size={15} aria-hidden="true" /> Continuar no Certim</button>
       </div>
-      <p className="mt-3 flex items-start gap-1.5 text-[9.5px] leading-4 text-slate-400 dark:text-slate-500"><ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> Somente registros disponíveis neste dispositivo. Nenhuma ação financeira é gravada ou enviada ao Gemini sem confirmação no chat.</p>
+      <p className="mt-3 flex items-start gap-1.5 text-[9.5px] leading-4 text-slate-400 dark:text-slate-500"><ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> Somente registros disponíveis neste dispositivo. Nenhuma ação financeira é gravada. A abertura do chat não envia a pergunta.</p>
     </section>
   )
 }

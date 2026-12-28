@@ -1,3 +1,4 @@
+import { checksLedgerMovementView } from './check-ledger-view-contract.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -60,7 +61,7 @@ test('Pendencias continuam limitadas ao dia',()=>{
   assert.ok(region.includes('tx.date > todayIso'))
 })
 test('Transferencias preservadas',()=>{
-  assert.ok(source.includes('transfer_group_id'))
+  assert.ok(checksLedgerMovementView(source))
 })
 test('Agrupamento V189 preservado',()=>{
   assert.ok(source.includes('const grouped = useMemo('))

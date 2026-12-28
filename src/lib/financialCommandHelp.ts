@@ -25,7 +25,7 @@ const topics: Record<string, FinancialHelpTopic> = {
       action('planning', 'Planejar', 'Compromissos e próximos passos', '/planning'),
       action('analysis', 'Entender os números', 'Análises e Centro Financeiro', '/analysis'),
     ],
-    geminiHint: 'Perguntas abertas, explicações e comparações podem continuar no Gemini após sua confirmação.',
+    geminiHint: 'Perguntas abertas, explicações e comparações podem continuar no Certim após sua confirmação.',
   },
   launch: {
     id: 'launch', title: 'Registrar receitas e despesas',
@@ -62,7 +62,7 @@ const topics: Record<string, FinancialHelpTopic> = {
     detail: 'Use Planejamento para compromissos futuros e Análise para tendências e cenários. Valores conhecidos e estimados continuam identificados separadamente.',
     examples: ['Abrir planejamento', 'Como estão minhas finanças?', 'Criar meta'],
     actions: [action('planning', 'Abrir Planejamento', 'Ver compromissos futuros', '/planning'), action('analysis', 'Abrir Análise', 'Explorar projeções e cenários', '/analysis')],
-    geminiHint: 'Use o Gemini para perguntas abertas sobre causas, alternativas e comparações.',
+    geminiHint: 'Continue no Certim para consultar causas, alternativas e comparações.',
   },
   organize: {
     id: 'organize', title: 'Organizar categorias e recorrências',
@@ -77,11 +77,11 @@ const topics: Record<string, FinancialHelpTopic> = {
     actions: [action('transactions', 'Abrir extrato', 'Usar filtros completos', '/transactions'), action('receipts', 'Ver comprovantes', 'Consultar anexos', '/receipts')],
   },
   assistant: {
-    id: 'assistant', title: 'Quando usar o Gemini',
-    detail: 'O DFL Comando resolve rotas, buscas e cálculos verificáveis localmente. O Gemini entra em perguntas abertas, explicações e comparações, sempre depois do seu toque.',
+    id: 'assistant', title: 'Quando usar o Certim',
+    detail: 'O DFL Comando resolve rotas, buscas e cálculos verificáveis localmente. O chat Certim responde localmente quando possível; só apresenta a opção de IA externa quando disponível.',
     examples: ['Por que meus gastos aumentaram?', 'Compare outubro com novembro', 'Como posso economizar?'],
     actions: [action('assistant', 'Abrir Assistente', 'Revisar a pergunta antes de enviar', '/assistant/chat')],
-    geminiHint: 'O Gemini não recebe a frase nem executa movimentações sem uma ação explícita sua.',
+    geminiHint: 'A abertura do Certim não envia a frase nem executa movimentações.',
   },
 }
 

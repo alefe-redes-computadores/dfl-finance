@@ -1,3 +1,4 @@
+import { checksLedgerMovementView } from './check-ledger-view-contract.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -33,7 +34,7 @@ check('Totais V191 preservados', s.includes('const pendingTotals = useMemo('))
 check('Cards V192 preservados', s.includes('React.memo(TransactionItem)'))
 check('Listas V193 preservadas', s.includes('const pendingCardDebts = useMemo('))
 check('Busca V188 preservada', s.includes('useDeferredValue(search)'))
-check('Transferencias preservadas', s.includes('transfer_group_id'))
+check('Transferencias preservadas', checksLedgerMovementView(s))
 check('Novo gate Android presente', flow.includes('node scripts/check-v194-date-labels.mjs'))
 
 console.log(`V194: ${count} contratos aprovados.`)

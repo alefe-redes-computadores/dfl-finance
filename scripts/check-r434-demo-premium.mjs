@@ -83,7 +83,7 @@ const gate=[
  ['R432 preservado',screen.includes('interpretFinancialQuestion360(effectiveQuery)')],
  ['R433 preservado',screen.includes('interpretScopedFinancialQuestion(effectiveQuery)')],
  ['R434 integra fallback conservador',screen.includes('resolveFinancialDemoIntent(trimmedQuery)')],
- ['Fallback nao compete com motores de consulta',screen.includes('smartDraft || navigationIntent || scopedIntent || readOnlyIntent || question360 || !trimmedQuery')],
+ ['Fallback nao compete com motores de consulta',screen.includes('smartDraft || navigationIntent || scopedIntent || readOnlyIntent || question360 || localCompoundIntent || !trimmedQuery')],
  ['Nao mostra vazio para comando',screen.includes('|| !!demoIntent')],
  ['Cmd existente permanece prioritario',screen.includes('...(demoIntent ? [demoIntent] : [])')],
  ['Primeiro teste inclui Novo Cartao',engine.includes("search: ['Novo cartão', 'Nova despesa', 'Ver cartões'")],

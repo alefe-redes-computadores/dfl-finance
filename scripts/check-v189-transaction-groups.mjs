@@ -1,3 +1,4 @@
+import { checksLedgerMovementView } from './check-ledger-view-contract.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -58,7 +59,7 @@ check('Chave de transacao continua unica', () => {
 })
 
 check('Transferencias preservadas', () => {
-  assert.ok(source.includes('transfer_group_id'))
+  assert.ok(checksLedgerMovementView(source))
   assert.ok(source.includes('const displayTxs = useMemo('))
 })
 

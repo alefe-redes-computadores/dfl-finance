@@ -131,9 +131,9 @@ export default function FinancialQuestion360Answer({ question, userId, context, 
       )}
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <button type="button" onClick={()=>router.push(financial360Destination(question))} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] border border-slate-200 bg-slate-50 px-3 text-[11px] font-bold text-slate-700 active:scale-[0.99] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><ArrowUpRight size={14} aria-hidden="true" /> Abrir área relacionada</button>
-        <button type="button" onClick={onTalk} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] bg-teal-700 px-3 text-[11px] font-semibold text-white active:scale-[0.99] dark:bg-teal-600"><MessageSquareText size={15} aria-hidden="true" /> Aprofundar com Gemini</button>
+        <button type="button" onClick={onTalk} className="flex min-h-11 items-center justify-center gap-2 rounded-[14px] bg-teal-700 px-3 text-[11px] font-semibold text-white active:scale-[0.99] dark:bg-teal-600"><MessageSquareText size={15} aria-hidden="true" /> Continuar no Certim</button>
       </div>
-      <p className="mt-2 text-[10px] leading-4 text-slate-400 dark:text-slate-500">Apenas registros locais disponíveis · Sem ações automáticas. Perguntas abertas continuam no chat Gemini após sua confirmação.</p>
+      <p className="mt-2 text-[10px] leading-4 text-slate-400 dark:text-slate-500">Apenas registros locais disponíveis · Sem ações automáticas. A abertura do chat não envia a pergunta. O Certim informa se um provedor externo está disponível.</p>
     </section>
   )
 }
