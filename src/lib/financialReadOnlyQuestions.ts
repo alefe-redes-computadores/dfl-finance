@@ -435,7 +435,7 @@ function splitExclusions(input:string) {
   return {positive:positive.trim(),negative}
 }
 function negativeEntities(parts:string[], categories:readonly LocalNamedCategory[], accounts:readonly LocalNamedCategory[]) {
-  const excludedCategoryIds=new Set<string>(),excludedAccountIds=new Set<string>()
+  const excludedCategoryIds:string[]=[],excludedAccountIds:string[]=[]
   for(const part of parts){
     const c=categoryMentions(part,categories),a=categoryMentions(part,accounts)
     if(c.ambiguous||a.ambiguous||(!c.matches.length&&!a.matches.length))return null
@@ -444,10 +444,10 @@ function negativeEntities(parts:string[], categories:readonly LocalNamedCategory
     for(const hit of [...c.matches,...a.matches].filter(x=>x.full))unresolved=unresolved.replace(new RegExp('\\b'+words(hit.category.name).replace(/ /g,'\\s+')+'\\b','g'),' ')
     const entities=unresolved.trim().split(/\s+(?:e|ou)\s+|,\s*/).map(x=>x.replace(/\b(?:a|o|as|os|de|da|do|categoria|categorias|conta|contas|e|ou)\b/g,'').trim()).filter(Boolean)
     if(entities.some(x=>!categoryMentions(x,categories).matches.length&&!categoryMentions(x,accounts).matches.length))return null
-    c.matches.forEach(x=>excludedCategoryIds.add(x.category.id))
-    a.matches.forEach(x=>excludedAccountIds.add(x.category.id))
+    c.matches.forEach(x=>excludedCategoryIds.push(x.category.id))
+    a.matches.forEach(x=>excludedAccountIds.push(x.category.id))
   }
-  return {excludedCategoryIds:Array.from(excludedCategoryIds),excludedAccountIds:Array.from(excludedAccountIds)}
+  return {excludedCategoryIds:Array.from(new Set(excludedCategoryIds)),excludedAccountIds:Array.from(new Set(excludedAccountIds))}
 }
 function analyticsMetric(input:string):CertimMetric|undefined {
   const income=/\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(input)
