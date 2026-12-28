@@ -65,12 +65,27 @@ function legacy(output){
   const {generatedAt,...rest}=output
   return normalizeFloatNoise({...rest,insights:output.insights.map(({relatedRecords,...row})=>row)})
 }
+// R17 renamed exactly these two titles to say the figure counts only settled money.
+// The rename is accepted only for this id + old title + new title; id, value,
+// message, question, score and ordering are still compared strictly.
+const RENAMED_TITLES={
+  'negative-month-net':['O mês está negativo','Resultado realizado do mês negativo'],
+  'positive-month-net':['O mês está positivo','Resultado realizado do mês positivo'],
+}
+function acceptRenamedTitles(before,after){
+  const previous=new Map(before.insights.map(row=>[row.id,row.title]))
+  return {...after,insights:after.insights.map(row=>{
+    const rename=RENAMED_TITLES[row.id]
+    if(!rename||row.title!==rename[1]||previous.get(row.id)!==rename[0])return row
+    return {...row,title:rename[0]}
+  })}
+}
 const quantile=(values,q)=>{const sorted=[...values].sort((a,b)=>a-b);return sorted[Math.ceil(sorted.length*q)-1]}
 const report={schema:1,benchmark:'isolated V85 Brain CPU',base,head,node:process.version,platform:process.platform,arch:process.arch,cpu:os.cpus()[0]?.model,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,warmups:5,samples:30,fixtures:[]}
 for(const count of [2000,10000]){
   for(const context of ['personal','dfl']){
     const input=fixture(count,context)
-    const before=legacy(baseline(input)),after=legacy(candidate(input))
+    const before=legacy(baseline(input)),after=acceptRenamedTitles(before,legacy(candidate(input)))
     assert.deepEqual(after,before,'Existing financial output diverged: '+count+' '+context)
     for(let i=0;i<5;i++){baseline(input);candidate(input)}
     const raw={baseline:[],candidate:[]}

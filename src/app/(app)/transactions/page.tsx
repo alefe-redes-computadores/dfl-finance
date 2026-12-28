@@ -556,8 +556,8 @@ export default function TransactionsPage() {
   const { effectiveContext } = useContext_()
   const { showToast } = useToast()
   const { pendingCount } = useLocalSync()
-  const {settings:privacySettings,loading:privacyLoading}=useUserSettings()
-  const hideValues=privacyLoading||!privacySettings||privacySettings.preferences.hide_overview_values
+  const {settings:privacySettings,loading:privacyLoading,unverified:privacyUnverified}=useUserSettings()
+  const hideValues=privacyUnverified||(privacyLoading||!privacySettings||privacySettings.preferences.hide_overview_values)
 
   const [quickFilter, setQuickFilter] =
     useState<QuickFilter>('all')

@@ -63,7 +63,7 @@ function NotificationPreferencesPanel() {
   const testingFlight=useRef(false)
   const [requesting,setRequesting]=useState(false)
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
-  const { settings, loading, updateSettings } = useUserSettings()
+  const { settings, loading, unverified, updateSettings } = useUserSettings()
   const { user } = useAuth()
   const { appMode, effectiveContext } = useContext_()
   const fiscalAllowed = useEligibleMeiShortcut(user?.id, businessContextAllowed(user?.id, appMode, effectiveContext, settings), settings?.preferences.commercial_tax_profiles)
@@ -187,6 +187,8 @@ function NotificationPreferencesPanel() {
   return (
     <div className="space-y-3.5 text-slate-900 dark:text-slate-100" aria-label="Preferências de notificações">
       <div className="flex items-center gap-3 px-1 pb-1"><div className="min-w-0 flex-1"><h2 className="text-[15px] font-bold">Meus alertas</h2><p className="text-[11px] text-slate-500 dark:text-slate-400">Você decide o que receber e quando.</p></div><BellRing className="text-teal-500" size={23}/></div>
+
+      {unverified && <p role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">Não consegui ler suas preferências salvas. Abaixo está o padrão deste aparelho.</p>}
 
       {onboarding && <section className="rounded-[25px] bg-slate-950 p-4 text-white dark:border dark:border-teal-500/20">
         <div className="flex items-center gap-2 text-teal-300"><Sparkles size={19}/><span className="text-xs font-bold">Bem-vindo aos alertas do Finance</span></div>

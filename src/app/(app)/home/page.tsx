@@ -127,8 +127,8 @@ function HomeContent() {
   const [showBalanceUpdated, setShowBalanceUpdated] = useState(false)
 
   const [showNotifications, setShowNotifications] = useState(false)
-  const { settings: notificationSettings,loading: preferencesLoading,updateSettings } = useUserSettings()
-  const hideBalance = preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values
+  const { settings: notificationSettings,loading: preferencesLoading,unverified: preferencesUnverified,updateSettings } = useUserSettings()
+  const hideBalance = preferencesUnverified || (preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values)
   const [privacySaving,setPrivacySaving]=useState(false)
   const privacyFlight=useRef(false)
   const toggleOverviewPrivacy=async()=>{
