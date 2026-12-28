@@ -42,6 +42,7 @@ import { useLocalData } from '@/hooks/useLocalData'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import { addToSyncQueue, db } from '@/lib/db'
 import { useAuth } from '@/lib/hooks/useAuth'
+import { resolveApiUrl } from '@/lib/runtime/apiUrl'
 import { consumeAssistantQuestionHandoff } from '@/lib/assistantChatHandoff'
 import {
   buildFinancialIntelligence,
@@ -93,8 +94,19 @@ function AssistantChatContent() {
     loading: assistantSettingsLoading,
   } = useUserSettings()
 
-  const aiEnabled =
-    assistantSettings?.preferences.ai_enabled ?? false
+  const [providerAvailable, setProviderAvailable] = useState(false)
+  useEffect(() => {
+    if (!assistantSettings?.preferences.ai_enabled) { setProviderAvailable(false); return }
+    const controller = new AbortController()
+    setProviderAvailable(false)
+    Promise.resolve().then(() => fetch(resolveApiUrl('/api/assistant/chat'), {
+      signal: controller.signal, cache: 'no-store',
+    })).then(async response => response.ok && (await response.json()).available === true)
+      .then(available => { if (!controller.signal.aborted) setProviderAvailable(available) })
+      .catch(() => { if (!controller.signal.aborted) setProviderAvailable(false) })
+    return () => controller.abort()
+  }, [assistantSettings?.preferences.ai_enabled])
+  const aiEnabled = Boolean(assistantSettings?.preferences.ai_enabled && providerAvailable)
 
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -269,39 +281,22 @@ function AssistantChatContent() {
   )
 
   useEffect(() => {
-    if (!user?.id) return
-
     setMessages([])
     setSessionId(null)
     setFailedRequest(false)
     setRequestError(null)
     setStreamingContent('')
     setProcessingStage('idle')
+  }, [user?.id, sessionTitle])
 
-    const sessions =
-      (localSessions as any[])
-        .filter(
-          (session) =>
-            session.user_id === user.id &&
-            session.status === 'active' &&
-            session.title === sessionTitle
-        )
-        .sort((a, b) =>
-          String(b.created_at || '').localeCompare(
-            String(a.created_at || '')
-          )
-        )
-
-    setSessionId(
-      sessions[0]?.id || null
-    )
-
+  useEffect(() => {
+    if (!user?.id) return
+    const sessions = (localSessions as any[])
+      .filter(session => session.user_id === user.id && session.status === 'active' && session.title === sessionTitle)
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    if (sessions[0]?.id) setSessionId(sessions[0].id)
     setLoading(false)
-  }, [
-    user?.id,
-    localSessions,
-    sessionTitle,
-  ])
+  }, [user?.id, localSessions, sessionTitle])
 
   useEffect(() => {
     if (!sessionId) {
@@ -397,7 +392,8 @@ function AssistantChatContent() {
     }
 
     if (sessionId) {
-      return sessionId
+      const existing = await db.chat_sessions.get(sessionId)
+      if (existing && existing.user_id === user.id && existing.title === sessionTitle && existing.status === 'active') return sessionId
     }
 
     const id = crypto.randomUUID()
@@ -558,15 +554,17 @@ function AssistantChatContent() {
         },
       }
 
-      const copy = errorCopy[typed.code] || errorCopy.unknown
+      const unavailable = /não configurado|not configured/i.test(typed.message)
+      if (unavailable) setProviderAvailable(false)
+      const copy = unavailable ? {title: 'Certim local disponível', message: 'Consultas locais continuam disponíveis sem IA externa.'} : errorCopy[typed.code] || errorCopy.unknown
 
       setStreamingContent('')
       setFailedRequest(true)
       setRequestError({
         code: typed.code,
         title: copy.title,
-        message: typed.message || copy.message,
-        retryable: typed.retryable,
+        message: unavailable ? copy.message : typed.message || copy.message,
+        retryable: unavailable ? false : typed.retryable,
         partialText: typed.partialText,
       })
 
@@ -596,41 +594,41 @@ function AssistantChatContent() {
     }
 
     const userMessage = input.trim()
-    const currentSession = (localSessions as any[]).find(session => session.id === sessionId && session.title === sessionTitle && session.user_id === user.id)
-    const priorTurns = currentSession ? [...localMessages].filter(message => message.role === 'user' && message.session_id === sessionId).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content) : []
-    const query = replayCertimContinuation(userMessage, priorTurns)
-    const intentGuard = detectLocalFinancialIntentGuard(query, (categories.data || []) as any[])
-    const localQuestion = intentGuard.isCompound || intentGuard.wantsProjection
-      ? null
-      : interpretFinancialReadOnlyQuestion(query)
-    const localFallback = !localQuestion
-      ? solveCertimLocalFallback(query, {
-          context: effectiveContext as 'dfl' | 'personal',
-          transactions: (tx.data || []) as any[],
-          categories: (categories.data || []) as any[],
-          accounts: (accounts.data || []) as any[],
-          creditCards: (creditCards.data || []) as any[],
-          creditInvoices: (creditInvoices.data || []) as any[],
-          commitments: {debts: debts.data as any[], loans: loans.data as any[], financings: financings.data as any[], subscriptions: subscriptions.data as any[]},
-        })
-      : null
-
-    if (!aiEnabled && !localQuestion && !localFallback) {
-      showToast(
-        'Certim local responde saldo, faturas, categorias, resumos e projeções. Pergunte um desses temas por vez.',
-        'info'
-      )
-
-      return
-    }
-
-    setInput('')
-    setFailedRequest(false)
-    setRequestError(null)
-
-    vibrate([8])
-
+    setIsSending(true)
     try {
+      const currentSession = (localSessions as any[]).find(session => session.id === sessionId && session.title === sessionTitle && session.user_id === user.id && session.status === 'active')
+      const priorRows = currentSession && sessionId ? await db.chat_history.where('session_id').equals(sessionId).toArray() : []
+      const priorTurns = priorRows.filter(message => message.role === 'user' && message.user_id === user.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content)
+      const query = replayCertimContinuation(userMessage, priorTurns)
+      const intentGuard = detectLocalFinancialIntentGuard(query, (categories.data || []) as any[])
+      const localQuestion = intentGuard.isCompound || intentGuard.wantsProjection
+        ? null
+        : interpretFinancialReadOnlyQuestion(query)
+      const localFallback = solveCertimLocalFallback(query, {
+            context: effectiveContext as 'dfl' | 'personal',
+            transactions: (tx.data || []) as any[],
+            categories: (categories.data || []) as any[],
+            accounts: (accounts.data || []) as any[],
+            creditCards: (creditCards.data || []) as any[],
+            creditInvoices: (creditInvoices.data || []) as any[],
+            commitments: {debts: debts.data as any[], loans: loans.data as any[], financings: financings.data as any[], subscriptions: subscriptions.data as any[]},
+          })
+
+      if (!aiEnabled && !localQuestion && !localFallback) {
+        showToast(
+          'Certim local responde saldo, faturas, categorias, resumos e projeções. Pergunte um desses temas por vez.',
+          'info'
+        )
+
+        return
+      }
+
+      setInput('')
+      setFailedRequest(false)
+      setRequestError(null)
+
+      vibrate([8])
+
       const currentSessionId =
         await ensureSession()
 
@@ -650,7 +648,7 @@ function AssistantChatContent() {
       )
 
       const history = [
-        ...messages,
+        ...priorRows.filter(row => row.user_id === user.id && row.session_id === currentSessionId).sort((a,b) => String(a.created_at).localeCompare(String(b.created_at))),
         userPayload,
       ] as Message[]
 
@@ -660,7 +658,7 @@ function AssistantChatContent() {
         const brl = (v: number) =>
           `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
         let lines: string[] = []
-        if (localQuestion) {
+        if (localQuestion && !localFallback) {
           const answer = answerFinancialReadOnlyQuestion(
             localQuestion,
             (tx.data || []) as any[],
@@ -695,10 +693,10 @@ function AssistantChatContent() {
             }
             if (answer.items && answer.items.length > 0) {
               lines.push('')
-              lines.push('Origem dos valores:')
+              lines.push('Origem dos valores (até 5 registros):')
               for (const src of answer.items.slice(0, 5)) {
                 const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
-                lines.push(`- ${dt} · ${src.description || 'Lançamento'}: **${brl(src.amount)}**`)
+                lines.push(`- ${dt} · ${src.description || 'Lançamento'}${src.status ? ` · ${src.status === 'pending' ? 'Pendente' : 'Realizado'}` : ''}: **${brl(src.amount)}**`)
               }
             }
           }
@@ -706,15 +704,15 @@ function AssistantChatContent() {
           lines = [`**${localFallback.title}**`, ...localFallback.lines]
           if (localFallback.sourceItems && localFallback.sourceItems.length > 0) {
             lines.push('')
-            lines.push('Origem dos valores:')
+            lines.push('Origem dos valores (até 5 registros):')
             for (const src of localFallback.sourceItems.slice(0, 5)) {
               const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
-              lines.push(`- ${dt} · ${src.description || 'Lançamento'}: **${brl(src.amount)}**`)
+              lines.push(`- ${dt} · ${src.description || 'Lançamento'}${src.status ? ` · ${src.status === 'pending' ? 'Pendente' : 'Realizado'}` : ''}: **${brl(src.amount)}**`)
             }
           }
         }
         lines.push('')
-        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini; mesma regra das Análises)._')
+        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini; competência reconciliada com Análises)._')
 
         const assistantPayload = {
           id: crypto.randomUUID(),
@@ -744,12 +742,13 @@ function AssistantChatContent() {
           'Erro ao preparar a conversa.',
         'error'
       )
-    }
+    } finally { setIsSending(false) }
   }
 
   const handleRetry = async () => {
     if (
       isSending ||
+      !aiEnabled ||
       !sessionId ||
       messages.length === 0
     ) {
@@ -1196,7 +1195,7 @@ function AssistantChatContent() {
               }`}
             />
             <span className="truncate">
-              Certim local + Gemini opcional
+              {aiEnabled ? 'Certim local + Gemini disponível' : 'Certim · consultas locais'}
             </span>
           </span>
 
@@ -1244,6 +1243,7 @@ function AssistantChatContent() {
           <button
             type="button"
             onClick={handleSend}
+            aria-label="Enviar pergunta"
             disabled={
               !input.trim() ||
               isSending ||

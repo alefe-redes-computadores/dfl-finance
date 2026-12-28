@@ -5,10 +5,11 @@
 import {
   filterRealizedFinancialTransactions,
   getFinancialFlowSummary,
+  getFinancialStateBreakdown,
   isExpenseTransaction,
   type FinancialTransactionLike,
 } from '@/lib/financialMetrics'
-import { getCardLimitSnapshot } from '@/lib/cardOperations'
+import { getCardLimitSnapshot, getCardCycleFinancialSnapshot } from '@/lib/cardOperations'
 import { buildMonthlyCashProjection } from '@/lib/financialProjection'
 import type { CommitmentSources } from '@/lib/financialCommitments'
 
@@ -23,7 +24,7 @@ export type ReadOnlyFinancialQuestion = {
 }
 export type LocalNamedCategory = { id: string; name: string }
 export type ReadOnlyCategoryBreakdownItem = { id: string; name: string; amount: number; count: number }
-export type ReadOnlySourceItem = { id?: string; date?: string; description?: string; amount: number }
+export type ReadOnlySourceItem = { id?: string; date?: string; description?: string; amount: number; status?: string | null }
 export type ReadOnlyFinancialAnswer = {
   state: 'ready' | 'no-data' | 'missing-category'
   title: string
@@ -64,6 +65,7 @@ export type LocalFinancialIntentGuard = {
   wantsCards: boolean
   wantsProjection: boolean
   wantsIncome: boolean
+  wantsExpense: boolean
   wantsTopCategory: boolean
   wantsCategory: boolean
   namedCategory: LocalNamedCategory | null
@@ -79,12 +81,12 @@ export function detectLocalFinancialIntentGuard(
   categories: readonly LocalNamedCategory[] = []
 ): LocalFinancialIntentGuard {
   const normalized = fold(input)
-  const wantsBalance = /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)
+  const wantsBalance = !/\bsaldo (?:projetado|previsto|estimado|futuro)\b/.test(normalized) && /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
   const wantsProjection = /\b(?:projec(?:ao|oes)|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
-  const wantsIncome = /\b(?:recebi|ganhei|receitas?|quanto entrou)\b/.test(normalized)
-  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos)\b/.test(normalized)
-  const namedCategory = categories.find((c) => c?.name && normalized.includes(fold(c.name))) || null
+  const wantsIncome = /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
+  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos)|categoria (?:que )?mais (?:consome|pesa))\b/.test(normalized)
+  const namedCategory = [...categories].sort((a,b) => b.name.length - a.name.length).find((c) => c?.name && (` ${normalized.replace(/[^a-z0-9 ]/g, " ")} `).includes(` ${fold(c.name)} `)) || null
   const explicitMissingMatch = !wantsTopCategory
     ? normalized.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
     : null
@@ -93,11 +95,13 @@ export function detectLocalFinancialIntentGuard(
   )
   const wantsCategory = Boolean(!wantsTopCategory && (namedCategory || explicitMissingMatch || hasExplicitNamedExpense))
 
+  const wantsExpense = !wantsTopCategory && !wantsCategory && /\b(?:gastei|gastos?|despesas?|saidas?)\b/.test(normalized)
   const topics: string[] = []
   if (wantsBalance) topics.push('saldo em contas')
   if (wantsCards) topics.push('cartões/faturas')
   if (wantsProjection) topics.push('projeção de fechamento')
   if (wantsIncome) topics.push('receitas')
+  if (wantsExpense) topics.push('despesas')
   if (wantsTopCategory) topics.push('gastos por categoria')
   else if (wantsCategory) topics.push(`categoria${namedCategory ? ` (${namedCategory.name})` : ''}`)
 
@@ -106,6 +110,7 @@ export function detectLocalFinancialIntentGuard(
     wantsCards,
     wantsProjection,
     wantsIncome,
+    wantsExpense,
     wantsTopCategory,
     wantsCategory,
     namedCategory,
@@ -185,9 +190,7 @@ export function answerFinancialReadOnlyQuestion(
   const zero = { count: 0, income: 0, expense: 0, net: 0 }
   const categoryName = question.category ? fold(question.category) : ''
   const chosen = categoryName
-    ? (categories.find(item => fold(item.name) === categoryName)
-      || categories.find(item => fold(item.name).includes(categoryName) || categoryName.includes(fold(item.name)))
-      || null)
+    ? (categories.find(item => fold(item.name) === categoryName) || null)
     : null
   if (categoryName && !chosen) return {
     ...zero, state: 'missing-category', title: 'Categoria não identificada',
@@ -205,6 +208,7 @@ export function answerFinancialReadOnlyQuestion(
     rows.slice(0, 8).map((tx: any) => ({
       id: tx.id,
       date: tx.date,
+      status: tx.status,
       description: tx.description || undefined,
       amount: Math.round((Number(tx.amount) || 0) * 100) / 100,
     }))
@@ -341,14 +345,32 @@ export function solveCertimLocalFallback(
     return monthAt(ref.getFullYear(), ref.getMonth() + 1)
   }
 
+  const describeStates = (span: ReturnType<typeof monthAt>, kind: ReadOnlyQuestionKind, categoryId?: string) => {
+    const states = getFinancialStateBreakdown(params.transactions.filter(tx =>
+      kind === 'income' ? tx.type === 'income' : kind === 'flow' ? true : isExpenseTransaction(tx)
+    ), { context: params.context, start: span.start, end: span.end, categoryId, paidInvoiceIds: new Set((params.creditInvoices || []).filter(i => i.status === 'paid').map(i => String(i.id))) })
+    const lines = kind === 'income'
+      ? [`Receitas realizadas: **${brl(states.realized.income)}** · pendentes: **${brl(states.pending.income)}**.`]
+      : kind === 'flow'
+        ? [`Realizado: entradas **${brl(states.realized.income)}** · despesas **${brl(states.realized.expense)}**.`,
+           `Pendente: entradas **${brl(states.pending.income)}** · despesas **${brl(states.pending.expense)}**.`]
+        : [`Despesas realizadas: **${brl(states.realized.expense)}** · pendentes: **${brl(states.pending.expense)}**.`]
+    return { lines: [...lines, 'Fonte: Extrato local, período e contexto acima. Pendente não é quitado; previsão é consultada separadamente.'],
+      sourceItems: states.rows.slice(0,8).map(tx => ({id:tx.id, date:tx.date || undefined, description:(tx as any).description, amount:Number(tx.amount)||0, status:states.realized.rows.includes(tx) ? 'done' : 'pending'})),
+      states }
+  }
+
   const intent = detectLocalFinancialIntentGuard(input, params.categories)
   const { wantsBalance, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
 
   // Preserve the individual periods in explicit clauses. Never collapse different metrics
   // into one number or silently assign an ambiguous period to another clause.
   if (intent.isCompound) {
-    const clauses = input.split(/\s+(?:e|também|alem disso)\s+|;\s*/i).filter(Boolean)
-    const results = clauses.length > 1 ? clauses.map(clause => solveCertimLocalFallback(clause, params)) : []
+    const clauses = input.split(/\s+(?:e|também|além disso)\s+|[;?]\s*|,(?=\s*[a-zA-ZÀ-ÿ])\s*/i).filter(Boolean)
+    const explicitPeriod = normalized.match(new RegExp(`(?:mes passado|mes anterior|mes atual|este mes|\\b${MONTH_WORDS}(?: de 20\\d{2})?\\b|\\b(?:0?[1-9]|1[0-2])/(?:20\\d{2}|\\d{2})\\b)`, 'g')) || []
+    const sharedPeriod = explicitPeriod.length === 1 ? explicitPeriod[0] : ''
+    const hasPeriod = (clause: string) => new RegExp(`mes passado|mes anterior|mes atual|este mes|\\b${MONTH_WORDS}\\b|\\b\\d{1,2}/\\d{2,4}\\b`).test(fold(clause))
+    const results = clauses.length > 1 ? clauses.map(clause => solveCertimLocalFallback(sharedPeriod && !hasPeriod(clause) && !detectLocalFinancialIntentGuard(clause).wantsBalance ? `${clause} em ${sharedPeriod}` : clause, params)) : []
     if (results.length > 1 && results.every(Boolean)) {
       return {
         title: `Consultas com múltiplos temas (${ctxLabel})`,
@@ -377,7 +399,7 @@ export function solveCertimLocalFallback(
     return {
       title: `Saldo em contas (${ctxLabel})`,
       lines: [
-        `Total local: **${brl(totalCents / 100)}** (${activeAccounts.length} conta${activeAccounts.length === 1 ? '' : 's'}).`,
+        `Saldo atual registrado (contas ativas locais): **${brl(totalCents / 100)}** (${activeAccounts.length} conta${activeAccounts.length === 1 ? '' : 's'}).`,
         ...activeAccounts.slice(0, 6).map((a: any) => `- ${a.name || 'Conta'}: **${brl(Number(a.balance) || 0)}**`),
       ],
     }
@@ -406,6 +428,7 @@ export function solveCertimLocalFallback(
     const spanRef = new Date(sy, sm - 1, 15, 12)
     const snapshots = cards.map((card: any) => ({
       name: card.name || 'Cartão',
+      cycle: getCardCycleFinancialSnapshot(card, params.transactions as any[], params.creditInvoices as any[], spanRef, ref),
       snap: getCardLimitSnapshot(
         card,
         params.transactions as any[],
@@ -414,21 +437,23 @@ export function solveCertimLocalFallback(
         ref
       ),
     }))
-    const lines = snapshots.map(({ name, snap }) =>
-      `- ${name}: fatura ${span.periodLabel} **${brl(snap.currentInvoiceAmount)}** · comprometido **${brl(snap.committedLimit)}** · disponível **${brl(snap.availableLimit)}**${snap.futureExposure > 0 ? ` · exposição futura **${brl(snap.futureExposure)}**` : ''}`
+    const lines = snapshots.map(({ name, snap, cycle }) =>
+      `- ${name}: fatura total ${span.periodLabel} **${brl(cycle.displayAmount)}** · em aberto **${brl(cycle.openAmount)}** · comprometido **${brl(snap.committedLimit)}** · disponível **${brl(snap.availableLimit)}**${snap.futureExposure > 0 ? ` · exposição futura **${brl(snap.futureExposure)}**` : ''}`
     )
     // R15-F01: responde superlativos sobre cartões usando os mesmos snapshots oficiais
     if (/\b(?:maior|mais alt[oa]|mais car[oa]|menor|mais baix[oa]|mais limite|menos limite)\b/.test(normalized) && snapshots.length > 0) {
       const wantsMin = /\b(?:menor|mais baix[oa]|menos limite)\b/.test(normalized)
       const wantsAvail = /\b(?:limite|disponivel)\b/.test(normalized)
+      const wantsOpen = /\b(?:abert[oa]|pendente|a pagar)\b/.test(normalized)
+      const amount = (item: typeof snapshots[number]) => wantsAvail ? item.snap.availableLimit : wantsOpen ? item.cycle.openAmount : item.cycle.displayAmount
       const ranked = [...snapshots].sort((a, b) => {
-        const av = wantsAvail ? a.snap.availableLimit : a.snap.currentInvoiceAmount
-        const bv = wantsAvail ? b.snap.availableLimit : b.snap.currentInvoiceAmount
+        const av = amount(a)
+        const bv = amount(b)
         return wantsMin ? av - bv : bv - av
       })
       const winner = ranked[0]
       const metricLabel = wantsAvail ? 'limite disponível' : `fatura em ${span.periodLabel}`
-      const metricVal = wantsAvail ? winner.snap.availableLimit : winner.snap.currentInvoiceAmount
+      const metricVal = amount(winner)
       lines.unshift(`Destaque (${wantsMin ? 'menor' : 'maior'} ${metricLabel}): **${winner.name}** (**${brl(metricVal)}**).`)
     }
     return {
@@ -512,7 +537,8 @@ export function solveCertimLocalFallback(
         lines: [answer.detail],
       }
     }
-    if (answer.state === 'no-data') {
+    const states = describeStates(span, 'category-expense', namedCat?.id || params.categories.find(c => fold(c.name) === fold(targetName))?.id)
+    if (answer.state === 'no-data' && !states.states.rows.length) {
       return {
         title: `${targetName} (${ctxLabel} · ${span.periodLabel})`,
         lines: [answer.detail],
@@ -521,15 +547,15 @@ export function solveCertimLocalFallback(
     return {
       title: `Despesas em ${answer.category || targetName} (${ctxLabel} · ${span.periodLabel})`,
       lines: [
-        answer.detail,
-        `Total ${answer.pendingCardCount ? 'por competência' : 'realizado'}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`,
+        ...states.lines,
+        `Total por competência: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`,
       ],
-      sourceItems: answer.items,
+      sourceItems: states.sourceItems,
     }
   }
 
   // 5. Qualquer pedido de resumo / quanto gastei / quanto recebi em frase livre
-  if (intent.wantsTopCategory || /\b(?:gastei|gastos?|despesas?|recebi|receitas?|resumo|balanco|fluxo|por categoria)\b/.test(normalized)) {
+  if (intent.wantsTopCategory || intent.wantsIncome || intent.wantsExpense || /\b(?:gastei|gastos?|despesas?|recebi|receitas?|resumo|balanco|fluxo|por categoria)\b/.test(normalized)) {
     const span = resolveExplicitSpan()
     const kind: ReadOnlyQuestionKind = intent.wantsTopCategory
       ? 'top-category'
@@ -545,27 +571,40 @@ export function solveCertimLocalFallback(
       params.context,
       ref
     )
-    if (answer.state === 'no-data') {
+    const states = describeStates(span, kind)
+    if (answer.state === 'no-data' && !states.states.rows.length) {
       return { title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`, lines: [answer.detail] }
     }
-    const lines = [answer.detail]
+    const lines = [...states.lines, ...(answer.breakdown?.length ? [`Maior categoria por competência: **${answer.breakdown[0].name}**.`] : [])]
     if (answer.breakdown?.length) {
-      lines.push(`Total de despesas ${answer.pendingCardCount ? 'por competência' : 'realizadas'}: **${brl(answer.expense)}** (${answer.count}).`)
+      lines.push(`Total de despesas por competência: **${brl(answer.expense)}** (${answer.count}).`)
       for (const item of answer.breakdown) {
-        lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
+        const itemStates = describeStates(span, 'category-expense', item.id).states
+        lines.push(`- ${item.name}: competência **${brl(item.amount)}** (${item.count}); realizado **${brl(itemStates.realized.expense)}**; pendente **${brl(itemStates.pending.expense)}**.`)
+      }
+      const rankedIds = new Set(answer.breakdown.map(item => item.id))
+      for (const id of Array.from(new Set(states.states.pending.rows.map(tx => tx.category_id || '')))) {
+        if (rankedIds.has(id)) continue
+        const pending = states.states.pending.rows.filter(tx => (tx.category_id || '') === id)
+          .reduce((sum, tx) => sum + Math.round((Number(tx.amount) || 0)*100),0)/100
+        lines.push(`- ${params.categories.find(c => c.id === id)?.name || 'Sem categoria'}: pendente **${brl(pending)}** (fora da competência).`)
       }
     } else if (kind === 'income') {
       lines.push(`Total de receitas realizadas: **${brl(answer.income)}** (${answer.count}).`)
     } else if (kind === 'flow') {
       lines.push(`- Receitas realizadas: **${brl(answer.income)}**`)
-      lines.push(`- Despesas ${answer.pendingCardCount ? 'por competência' : 'realizadas'}: **${brl(answer.expense)}**`)
-      lines.push(`- Resultado líquido do período: **${brl(answer.net)}**`)
+      lines.push(`- Despesas por competência: **${brl(answer.expense)}**`)
+      lines.push(`- Resultado líquido por competência: **${brl(answer.net)}**`)
     } else {
-      lines.push(`Total de despesas ${answer.pendingCardCount ? 'por competência' : 'realizadas'}: **${brl(answer.expense)}** (${answer.count}).`)
+      lines.push(`Total de despesas por competência: **${brl(answer.expense)}** (${answer.count}).`)
     }
-    return { title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`, lines, sourceItems: answer.items }
+    return { title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`, lines, sourceItems: states.sourceItems }
   }
 
+  if (/\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro)\b/.test(normalized)) return {
+    title: `Autoridade financeira local (${ctxLabel})`,
+    lines: ['Saldo: contas ativas. Despesas e receitas: Extrato local por contexto e período; compras no cartão entram por competência, mas não são quitadas enquanto pendentes.', 'Faturas: registros persistidos e compras vinculadas. Projeções: saldo registrado, compromissos e estimativa de fluxo, sem contar pagamentos de faturas duas vezes.'],
+  }
   return null
 }
 
@@ -583,7 +622,14 @@ export function expandCertimContinuation(input: string, previous: string | undef
   const normalized = fold(input)
   const period = normalized.match(new RegExp(`^(?:e )?(?:(?:em|no|neste|nesse) )?(mes passado|mes anterior|mes atual|este mes|esse mes|${MONTH_WORDS}(?: de 20\\d{2})?|(?:0?[1-9]|1[0-2])/(?:20\\d{2}|\\d{2}))$`))
   const question = interpretFinancialReadOnlyQuestion(previous, reference)
-  if (!question) return input
+  if (!question) {
+    if (!period) return input
+    const prior = fold(previous)
+    const intent = detectLocalFinancialIntentGuard(previous)
+    if (!intent.topics.length && !/resumo|fluxo|balanco/.test(prior)) return input
+    const head = prior.replace(new RegExp(`\\s+(?:(?:em|de|do|no) )?(?:mes passado|mes anterior|mes atual|este mes|${MONTH_WORDS}(?: de 20\\d{2})?|(?:0?[1-9]|1[0-2])/(?:20\\d{2}|\\d{2}))$`), '')
+    return `${head} em ${period[1]}`
+  }
   if (!period) {
     const [year, month] = question.month.split('-')
     if (/^e (?:as )?(?:receitas?|entradas?)$/.test(normalized)) return `quanto recebi em ${month}/${year}`

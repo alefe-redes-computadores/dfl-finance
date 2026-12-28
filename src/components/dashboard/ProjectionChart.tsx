@@ -5,8 +5,8 @@
 
 import React, { useMemo } from 'react'
 import {
-  AreaChart,
-  Area,
+  LineChart,
+  Line,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -90,15 +90,15 @@ function ProjectionChartComponent({
         <div className="space-y-2 text-[13px] font-medium">
           <p className="text-emerald-600 dark:text-emerald-400 flex justify-between gap-6">
             Otimista:
-            <span className="font-bold">{formatCurrency(Number(byKey.otimista ?? 0))}</span>
+            <span className="font-bold">{formatCurrency(Number(byKey.otimista))}</span>
           </p>
           <p className="text-blue-600 dark:text-blue-400 flex justify-between gap-6">
             Realista:
-            <span className="font-bold">{formatCurrency(Number(byKey.realista ?? 0))}</span>
+            <span className="font-bold">{formatCurrency(Number(byKey.realista))}</span>
           </p>
           <p className="text-red-500 dark:text-red-400 flex justify-between gap-6">
             Pessimista:
-            <span className="font-bold">{formatCurrency(Number(byKey.pessimista ?? 0))}</span>
+            <span className="font-bold">{formatCurrency(Number(byKey.pessimista))}</span>
           </p>
         </div>
       </div>
@@ -119,24 +119,9 @@ function ProjectionChartComponent({
         </dl>
       </div>
 
-      <div className="h-[216px]">
+      <div className="h-[248px]">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={safeData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
-            <defs>
-              <linearGradient id="otimistaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-              </linearGradient>
-              <linearGradient id="realistaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2} />
-                <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-              </linearGradient>
-              <linearGradient id="pessimistaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#ef4444" stopOpacity={0.2} />
-                <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-
+          <LineChart data={safeData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" strokeOpacity={0.4} vertical={false} />
             <XAxis
               dataKey="name"
@@ -154,13 +139,17 @@ function ProjectionChartComponent({
             />
             <ReferenceLine y={initial} stroke="#64748b" strokeDasharray="4 4" />
             <Tooltip content={<CustomTooltip />} />
-            <Legend wrapperStyle={{ fontSize: 11, paddingTop: 10, fontWeight: 600 }} iconType="circle" iconSize={8} />
-            <Area type="monotone" dataKey="otimista" name="Otimista" stroke="#10b981" strokeWidth={2.5} fill="url(#otimistaGradient)" />
-            <Area type="monotone" dataKey="realista" name="Realista" stroke="#3b82f6" strokeWidth={2.5} fill="url(#realistaGradient)" />
-            <Area type="monotone" dataKey="pessimista" name="Pessimista" stroke="#ef4444" strokeWidth={2.5} fill="url(#pessimistaGradient)" />
-          </AreaChart>
+            <Legend wrapperStyle={{ fontSize: 11, paddingTop: 10, fontWeight: 600 }} iconType="plainline" iconSize={8} />
+            <Line type="linear" dataKey="otimista" name="Otimista" stroke="#10b981" strokeWidth={4} dot={false} isAnimationActive={false} />
+            <Line type="linear" dataKey="realista" name="Realista" stroke="#3b82f6" strokeWidth={3} strokeDasharray="8 4" dot={false} isAnimationActive={false} />
+            <Line type="linear" dataKey="pessimista" name="Pessimista" stroke="#ef4444" strokeWidth={2} strokeDasharray="2 5" dot={false} isAnimationActive={false} />
+          </LineChart>
         </ResponsiveContainer>
       </div>
+      <dl className="mt-3 grid gap-2 text-xs" aria-label="Valores finais dos cenários">
+        {([['otimista','Otimista','text-emerald-600'],['realista','Realista','text-blue-600'],['pessimista','Pessimista','text-red-500']] as const).map(([key,label,color]) =>
+          <div key={key} className="flex flex-wrap justify-between gap-1"><dt className={color}>{label} · {safeData[safeData.length - 1].name}</dt><dd className="font-semibold tabular-nums">{formatCurrency(safeData[safeData.length - 1][key])}</dd></div>)}
+      </dl>
     </div>
   )
 }

@@ -1,6 +1,8 @@
 // src/app/(app)/transactions/page.tsx
 'use client'
 
+import { groupLedgerMovements } from '@/lib/ledgerMovementView'
+
 import { normalizeFinancialSearch } from '@/lib/financialSearchNormalization'
 import SelectField from '@/components/SelectField'
 import TransferModal from '@/components/TransferModal'
@@ -1068,31 +1070,16 @@ export default function TransactionsPage() {
     [filtered]
   )
   // V80 — o ledger preserva duas pernas; o extrato apresenta uma transferência.
-  const displayTxs = useMemo(() => {
-    const seen = new Set<string>()
-    const byGroup = new Map<string, any[]>()
-    filtered.forEach((tx: any) => {
-      if (tx.type === 'transfer' && tx.transfer_group_id) {
-        const rows = byGroup.get(tx.transfer_group_id) || []
-        rows.push(tx)
-        byGroup.set(tx.transfer_group_id, rows)
-      }
-    })
-    return filtered.flatMap((tx: any) => {
-      if (tx.type !== 'transfer' || !tx.transfer_group_id) return [tx]
-      if (seen.has(tx.transfer_group_id)) return []
-      seen.add(tx.transfer_group_id)
-      const legs = byGroup.get(tx.transfer_group_id) || [tx]
-      const out = legs.find((leg: any) => leg.transfer_direction === 'out') || legs.find((leg: any) => String(leg.idempotency_key || '').endsWith(':out')) || legs.find((leg: any) => /^Transferência para\b/i.test(String(leg.description || ''))) || legs[0]
-      const incoming = legs.find((leg: any) => leg.id !== out.id)
-      return [{
-        ...out,
-        _transferView: true,
-        _fromAccount: accountById.get(out.account_id) || null,
-        _toAccount: accountById.get(out.to_account_id) || accountById.get(incoming?.account_id) || null,
-      }]
-    })
-  }, [filtered, accountById])
+  const displayTxs = useMemo(() => groupLedgerMovements(filtered).map(({ row: out, legs, transfer }) => {
+    if (!transfer) return out
+    const incoming = legs.find((leg: any) => leg.id !== out.id)
+    return {
+      ...out,
+      _transferView: true,
+      _fromAccount: accountById.get(out.account_id) || null,
+      _toAccount: accountById.get(out.to_account_id) || accountById.get(incoming?.account_id) || null,
+    }
+  }), [filtered, accountById])
   // V189: agrupar apenas quando os lancamentos exibidos mudarem.
   const grouped = useMemo(
     () => groupByDate(displayTxs),

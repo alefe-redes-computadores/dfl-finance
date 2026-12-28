@@ -424,13 +424,13 @@ export default function CardsPage() {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[12px] font-semibold text-gray-500 dark:text-gray-400 ml-1 mb-1">
-                  Faturas · {monthLabel} (limites incluem compras futuras)
+                  Total das faturas do ciclo · {monthLabel}
                 </p>
                 <p className="text-[24px] leading-none font-bold text-gray-900 dark:text-gray-100 tracking-tight">
                   {formatCurrency(totalInvoices)}
                 </p>
                 <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-2">
-                  Total de {cardsWithInvoice.length}{' '}
+                  Valor dos ciclos selecionados, inclusive pagos. Limite disponível considera compromissos futuros. {cardsWithInvoice.length}{' '}
                   {cardsWithInvoice.length === 1 ? 'cartão' : 'cartões'}
                 </p>
               </div>
@@ -518,15 +518,16 @@ export default function CardsPage() {
                             ? 'Fatura vencida'
                             : 'Fatura do ciclo'}
                       </p>
-                      <p className="mt-1 text-[20px] font-bold tracking-tight text-gray-900 dark:text-gray-100">
+                      <p className="mt-1 break-all text-[20px] font-bold tracking-tight text-gray-900 dark:text-gray-100">
                         {formatCurrency(card.faturaAtual)}
                       </p>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400 break-all">Em aberto: {formatCurrency(card.faturaAberta)}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-gray-400 dark:text-gray-500">
                         Disponível
                       </p>
-                      <p className={`mt-1 text-[15px] font-semibold ${available > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                      <p className={`mt-1 break-all text-[15px] font-semibold ${available > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
                         {formatCurrency(available)}
                       </p>
                     </div>

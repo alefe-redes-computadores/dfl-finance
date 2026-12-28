@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Activity, CalendarClock, ChevronRight, ShieldCheck, ShieldAlert } from 'lucide-react'
 import {
   createHomeVisitSignature, describeHomeChanges, homeTrustSignal, readHomeVisitSignature,
@@ -28,35 +28,29 @@ export default function HomeDecisionPulse({
   const current = useMemo(() => createHomeVisitSignature(transactions), [transactions])
   const [prior, setPrior] = useState<HomeVisitSignature | null>(null)
   const [loadedFor, setLoadedFor] = useState('')
-  const latestRef = useRef({ key, current, ready: isDataReady })
-  useEffect(() => { latestRef.current = { key, current, ready: isDataReady } }, [key, current, isDataReady])
-
   useEffect(() => {
     if (!key) { setLoadedFor(''); setPrior(null); return }
-    const read = () => {
-      try { setPrior(readHomeVisitSignature(localStorage.getItem(key))) }
-      catch { setPrior(null) }
-      setLoadedFor(key)
-    }
-    read()
-    const save = () => {
-      const view = latestRef.current
-      if (!view.ready || view.key !== key) return
-      try { localStorage.setItem(key, JSON.stringify(view.current)) }
-      catch { /* Storage indisponível: nunca impedir o uso offline. */ }
-    }
-    const visibility = () => {
-      if (document.visibilityState === 'hidden') save()
-      else if (document.visibilityState === 'visible') read()
-    }
-    document.addEventListener('visibilitychange', visibility)
-    window.addEventListener('pagehide', save)
-    return () => {
-      document.removeEventListener('visibilitychange', visibility)
-      window.removeEventListener('pagehide', save)
-      save()
-    }
+    try { setPrior(readHomeVisitSignature(localStorage.getItem(key))) }
+    catch { setPrior(null) }
+    setLoadedFor(key)
   }, [key])
+
+  const acknowledge = () => {
+    if (!key || loadedFor !== key || !isDataReady) return
+    setPrior(current)
+    try { localStorage.setItem(key, JSON.stringify(current)) }
+    catch { /* Storage unavailable: retain the baseline in memory. */ }
+  }
+
+  useEffect(() => {
+    if (!key || loadedFor !== key || !isDataReady || prior) return
+    setPrior(current)
+    try { localStorage.setItem(key, JSON.stringify(current)) }
+    catch { /* Offline storage may be unavailable. */ }
+  }, [key, loadedFor, isDataReady, prior, current])
+
+  const hasChanges = Boolean(isDataReady && loadedFor === key && prior &&
+    (prior.count !== current.count || prior.fingerprint !== current.fingerprint))
 
   const trust = homeTrustSignal({
     isOnline, isSyncing, hasSyncFailure, pendingCount, hasFinancialOutbox,
@@ -75,7 +69,8 @@ export default function HomeDecisionPulse({
           <div className="min-w-0">
             <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100">O que mudou</p>
             <p className="mt-0.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{hideValues?'Consulte os lançamentos para revisar as mudanças.':activity}</p>
-            <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">Somente lançamentos deste dispositivo.</p>
+            <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">Todo o contexto, desde a última revisão local.</p>
+            {hasChanges && <button type="button" className="mt-2 text-xs font-semibold text-teal-700 dark:text-teal-300 underline underline-offset-2" onClick={acknowledge}>Marcar como visto</button>}
           </div>
         </div>
         <button type="button" onClick={onOpenAgenda}

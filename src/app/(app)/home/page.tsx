@@ -65,6 +65,7 @@ import {
   getPendingLabel,
   isStandalonePendingReceivable,
 } from '@/lib/pendingOperations'
+import { groupLedgerMovements } from '@/lib/ledgerMovementView'
 import { getMonthlyFlow } from '@/lib/financialMetrics'
 import {
   buildFinancialIntelligence,
@@ -459,7 +460,8 @@ function HomeContent() {
     [localTransactions, currentDate, effectiveContext]
   )
 
-  const recentTransactions = useMemo(() => monthTransactions.slice(0, 4), [monthTransactions])
+  const monthMovementView = useMemo(() => groupLedgerMovements(monthTransactions).map(({row}) => row), [monthTransactions])
+  const recentTransactions = useMemo(() => monthMovementView.slice(0, 4), [monthMovementView])
 
   const pendingByAccount = useMemo(() => {
     const result = new Map<string, { income: number; expense: number }>()
@@ -2433,6 +2435,7 @@ function HomeContent() {
               >
                 <h3 className="text-[15px] font-semibold text-gray-900 dark:text-gray-100">
                   Transações Recentes
+                  <span className="mt-0.5 block text-xs font-normal text-gray-500 dark:text-gray-400">{monthMovementView.length} movimentações no mês · até 4 recentes</span>
                 </h3>
                 <ChevronRight size={18} className="shrink-0 text-gray-400 dark:text-gray-500" />
               </button>
@@ -2505,10 +2508,11 @@ function HomeContent() {
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate text-[14px] font-semibold text-gray-900 dark:text-gray-100">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="min-w-0 break-words text-[14px] font-semibold text-gray-900 dark:text-gray-100">
                                 {tx.description || tx.categories?.name || defaultName}
                               </p>
+                              {isPending && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">Pendente</span>}
                               {isVirtualReserve && (
                                 <span className="shrink-0 rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[#0F766E] dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]">
                                   Reserva
@@ -2517,14 +2521,14 @@ function HomeContent() {
                               {attachmentIcon && <span className="shrink-0">{attachmentIcon}</span>}
                             </div>
 
-                            <p className="mt-0.5 truncate text-[12px] font-medium text-gray-400 dark:text-gray-500">
+                            <p className="mt-0.5 break-words text-[12px] font-medium text-gray-400 dark:text-gray-500">
                               {safeFormatDate(tx.date, "dd 'de' MMM")} •{" "}
                               {isVirtualReserve ? "Reserva virtual" : tx.categories?.name || "Geral"}
                             </p>
                           </div>
                         </div>
 
-                        <p className={`shrink-0 whitespace-nowrap text-[15px] font-bold tabular-nums ${amountColorClass}`}>
+                        <p className={`max-w-[46%] break-words text-right text-[15px] font-bold tabular-nums ${amountColorClass}`}>
                           {amountPrefix}{amountPrefix ? " " : ""}{hideBalance ? "••••" : formatCurrency(safeNumber(tx.amount))}
                         </p>
                       </div>

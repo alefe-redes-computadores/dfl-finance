@@ -85,6 +85,31 @@ jobs:
                   exit 1
                 }
                 ;;
+              src/app/api/assistant/chat/route.ts)
+                # R16 authorizes only credential-free capability discovery. The existing
+                # authenticated POST, provider invocation and CORS contract remain frozen.
+                if [[ "${GITHUB_HEAD_REF:-}" != "finance/gold-360-evolution-20261224" ]]; then
+                  echo "Finance GOLD: Certim capability exception restricted to GOLD 360"
+                  exit 1
+                fi
+                python3 - <<'PYTHON'
+          import pathlib, subprocess
+          path = "src/app/api/assistant/chat/route.ts"
+          original = subprocess.check_output(["git", "show", "f92878498afae9f3a0b56a4ffe5f6004fcb8db5b:" + path], text=True)
+          addition = """
+          /** Only exposes provider availability; never the credential or user data. */
+          export function GET(request: NextRequest): Response {
+            return withAssistantNativeCors(request, NextResponse.json(
+              { available: Boolean(process.env.GEMINI_API_KEY?.trim()) },
+              { headers: { 'Cache-Control': 'no-store' } },
+            ))
+          }
+
+          """.lstrip("\n")
+          expected = original.replace("export async function POST(", addition + "export async function POST(", 1)
+          assert pathlib.Path(path).read_text() == expected, "Only the read-only capability GET is authorized; authenticated POST must be unchanged"
+          PYTHON
+                ;;
               supabase/*|native/*|src/lib/db*|src/lib/syncEngine*|src/lib/supabase*|src/app/api/*)
                 echo "Finance GOLD: backend / shared resource touched unexpectedly: $changed"
                 exit 1

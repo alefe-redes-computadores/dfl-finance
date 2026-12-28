@@ -18,6 +18,7 @@ export type SettlementRecord = {
   affects_balance?: boolean | null
   deleted_at?: string | null
   receipt_url?: string | null
+  sync_status?: string | null
 }
 
 export function isSettlementReceiptRecord(record: SettlementRecord | null | undefined, userId: string | undefined, context: string): record is SettlementRecord & { id: string; amount: number } {
@@ -32,6 +33,10 @@ export function formatSettlementMoney(amount: number) {
   return amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
+export function settlementSyncLabel(status?: string | null): string {
+  return status === 'synced' ? 'Confirmado no servidor' : status === 'failed' ? 'Salvo localmente · falha no envio' : status === 'pending' ? 'Salvo localmente · envio pendente' : 'Salvo localmente · confirmação não informada'
+}
+
 export function buildSettlementReceipt(record: SettlementRecord & { id: string; amount: number }) {
   return [
     'DFL FINANCE — COMPROVANTE DE BAIXA FINANCEIRA',
@@ -44,6 +49,7 @@ export function buildSettlementReceipt(record: SettlementRecord & { id: string; 
     `Data do lançamento: ${record.date || 'Não informada'}`,
     `Data de baixa registrada: ${record.paid_date || 'Não informada separadamente'}`,
     'Situação registrada: Baixado',
+    `Sincronização: ${settlementSyncLabel(record.sync_status)}`,
     `Anexo documental: ${record.receipt_url ? 'Vinculado' : 'Sem anexo'}`,
     '',
     'Via informativa reconstruída do registro salvo. Não substitui recibo bancário ou nota fiscal.',
@@ -61,7 +67,7 @@ export async function downloadSettlementReceipt(record: SettlementRecord & { id:
     })
     // The system chooser is necessary on Android; a blob anchor is unreliable in WebView.
     await Share.share({title: 'Comprovante de baixa', files: [written.uri], dialogTitle: 'Salvar ou compartilhar comprovante'})
-    return
+    return 'Comprovante disponibilizado ao sistema de compartilhamento.'
   }
   const url = URL.createObjectURL(new Blob([buildSettlementReceipt(record)], { type: 'text/plain;charset=utf-8' }))
   const link = document.createElement('a')
@@ -71,4 +77,5 @@ export async function downloadSettlementReceipt(record: SettlementRecord & { id:
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return 'Exportação iniciada; confira os downloads do navegador.'
 }

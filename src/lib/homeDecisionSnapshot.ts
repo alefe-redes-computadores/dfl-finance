@@ -9,10 +9,18 @@ export type HomeDecisionTransaction = {
   due_date?: unknown
   created_at?: unknown
   updated_at?: unknown
+  category_id?: unknown
+  description?: unknown
+  credit_card_id?: unknown
+  invoice_id?: unknown
+  affects_balance?: unknown
+  paid_date?: unknown
+  notes?: unknown
+  transfer_group_id?: unknown
 }
 
 export type HomeVisitSignature = {
-  version: 1
+  version: 2
   count: number
   fingerprint: string
 }
@@ -33,9 +41,11 @@ export function createHomeVisitSignature(rows: HomeDecisionTransaction[]): HomeV
   const entries = rows.map(row => [
     text(row.id), text(row.type), text(row.amount), text(row.status),
     text(row.account_id), text(row.date), text(row.due_date),
-    text(row.created_at), text(row.updated_at),
+    text(row.created_at), text(row.category_id), text(row.description),
+    text(row.credit_card_id), text(row.invoice_id), text(row.affects_balance),
+    text(row.paid_date), text(row.notes), text(row.transfer_group_id),
   ].join('\u001f')).sort()
-  return { version: 1, count: entries.length, fingerprint: fingerprint(entries.join('\u001e')) }
+  return { version: 2, count: entries.length, fingerprint: fingerprint(entries.join('\u001e')) }
 }
 
 export function readHomeVisitSignature(raw: string | null): HomeVisitSignature | null {
@@ -44,9 +54,9 @@ export function readHomeVisitSignature(raw: string | null): HomeVisitSignature |
     const input: unknown = JSON.parse(raw)
     if (!input || typeof input !== 'object') return null
     const item = input as Partial<HomeVisitSignature>
-    if (item.version !== 1 || typeof item.count !== 'number' || !Number.isSafeInteger(item.count) || item.count < 0 ||
+    if (item.version !== 2 || typeof item.count !== 'number' || !Number.isSafeInteger(item.count) || item.count < 0 ||
         typeof item.fingerprint !== 'string' || !/^[a-f0-9]{8}$/.test(item.fingerprint)) return null
-    return { version: 1, count: item.count, fingerprint: item.fingerprint }
+    return { version: 2, count: item.count, fingerprint: item.fingerprint }
   } catch {
     return null
   }

@@ -1,4 +1,5 @@
 // src/lib/financialMetrics.ts
+import { isCardExpenseSettled } from './cardSettlementState'
 import {
   addMonths,
   endOfMonth,
@@ -139,6 +140,42 @@ export function filterRealizedFinancialTransactions(
 
     return true
   })
+}
+
+/** Separate recorded competence from payment state; pending card purchases
+ * are recognized in competence but must never be described as settled. */
+export function getFinancialStateBreakdown(
+  transactions: readonly FinancialTransactionLike[],
+  options: { context?: FinancialContext; start?: string; end?: string; categoryId?: string; paidInvoiceIds?: Set<string> } = {},
+) {
+  const seen = new Set<string>()
+  const rows = transactions.filter(tx => {
+    if (!tx || (options.context && tx.context !== options.context) ||
+        (options.start && (!tx.date || tx.date < options.start)) ||
+        (options.end && (!tx.date || tx.date > options.end)) ||
+        (options.categoryId && tx.category_id !== options.categoryId) ||
+        tx.transfer_group_id || tx.type === 'transfer' || tx.goal_id ||
+        (tx.invoice_id && !tx.credit_card_id) ||
+        !(tx.type === 'income' || isExpenseTransaction(tx))) return false
+    if (tx.status !== 'pending' && !isRealizedFinancialTransaction(tx)) return false
+    if (tx.id && seen.has(tx.id)) return false
+    if (tx.id) seen.add(tx.id)
+    return true
+  })
+  const summarize = (items: FinancialTransactionLike[]) => {
+    const cents = (predicate: (tx: FinancialTransactionLike) => boolean) =>
+      items.filter(predicate).reduce((total, tx) => total + Math.round((Number(tx.amount) || 0) * 100), 0) / 100
+    return { rows: items, count: items.length, income: cents(tx => tx.type === 'income'), expense: cents(isExpenseTransaction) }
+  }
+  const settled = (tx: FinancialTransactionLike) => tx.credit_card_id && tx.type === 'expense'
+    ? isCardExpenseSettled(tx, options.paidInvoiceIds)
+    : tx.status === 'done'
+  return {
+    competence: summarize(rows.filter(isRealizedFinancialTransaction)),
+    realized: summarize(rows.filter(settled)),
+    pending: summarize(rows.filter(tx => !settled(tx))),
+    rows,
+  }
 }
 
 export function getFinancialFlowSummary(

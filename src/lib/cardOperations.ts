@@ -2,6 +2,8 @@ import { financialOperationId } from '@/lib/financialSyncContract'
 // src/lib/cardOperations.ts
 
 import { format } from 'date-fns'
+import { isCardExpenseSettled } from './cardSettlementState'
+export { isCardExpenseSettled } from './cardSettlementState'
 import { db, addToSyncQueue, type LocalTransaction } from './db'
 
 const safeNum = (value: unknown): number => {
@@ -161,17 +163,6 @@ export interface OpenCardInvoiceSnapshot {
   amount: number
   billingCycle: CardBillingCycle
   transactionIds: string[]
-}
-
-export const isCardExpenseSettled = (
-  transaction: any,
-  paidInvoiceIds?: Set<string>
-): boolean => {
-  if (!transaction) return false
-  if (transaction.invoice_id && paidInvoiceIds?.has(String(transaction.invoice_id))) {
-    return true
-  }
-  return transaction.affects_balance === true && transaction.status === 'done'
 }
 
 export const getOpenCardInvoiceSnapshot = (

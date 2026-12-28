@@ -1804,7 +1804,7 @@ function EditTransactionContent() {
                 <p className="text-sm font-semibold text-[#0F766E] dark:text-[#50C9A0]">Comprovante de baixa</p>
                 <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">Via informativa do lançamento salvo, disponível também na Central de Comprovantes.</p>
               </div>
-              <button type="button" onClick={() => { void downloadSettlementReceipt(tx).catch(() => showToast('Não foi possível disponibilizar o comprovante.', 'error')) }}
+              <button type="button" onClick={() => { void downloadSettlementReceipt(tx).then(message => showToast(message, 'success')).catch(() => showToast('Não foi possível disponibilizar o comprovante.', 'error')) }}
                 className="min-h-11 rounded-xl bg-[#0F766E] px-4 text-xs font-semibold text-white dark:bg-[#50C9A0] dark:text-[#0E151B]">
                 Exportar
               </button>

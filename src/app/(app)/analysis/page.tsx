@@ -66,6 +66,7 @@ import {
   filterRealizedFinancialTransactions,
   getFinancialFlowForRange,
   getFinancialFlowSummary,
+  getFinancialStateBreakdown,
   isExpenseTransaction,
 } from '@/lib/financialMetrics'
 import {
@@ -241,6 +242,10 @@ function AnalysisContent() {
     filters: { context: effectiveContext },
   })
 
+  const financialStates = useMemo(() => getFinancialStateBreakdown(
+    (localTransactions || []).filter((tx: any) => (!filterAccount || tx.account_id === filterAccount) && (!filterCategory || tx.category_id === filterCategory)),
+    { context: effectiveContext, start: format(startOfMonth(currentDate), 'yyyy-MM-dd'), end: format(endOfMonth(currentDate), 'yyyy-MM-dd'), paidInvoiceIds: new Set((localCreditInvoices || []).filter((invoice: any) => invoice.status === 'paid').map((invoice: any) => String(invoice.id))) },
+  ), [localTransactions, localCreditInvoices, effectiveContext, currentDate, filterAccount, filterCategory])
   const { metrics, loading: metricsLoading, reload: reloadMetrics } = useDashboardMetrics(currentDate, effectiveContext)
 
   const financialIntelligence = useMemo(
@@ -750,7 +755,7 @@ function AnalysisContent() {
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <CategoryPie pfData={metrics.categoryPie.pf} pjData={metrics.categoryPie.pj} scope={compareContexts ? undefined : effectiveContext} />
+          <CategoryPie title="Distribuição de gastos por competência" pfData={metrics.categoryPie.pf} pjData={metrics.categoryPie.pj} scope={compareContexts ? undefined : effectiveContext} />
         </div>
       </div>
     )
@@ -783,7 +788,7 @@ function AnalysisContent() {
                 Análises
               </h1>
               <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">
-                Realizado do período (sem transferências, pendentes, quitação de fatura nem reservas de meta)
+                Competência do período · compras no cartão incluídas; baixas de fatura, transferências e reservas excluídas.
               </p>
             </div>
 
@@ -910,6 +915,21 @@ function AnalysisContent() {
       </div>
 
       {/* R409: planejamento completo acessivel sem alongar o resumo */}
+      <section aria-label="Estados financeiros do período" className="mb-3 rounded-2xl border border-gray-200/70 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+        <h2 className="mb-2 text-sm font-semibold">Realizado e pendente · {format(currentDate, 'MMMM yyyy', { locale: ptBR })}</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {([['Realizado', financialStates.realized], ['Pendente', financialStates.pending]] as const).map(([label,state]) =>
+            <div key={label} className="rounded-xl bg-gray-50 p-3 dark:bg-slate-900/50">
+              <p className="text-xs font-semibold">{label} · {state.count} lançamentos</p>
+              <dl className="mt-2 space-y-1 text-xs">
+                <div className="flex flex-wrap justify-between gap-1"><dt>Entradas</dt><dd className="font-semibold break-all">{formatCurrency(state.income)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-1"><dt>Despesas</dt><dd className="font-semibold break-all">{formatCurrency(state.expense)}</dd></div>
+              </dl>
+            </div>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">O gráfico por categoria usa competência, que inclui compras no cartão pendentes; não representa apenas valores quitados.</p>
+      </section>
       <details className="group mb-4 rounded-[18px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
           <div className="min-w-0">
