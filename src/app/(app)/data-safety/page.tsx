@@ -94,16 +94,14 @@ export default function DataSafetyPage() {
       setConfirmDismissId(null)
       return
     }
-    let active = true
     setQueueState({ status: 'loading' })
     setBatchProof(null)
     setConfirmDismissId(null)
-    if (!pendingVerified) void loadSyncProof(user.id, () => active && activeUserIdRef.current === user.id)
-    return () => { active = false; activeUserIdRef.current = null }
-  }, [user?.id, loadSyncProof])
+    return () => { proofSequence.current++; activeUserIdRef.current = null }
+  }, [user?.id])
 
   useEffect(() => {
-    if (!user?.id || !pendingVerified) return
+    if (!user?.id) return
     void loadSyncProof(user.id)
   }, [user?.id,pendingVerified,pendingCount,reviewRequiredCount,engineOutbox,lastSuccessfulSyncAt,loadSyncProof])
 
