@@ -84,6 +84,7 @@ export default function FinancialHealthCenter({
   const fields = [
     ['Receitas realizadas', plan.realizedIncome, 'text-emerald-600 dark:text-emerald-400'],
     ['Despesas realizadas', plan.realizedExpense, 'text-red-500 dark:text-red-400'],
+    ['Despesas por competência', plan.competenceExpense, 'text-gray-600 dark:text-gray-300'],
     ['A pagar no mês', plan.committedPayables, 'text-orange-600 dark:text-orange-400'],
     ['A receber no mês', plan.probableReceivables, 'text-teal-700 dark:text-teal-400'],
   ] as const

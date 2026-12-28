@@ -13,7 +13,6 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Legend,
   type TooltipProps,
 } from 'recharts'
 import { TrendingUp } from 'lucide-react'
@@ -74,12 +73,13 @@ function ProjectionChartComponent({
   const initial = safeData[0].realista
   const final = safeData[safeData.length - 1].realista
   const projectedFlow = final - initial
+  const identical = safeData.every(point => Math.round(point.otimista * 100) === Math.round(point.realista * 100) && Math.round(point.pessimista * 100) === Math.round(point.realista * 100))
 
   const CustomTooltip = ({ active, payload, label }: TooltipProps<number, string>) => {
     if (!active || !payload?.length) return null
 
     const byKey = Object.fromEntries(
-      payload.map((item) => [item.dataKey, item.value])
+      Object.entries(payload[0].payload || {})
     )
 
     return (
@@ -119,6 +119,7 @@ function ProjectionChartComponent({
         </dl>
       </div>
 
+      {identical && <p className="mb-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">Os três cenários coincidem neste horizonte: os valores calculados são iguais em todos os períodos. Uma única curva representa os três resultados, sem deslocamento artificial.</p>}
       <div className="h-[248px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={safeData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>
@@ -139,10 +140,9 @@ function ProjectionChartComponent({
             />
             <ReferenceLine y={initial} stroke="#64748b" strokeDasharray="4 4" />
             <Tooltip content={<CustomTooltip />} />
-            <Legend wrapperStyle={{ fontSize: 11, paddingTop: 10, fontWeight: 600 }} iconType="plainline" iconSize={8} />
-            <Line type="linear" dataKey="otimista" name="Otimista" stroke="#10b981" strokeWidth={4} dot={false} isAnimationActive={false} />
-            <Line type="linear" dataKey="realista" name="Realista" stroke="#3b82f6" strokeWidth={3} strokeDasharray="8 4" dot={false} isAnimationActive={false} />
-            <Line type="linear" dataKey="pessimista" name="Pessimista" stroke="#ef4444" strokeWidth={2} strokeDasharray="2 5" dot={false} isAnimationActive={false} />
+            {!identical && <Line type="linear" dataKey="otimista" name="Otimista" stroke="#10b981" strokeWidth={4} dot={false} isAnimationActive={false} />}
+            <Line type="linear" dataKey="realista" name={identical ? "Três cenários" : "Realista"} stroke="#3b82f6" strokeWidth={3} strokeDasharray={identical ? undefined : "8 4"} dot={false} isAnimationActive={false} />
+            {!identical && <Line type="linear" dataKey="pessimista" name="Pessimista" stroke="#ef4444" strokeWidth={2} strokeDasharray="2 5" dot={false} isAnimationActive={false} />}
           </LineChart>
         </ResponsiveContainer>
       </div>

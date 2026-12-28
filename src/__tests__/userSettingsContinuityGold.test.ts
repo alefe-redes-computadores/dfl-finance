@@ -61,3 +61,12 @@ test('custom shortcuts preserve other preferences, explicit empty selection and 
   expect(getCachedUserSettings(owner).preferences.notification_privacy).toBe('full')
   expect(getCachedUserSettings('other-shortcuts').preferences.more_shortcuts).toEqual(['accounts','assistant','conciliation','settings'])
 })
+
+test('R17 an older remote preferences row cannot unmask a more recent local privacy choice', async()=>{
+ const old=getCachedUserSettings(owner)
+ mockUpsert.mockResolvedValue({error:null})
+ await saveUserSettings(owner,{preferences:{hide_overview_values:true}})
+ mockRead.mockResolvedValue({error:null,data:old})
+ await loadUserSettings(owner)
+ expect(getCachedUserSettings(owner).preferences.hide_overview_values).toBe(true)
+})

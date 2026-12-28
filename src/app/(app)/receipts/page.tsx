@@ -54,7 +54,7 @@ import {
 } from '@/lib/receiptPresentation'
 import { removeReceiptFile, resolveReceiptUrl, uploadReceiptFile } from '@/lib/receiptOperations'
 
-type ReceiptFilter = 'all' | 'image' | 'pdf'
+type ReceiptFilter = 'all' | 'image' | 'pdf' | 'settlement'
 type LinkFilter = 'all' | 'linked' | 'loose'
 
 interface ReceiptFile {
@@ -341,7 +341,7 @@ export default function ReceiptsPage() {
   const scopedReceipts = useMemo(() => receipts.filter(receipt =>
     !receipt.transaction_id || receipt.transaction_context === effectiveContext), [receipts, effectiveContext])
   const settlementReceipts = useMemo(() => {
-    if (filter !== 'all' || linkFilter === 'loose') return []
+    if ((filter !== 'all' && filter !== 'settlement') || linkFilter === 'loose') return []
     const query = search.trim().toLocaleLowerCase('pt-BR')
     return allSettlementReceipts
       .filter(record => !query || [record.description, record.id, record.date, formatSettlementMoney(record.amount)].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(query)))
@@ -705,12 +705,13 @@ export default function ReceiptsPage() {
             )}
           </div>
 
-          <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">Totais do contexto e avulsos antes dos filtros.</p>
+          <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">Totais do contexto e avulsos antes dos filtros. Baixas geradas não são anexos; cada via é contada uma vez.</p>
           <div className="mt-1 flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
             {([
               ['all', 'Todos', totalReceipts],
               ['image', 'Imagens', totalImages],
-              ['pdf', 'PDFs', totalPdfs],
+              ['pdf', 'PDFs anexados', totalPdfs],
+              ['settlement', 'Baixas', allSettlementReceipts.length],
             ] as const).map(([id, label, count]) => (
               <button
                 key={id}

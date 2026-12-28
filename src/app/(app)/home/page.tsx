@@ -150,6 +150,8 @@ function HomeContent() {
   const {
     isOnline,
     pendingCount,
+    reviewRequiredCount,
+    pendingVerified,
     isSyncing,
     isBalanceReconciling,
     balanceVerifiedAt,
@@ -1229,9 +1231,11 @@ function HomeContent() {
                     <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-rose-600 dark:text-rose-400">
                       Falha na confirmação remota · saldo local ({pendingCount || 0} na fila)
                     </p>
+                  ) : !pendingVerified ? (
+                    <p className="mt-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">Conferindo fila local…</p>
                   ) : (typeof pendingCount === 'number' && pendingCount > 0) ? (
                     <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-amber-700 dark:text-amber-300">
-                      Inclui {pendingCount} {pendingCount === 1 ? 'alteração pendente' : 'alterações pendentes'} de confirmação
+                      {Math.max(0,pendingCount-reviewRequiredCount)} aguardando confirmação{reviewRequiredCount > 0 ? ` · ${reviewRequiredCount} de conversa em revisão` : ''}
                     </p>
                   ) : isOnline && (isBalanceReconciling || !balanceVerifiedAt) ? (
                     <p className="mt-1 text-[10px] font-medium normal-case tracking-normal text-teal-600 dark:text-teal-400">

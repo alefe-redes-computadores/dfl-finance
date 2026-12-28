@@ -977,6 +977,7 @@ function AssistantChatContent() {
               (message) => (
                 <div
                   key={message.id}
+                  data-message-role={message.role}
                   className={`flex ${
                     message.role === 'user'
                       ? 'justify-end'
@@ -984,7 +985,7 @@ function AssistantChatContent() {
                   }`}
                 >
                   <div
-                    className={`max-w-[88%] rounded-[24px] border px-4 py-3 shadow-sm ${
+                    className={`min-w-0 max-w-[88%] break-words rounded-[24px] border px-4 py-3 shadow-sm ${
                       message.role === 'user'
                         ? 'border-teal-600 bg-teal-600 text-white'
                         : 'border-gray-200/70 bg-white dark:border-slate-800 dark:bg-slate-900'

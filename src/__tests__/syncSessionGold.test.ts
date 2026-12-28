@@ -1,4 +1,4 @@
-import { configureSyncEngine,getSyncSnapshot,processSyncQueue } from '@/lib/syncEngine'
+import { configureSyncEngine,getSyncSnapshot,processSyncQueue,readQueueSnapshot } from '@/lib/syncEngine'
 const mockPush=jest.fn()
 const mockFetch=jest.fn()
 const mockCount=jest.fn().mockResolvedValue(0)
@@ -36,4 +36,14 @@ test('switching account while a push is running never reuses its ACK for the nex
  expect(getSyncSnapshot().lastSuccessfulSyncAt).not.toBeNull()
  configureSyncEngine(null)
  online.mockRestore()
+})
+
+
+test('R17 queue snapshot distinguishes real pending operations and quarantined conversations without discarding any',async()=>{
+ const rows=[{id:'financial',table:'transactions',last_error:null},{id:'legacy',table:'chat_history',last_error:'DFL_REVIEW_REQUIRED'}]
+ mockRows.mockResolvedValueOnce(rows)
+ mockOutbox.mockResolvedValueOnce({id:'outbox'})
+ const result=await readQueueSnapshot('synthetic-a')
+ expect(result).toMatchObject({count:2,hasOutbox:true,reviewRequiredCount:1,items:rows})
+ expect(rows).toHaveLength(2)
 })

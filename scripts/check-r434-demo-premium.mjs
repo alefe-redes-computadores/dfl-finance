@@ -94,7 +94,7 @@ const gate=[
  ['Zero dados nunca vira sucesso inventado',screen.includes('Não encontrei registros para esta frase')],
  ['Gemini manual',screen.includes('stageAssistantQuestionHandoff')&&screen.includes("router.push('/assistant/chat')")],
  ['Chat nao envia ao abrir',chat.includes('consumeAssistantQuestionHandoff(user.id, effectiveContext)')&&chat.includes('const handleSend = async () => {')],
- ['Troca de contexto continua isolada',screen.includes("financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', effectiveQuery, searchAttempt)") && screen.includes('const effectiveQuery = followUp ? followUp.rewrittenQuery : trimmedQuery')],
+ ['Troca de contexto continua isolada',screen.includes("financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', effectiveQuery, searchAttempt)") && screen.includes('expanded !== trimmedQuery ? expanded : followUp ? followUp.rewrittenQuery : trimmedQuery') && screen.includes('previousLocalQuery.current.scope === ownerScope') && screen.includes('followUp.targetContext !== context')],
  ['Regra canonica nos motores numéricos',current.includes('filterRealizedFinancialTransactions')],
  ['Nenhuma escrita no novo motor',!/\b(fetch|localStorage|sessionStorage|indexedDB|db\.|supabase|\.put\(|\.add\()/.test(source)],
  ['Sem URL externa',!/https?:\/\//.test(source)],

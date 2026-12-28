@@ -11,6 +11,11 @@ export async function auditR15Terminal(browser, port, record, out) {
   await context.addInitScript(() => {
     localStorage.setItem('dfl_app_mode','full')
     localStorage.setItem('dfl_active_context','dfl')
+    const uid = '00000000-0000-4000-8000-000000000001'
+    if (!localStorage.getItem('dfl_user_settings_core_'+uid)) {
+      localStorage.setItem('dfl_user_settings_core_'+uid,JSON.stringify({theme:'dark',app_mode:'full',updated_at:'2026-01-01T00:00:00Z'}))
+      localStorage.setItem('dfl_user_preferences_'+uid, JSON.stringify({hide_overview_values:false}))
+    }
   })
   const page = await context.newPage()
   page.setDefaultTimeout(30000)
@@ -73,8 +78,32 @@ export async function auditR15Terminal(browser, port, record, out) {
     await page.getByText(/Sem lançamentos para essa consulta/).first().waitFor()
     assert.equal(cloudRequests,0)
     record('r16:F01:compound-local-pending-and-followup',true)
+    for(const [question,expected] of [
+      [`Qual foi a maior despesa na Empresa em 01/${period}?`, /Fornecedores R15/],
+      [`Quero saldo, receitas e despesas em ${period}`, /Consultas com múltiplos temas/],
+      ['Na verdade, quero as despesas', /Despesas realizadas:/],
+    ]) {
+      const replies = page.locator('[data-message-role="assistant"]')
+      const before = await replies.count()
+      await field.fill(question); await field.press('Enter')
+      await replies.nth(before).waitFor()
+      assert.match(await replies.nth(before).innerText(), expected)
+      assert.doesNotMatch(await replies.nth(before).innerText(), /janeiro de 2012|9\.876,54/)
+      await field.waitFor({state:'visible'})
+    }
+    assert.equal(cloudRequests,0)
+    record('r17:F01:varied-civil-period-and-correction-ui',true)
     await go('/home')
     await page.getByText(/2 lançamentos a mais nesta visão/).waitFor()
+    await page.getByRole('button',{name:'Ocultar saldos'}).click()
+    await page.getByRole('button',{name:'Mostrar saldos'}).waitFor()
+    await go('/transactions')
+    assert.doesNotMatch(await page.locator('.app-page').innerText(), /123,45/)
+    await go('/home')
+    await page.getByRole('button',{name:'Mostrar saldos'}).waitFor()
+    await page.getByRole('button',{name:'Mostrar saldos'}).click()
+    await page.getByRole('button',{name:'Ocultar saldos'}).waitFor()
+    record('r17:F04:overview-privacy-persisted-navigation',true)
     await page.getByRole('button',{name:'Marcar como visto'}).click()
     await page.getByText(/Nenhuma alteração identificada nos lançamentos locais/).waitFor()
     await page.evaluate(async()=>{
@@ -83,7 +112,7 @@ export async function auditR15Terminal(browser, port, record, out) {
       db.close()
     })
     await go('/home')
-    await page.getByText(/Há lançamentos alterados/).waitFor()
+    await page.getByText(/1 lançamento alterado/).waitFor()
     record('r16:F03:change-retained-until-reviewed-and-edit',true)
     await shot('certim')
     await go('/search')

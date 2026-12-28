@@ -66,7 +66,7 @@ it('retains changes through navigation and context switches until reviewed', asy
   fireEvent.click(screen.getByRole('button',{name:'Marcar como visto'}))
   await screen.findByText(/Nenhuma alteração identificada/)
   second.rerender(<HomeDecisionPulse {...homeProps} transactions={[next[0],{...next[1],status:'done'}]}/>)
-  await screen.findByText(/Há lançamentos alterados/)
+  await screen.findByText(/1 baixa/)
 })
 
 it('sends a compound question via actual chat UI, shows realized/pending locally and persists the answer',async()=>{
@@ -87,4 +87,33 @@ it('sends a compound question via actual chat UI, shows realized/pending locally
     expect(await screen.findByText(/Despesas realizadas:/)).toBeVisible()
     expect(screen.queryByText('Certim local + Gemini disponível')).not.toBeInTheDocument()
   } finally {global.fetch=previousFetch}
+})
+
+it('R17 chat submits varied compound, civil day and corrective questions in the real interface',async()=>{
+ const previousFetch=global.fetch
+ global.fetch=jest.fn(async()=>({ok:true,json:async()=>({available:false})})) as any
+ try {
+  render(<Chat/>)
+  const input=await screen.findByPlaceholderText(/Pergunte ao Certim local/)
+  const date=month.split('-').reverse().join('/')
+  const ask=async(question:string)=>{
+   const before=mockMessages.filter(row=>row.role==='assistant').length
+   fireEvent.change(input,{target:{value:question}})
+   fireEvent.keyDown(input,{key:'Enter'})
+   await waitFor(()=>expect(mockMessages.filter(row=>row.role==='assistant')).toHaveLength(before+1))
+   await waitFor(()=>expect(input).not.toBeDisabled())
+   return mockMessages.filter(row=>row.role==='assistant')[before].content
+  }
+  const combined=await ask(`Mostre saldo, receitas e despesas em ${date}`)
+  expect(combined).toContain('450,00')
+  expect(combined).toContain('100,00')
+  expect(combined).toContain('35,00')
+  const corrected=await ask('Na verdade, quero as despesas')
+  expect(corrected).not.toContain('450,00')
+  expect(corrected).toContain('100,00')
+  const civil=await ask(`Qual categoria teve maior gasto na Empresa em 01/${date}?`)
+  expect(civil).toContain('Fornecedores')
+  expect(civil).not.toContain('janeiro de 2012')
+  expect(mockStream).not.toHaveBeenCalled()
+ } finally {global.fetch=previousFetch}
 })

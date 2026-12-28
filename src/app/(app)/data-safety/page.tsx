@@ -8,7 +8,8 @@ import { useAuth } from '@/lib/hooks/useAuth'
 import { useContext_ } from '@/components/ContextToggle'
 import { useToast } from '@/contexts/ToastContext'
 import { useLocalSync } from '@/hooks/useLocalSync'
-import { db, type LocalSyncQueue } from '@/lib/db'
+import { type LocalSyncQueue } from '@/lib/db'
+import { readQueueSnapshot } from '@/lib/syncEngine'
 import { supabase } from '@/lib/supabase'
 import { syncSafetyStatus } from '@/lib/syncSafetyPresentation'
 import {
@@ -38,8 +39,9 @@ type BatchProofState = {
 
 export default function DataSafetyPage() {
   const router = useRouter(), { user } = useAuth(), { context, appMode } = useContext_(), { showToast } = useToast()
-  const { forceSync, isSyncing, isOnline, lastSuccessfulSyncAt, lastSyncError, pendingVerified } = useLocalSync()
+  const { forceSync, isSyncing, isOnline, lastSuccessfulSyncAt, lastSyncError, pendingVerified, pendingCount, reviewRequiredCount, hasFinancialOutbox:engineOutbox } = useLocalSync()
   const input = useRef<HTMLInputElement>(null)
+  const proofSequence = useRef(0)
   const activeUserIdRef = useRef<string | null>(null)
   const [busy, setBusy] = useState(false), [preview, setPreview] = useState<RecoveryBackup | null>(null)
   const [batchProof, setBatchProof] = useState<BatchProofState>(null)
@@ -55,47 +57,22 @@ export default function DataSafetyPage() {
   }, [user?.id])
 
   const loadSyncProof = useCallback(async (uid: string, isCurrent?: () => boolean) => {
-    const alive = () => (isCurrent ? isCurrent() : activeUserIdRef.current === uid)
-    const [remoteRes, queueRes, outboxRes, dispRes] = await Promise.all([
-      Promise.resolve(
-        supabase
-          .from('finance_sync_batches')
-          .select('batch_id, created_at', { count: 'exact' })
-          .eq('user_id', uid)
-          .order('created_at', { ascending: false })
-          .limit(8)
-      )
-        .then((res) => ({ ok: !res.error, res }))
-        .catch(() => ({ ok: false, res: { data: null, count: null, error: new Error('network') } })),
-      db.syncQueue
-        .where('user_id')
-        .equals(uid)
-        .toArray()
-        .then((items) => ({ ok: true as const, items }))
-        .catch(() => ({ ok: false as const, error: 'Não foi possível ler a fila local deste aparelho.' })),
-      db.financialOutbox
-        .get(uid)
-        .then((row) => ({ ok: true as const, hasOutbox: Boolean(row) }))
-        .catch(() => ({ ok: false as const, error: 'Não foi possível verificar a caixa de saída financeira.' })),
-      readDispositionReceipts(uid),
-    ])
-
-    if (!alive()) return
-
-    if (!queueRes.ok) {
-      setQueueState({ status: 'error', error: queueRes.error })
-    } else if (!outboxRes.ok) {
-      setQueueState({ status: 'error', error: outboxRes.error })
-    } else {
-      setQueueState({
-        status: 'ready',
-        items: queueRes.items,
-        hasFinancialOutbox: outboxRes.hasOutbox,
-        dispositions: dispRes.ok ? dispRes.rows : [],
-        dispositionsError: dispRes.ok ? null : dispRes.error,
-      })
+    const seq = ++proofSequence.current
+    const alive = () => seq === proofSequence.current && (isCurrent ? isCurrent() : activeUserIdRef.current === uid)
+    const remoteRequest = Promise.resolve(supabase.from('finance_sync_batches')
+      .select('batch_id, created_at', { count: 'exact' }).eq('user_id', uid)
+      .order('created_at', { ascending: false }).limit(8))
+      .then(res => ({ok:!res.error,res}))
+      .catch(() => ({ok:false,res:{data:null,count:null,error:new Error('network')}}))
+    try {
+      const [queue,dispRes] = await Promise.all([readQueueSnapshot(uid),readDispositionReceipts(uid)])
+      if (alive()) setQueueState({status:'ready',items:queue.items,hasFinancialOutbox:queue.hasOutbox,
+        dispositions:dispRes.ok?dispRes.rows:[],dispositionsError:dispRes.ok?null:dispRes.error})
+    } catch {
+      if (alive()) setQueueState({status:'error',error:'Não foi possível conferir a fila local e a caixa de saída financeira.'})
     }
-
+    const remoteRes = await remoteRequest
+    if (!alive()) return
     if (!remoteRes.ok) {
       setBatchProof({ count: 0, items: [], error: 'Não foi possível consultar lotes no servidor agora.' })
       return
@@ -121,6 +98,11 @@ export default function DataSafetyPage() {
     void loadSyncProof(user.id, () => active && activeUserIdRef.current === user.id)
     return () => { active = false }
   }, [user?.id, loadSyncProof])
+
+  useEffect(() => {
+    if (!user?.id || !pendingVerified) return
+    void loadSyncProof(user.id)
+  }, [user?.id,pendingVerified,pendingCount,reviewRequiredCount,engineOutbox,lastSuccessfulSyncAt,loadSyncProof])
 
   const retryPendingSync = async () => {
     if (!user?.id || isSyncing || !isOnline) return

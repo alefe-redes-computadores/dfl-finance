@@ -45,7 +45,7 @@ import { resolveFinancialNavigationIntent } from '@/lib/financialNavigationInten
 import { financialSearchRequestKey, financialSearchPhase } from '@/lib/financialSearchContinuity'
 import FinancialCommandHub from '@/components/FinancialCommandHub'
 import { isFinancialCommandOnlyQuery } from '@/lib/financialCommandOnly'
-import { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion } from '@/lib/financialReadOnlyQuestions'
+import { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, expandCertimContinuation, findCertimMonth } from '@/lib/financialReadOnlyQuestions'
 import { interpretFinancialQuestion360 } from '@/lib/financialQuestion360'
 import { interpretScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
 import FinancialScopedAnswer from '@/components/FinancialScopedAnswer'
@@ -448,11 +448,21 @@ export default function Page() {
 
   const trimmedQuery = query.trim()
   const certimMemoryRef = useRef<CertimConversationMemory>(initialCertimMemory(context as 'dfl' | 'personal'))
+  const ownerScope = `${user?.id || ''}:${context}`
+  const memoryScope = useRef(ownerScope)
+  if (memoryScope.current !== ownerScope) {
+    memoryScope.current = ownerScope
+    certimMemoryRef.current = initialCertimMemory(context as 'dfl' | 'personal')
+  }
   const followUp = useMemo(
-    () => trimmedQuery ? resolveCertimFollowUp(certimMemoryRef.current, trimmedQuery, context as 'dfl' | 'personal') : null,
-    [trimmedQuery, context]
+    () => trimmedQuery && memoryScope.current === ownerScope ? resolveCertimFollowUp(certimMemoryRef.current, trimmedQuery, context as 'dfl' | 'personal') : null,
+    [trimmedQuery, context, ownerScope]
   )
-  const effectiveQuery = followUp ? followUp.rewrittenQuery : trimmedQuery
+  const previousLocalQuery = useRef<{scope:string; query:string}>({scope:ownerScope,query:''})
+  const expanded = useMemo(() => expandCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope ? previousLocalQuery.current.query : undefined), [trimmedQuery,ownerScope])
+  const effectiveQuery = followUp?.targetContext && followUp.targetContext !== context
+    ? `${followUp.rewrittenQuery} em ${followUp.targetContext === 'dfl' ? 'empresa' : 'pessoal'}`
+    : expanded !== trimmedQuery ? expanded : followUp ? followUp.rewrittenQuery : trimmedQuery
   const requestKey = financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', effectiveQuery, searchAttempt)
   const searchPhase = financialSearchPhase(requestKey, resolvedSearchKey, failedSearchKey, loading)
   const smartDraft = useMemo(() => interpretFinancialInput(trimmedQuery), [trimmedQuery])
@@ -465,7 +475,7 @@ export default function Page() {
     if (smartDraft || navigationIntent || !effectiveQuery) return false
     const intent = detectLocalFinancialIntentGuard(effectiveQuery)
     const normalized = effectiveQuery.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    return intent.isCompound || (intent.wantsCards && /\b(?:maior|menor|mais alt[oa]|mais baix[oa])\b/.test(normalized)) || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro)\b/.test(normalized)
+    return intent.isCompound || /\b(?:na|no|em|da|do)\s+(?:empresa|pessoal|dfl|pj|pf)\b/.test(normalized) && intent.topics.length > 0 || intent.wantsTopCategory || (intent.wantsBalance && !/\b(?:conta|banco)\s+(?:de |do |da )?[^ ]+/.test(normalized)) || (Boolean(findCertimMonth(effectiveQuery)) && Boolean(intent.topics.length) && !/\b(?:na|pela|da) conta\b/.test(normalized)) || (intent.wantsCards && /\b(?:maior|menor|mais alt[oa]|mais baix[oa])\b/.test(normalized)) || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro)\b/.test(normalized)
   }, [effectiveQuery, smartDraft, navigationIntent])
   // R433: entidades nomeadas e janelas especificas sem consultar IA.
   const scopedIntent = useMemo(() => smartDraft || navigationIntent || localCompoundIntent || !effectiveQuery ? null
@@ -489,10 +499,15 @@ export default function Page() {
   }, [context])
 
   useEffect(() => {
-    if (scopedIntent || readOnlyIntent || question360 || localCompoundIntent) {
+    if (!(scopedIntent || readOnlyIntent || question360 || localCompoundIntent) || (followUp?.targetContext && followUp.targetContext !== context)) return
+    // A partial input is not a conversation turn. Commit only a stable query,
+    // and never carry an old owner's memory into the next session.
+    const timer = setTimeout(() => {
+      previousLocalQuery.current = {scope:ownerScope,query:effectiveQuery}
       certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')
-    }
-  }, [scopedIntent, readOnlyIntent, question360, localCompoundIntent, effectiveQuery, context])
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [scopedIntent, readOnlyIntent, question360, localCompoundIntent, effectiveQuery, context, ownerScope, followUp?.targetContext])
 
   const extendedCommands = useMemo(() => navigationIntent || !trimmedQuery
     ? [] : resolveExtendedFinancialCommands(trimmedQuery), [trimmedQuery, navigationIntent])

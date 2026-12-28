@@ -22,6 +22,7 @@ import {
   type LocalSyncQueue,
 } from '@/lib/db'
 import { supabase } from '@/lib/supabase'
+import { isConversationalReviewItem } from '@/lib/syncQueueDisposition'
 
 export const SYNC_TABLES = [
   'transactions',
@@ -145,6 +146,7 @@ function setSnapshot(patch: Partial<SyncSnapshot>) {
     next.syncStatus === snapshot.syncStatus &&
     next.isOnline === snapshot.isOnline &&
     next.pendingCount === snapshot.pendingCount &&
+    next.reviewRequiredCount === snapshot.reviewRequiredCount &&
     next.isSyncing === snapshot.isSyncing &&
     next.isBalanceReconciling === snapshot.isBalanceReconciling &&
     next.balanceVerifiedAt === snapshot.balanceVerifiedAt &&
@@ -254,13 +256,10 @@ function watchPendingCount(userId: string | null) {
   }
 
   const epoch = sessionEpoch
-  pendingSubscription = liveQuery(async () => {
-    const [count, outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).count(), db.financialOutbox.get(userId)])
-    return { count, hasOutbox: Boolean(outbox) }
-  }).subscribe({
-    next: ({ count, hasOutbox }) => {
+  pendingSubscription = liveQuery(() => readQueueSnapshot(userId)).subscribe({
+    next: ({ count, hasOutbox, reviewRequiredCount }) => {
       if (scopeCurrent(userId, epoch)) {
-        setSnapshot({ pendingCount: count, hasFinancialOutbox: hasOutbox, pendingVerified: true })
+        setSnapshot({ pendingCount: count, hasFinancialOutbox: hasOutbox, reviewRequiredCount, pendingVerified: true })
       }
     },
     error: (error) => {
@@ -295,7 +294,7 @@ export function configureSyncEngine(userId: string | null) {
   queuedForceRequest = null
   queuedForcePromise = null
   setSnapshot({ ownerId:userId, sessionEpoch:epoch, pendingVerified:false, lastSyncAttemptAt:null,
-    lastSuccessfulSyncAt:null, lastSyncError:null, balanceVerifiedAt:null, pendingCount:0, hasFinancialOutbox:false,
+    lastSuccessfulSyncAt:null, lastSyncError:null, balanceVerifiedAt:null, pendingCount:0, hasFinancialOutbox:false, reviewRequiredCount:0,
     isSyncing:false, isBalanceReconciling:false, syncStatus:online?'online':'offline' })
   watchPendingCount(userId)
 
@@ -327,6 +326,13 @@ export function getServerSyncSnapshot() {
   return SERVER_SNAPSHOT
 }
 
+export async function readQueueSnapshot(userId: string) {
+  return db.transaction('r', db.syncQueue, db.financialOutbox, async () => {
+    const [items,outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).toArray(),db.financialOutbox.get(userId)])
+    return {items,count:items.length,hasOutbox:Boolean(outbox),reviewRequiredCount:items.filter(isConversationalReviewItem).length}
+  })
+}
+
 export async function refreshPendingCount(userId = currentUserId, epoch = sessionEpoch) {
   if (!userId) {
     if (!currentUserId) {
@@ -335,10 +341,10 @@ export async function refreshPendingCount(userId = currentUserId, epoch = sessio
     return 0
   }
 
-  const [count, outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).count(),db.financialOutbox.get(userId)])
+  const {count,hasOutbox,reviewRequiredCount} = await readQueueSnapshot(userId)
 
   if (scopeCurrent(userId, epoch)) {
-    setSnapshot({ pendingCount: count, hasFinancialOutbox: Boolean(outbox), pendingVerified: true })
+    setSnapshot({ pendingCount: count, hasFinancialOutbox: hasOutbox, reviewRequiredCount, pendingVerified: true })
   }
 
   return count
@@ -849,20 +855,10 @@ async function runSyncCycle(
     }
 
     if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
-    const remainingPendingCount = await refreshPendingCount(userId,epoch)
-    const hasOutbox = Boolean(await db.financialOutbox.get(userId))
-
+    const {count:remainingPendingCount,hasOutbox,items:pending,reviewRequiredCount} = await readQueueSnapshot(userId)
     if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
-    const pending = await getPendingSyncItems(userId)
-    if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
+    setSnapshot({pendingCount:remainingPendingCount,hasFinancialOutbox:hasOutbox,reviewRequiredCount,pendingVerified:true})
 
-    const isQuarantinedConvReview = (item: { table: string; last_error?: string | null }) => {
-      if (!item.last_error) return false
-      const isConv = item.table === 'chat_history' || item.table === 'chat_sessions'
-      return isConv && /DFL_REVIEW_REQUIRED|DFL_LEGACY_REVIEW|sem propriet[aá]rio v[aá]lido/i.test(item.last_error)
-    }
-
-    const reviewRequiredCount = pending.filter(isQuarantinedConvReview).length
     const actionablePendingCount = Math.max(0, remainingPendingCount - reviewRequiredCount)
     const financialConfirmed =
       pushFailures === 0 &&
@@ -870,7 +866,7 @@ async function runSyncCycle(
       !hasOutbox
     const success = financialConfirmed && pullResult.success
 
-    const firstError = pending.find(item => Boolean(item.last_error) && !isQuarantinedConvReview(item))?.last_error
+    const firstError = pending.find(item => Boolean(item.last_error) && !isConversationalReviewItem(item))?.last_error
     setSnapshot({
       reviewRequiredCount,
       lastSyncAttemptAt: new Date().toISOString(),

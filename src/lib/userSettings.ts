@@ -571,6 +571,10 @@ async function loadUserSettingsInternal(
         typeof data.updated_at === 'string' ? data.updated_at : null,
     }
 
+    // A stale remote read must not undo a newer preference already saved on this device.
+    if (cached.updated_at && (!settings.updated_at || Date.parse(settings.updated_at) < Date.parse(cached.updated_at))) {
+      return { settings: cached, synced: false, error: 'Preferência remota anterior à versão local.' }
+    }
     cacheUserSettings(settings, true)
 
     return {

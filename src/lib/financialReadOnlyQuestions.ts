@@ -60,6 +60,55 @@ function monthAt(year: number, month: number): { start: string; end: string; mon
 }
 const MONTH_WORDS = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)'
 
+/** Civil month parsing: never delegate human dates to Date.parse. */
+const MONTH_PERIOD_PATTERN = String.raw`(?:\b(?:hoje|ontem|esta semana|semana passada|ano passado|ano anterior|este ano|esse ano|neste ano|ultimos (?:7|15|30|60|90) dias)\b|\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/20\d{2}\b|\b(?:mes passado|mes anterior|mes atual|este mes|esse mes|neste mes|nesse mes)\b|\b(?:20\d{2})-(?:0[1-9]|1[0-2])\b|\b(?:0?[1-9]|1[0-2])/(?:20\d{2}|\d{2})\b|\b${MONTH_WORDS}(?:\s+(?:de\s+)?20\d{2})?\b)`
+export function findCertimMonth(input: string, reference = new Date()) {
+  const normalized = fold(input)
+  const token = normalized.match(new RegExp(MONTH_PERIOD_PATTERN))?.[0]
+  if (!token) return null
+  let year = reference.getFullYear(), month = reference.getMonth() + 1
+  const civil = (d:Date) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`
+  const day = new Date(year,month-1,reference.getDate(),12)
+  if (/^(hoje|ontem|esta semana|semana passada|ultimos)/.test(token)) {
+    const end = new Date(day), start = new Date(day)
+    if (token === 'ontem') {start.setDate(start.getDate()-1);end.setDate(end.getDate()-1)}
+    if (token.includes('semana')) {
+      start.setDate(start.getDate()-((start.getDay()+6)%7)-(token.includes('passada')?7:0))
+      if (token.includes('passada')) {end.setTime(start.getTime());end.setDate(end.getDate()+6)}
+    }
+    if (token.startsWith('ultimos')) start.setDate(start.getDate()-Number(token.match(/\d+/)?.[0])+1)
+    return {start:civil(start),end:civil(end),month:civil(start).slice(0,7),periodLabel:`${token} · ${civil(start).split('-').reverse().join('/')} a ${civil(end).split('-').reverse().join('/')}`,token}
+  }
+  if (/ano/.test(token)) {
+    if (/passado|anterior/.test(token)) year--
+    return {start:`${year}-01-01`,end:`${year}-12-31`,month:`${year}-01`,periodLabel:`ano de ${year}`,token}
+  }
+  if (/passado|anterior/.test(token)) {
+    const prev = new Date(year, month - 2, 15, 12)
+    year = prev.getFullYear(); month = prev.getMonth() + 1
+  } else if (/^20\d{2}-/.test(token)) {
+    [year, month] = token.split('-').map(Number)
+  } else if (token.split('/').length === 3) {
+    const [day, m, y] = token.split('/').map(Number)
+    const date = new Date(y, m - 1, day, 12)
+    if (date.getDate() !== day || date.getMonth() !== m - 1) return null
+    const civil = `${y}-${pad(m)}-${pad(day)}`
+    return {start:civil,end:civil,month:`${y}-${pad(m)}`,periodLabel:date.toLocaleDateString('pt-BR'),token}
+  } else if (token.includes('/')) {
+    const [m, y] = token.split('/')
+    month = Number(m); year = y.length === 2 ? 2000 + Number(y) : Number(y)
+  } else {
+    const named = token.match(new RegExp(`^${MONTH_WORDS}(?:\\s+(?:de\\s+)?(20\\d{2}))?$`))
+    if (named) { month = MONTHS[named[1]]; if (named[2]) year = Number(named[2]) }
+  }
+  return { ...monthAt(year, month), token }
+}
+
+/** Context is a scope qualifier, not a category or a new query. */
+export function stripCertimContext(input: string) {
+  return fold(input).replace(/\b(?:na|no|da|do|em|para a?|contexto(?: da| de| do)?|somente|apenas)\s+(?:empresa|pessoal|dfl|pj|pf)\b/g, ' ').replace(/\s+/g,' ').trim()
+}
+
 export type LocalFinancialIntentGuard = {
   wantsBalance: boolean
   wantsCards: boolean
@@ -80,18 +129,19 @@ export function detectLocalFinancialIntentGuard(
   input: string,
   categories: readonly LocalNamedCategory[] = []
 ): LocalFinancialIntentGuard {
-  const normalized = fold(input)
+  const normalized = stripCertimContext(input)
+  const metricText = normalized.replace(new RegExp(MONTH_PERIOD_PATTERN, "g"), "").trim()
   const wantsBalance = !/\bsaldo (?:projetado|previsto|estimado|futuro)\b/.test(normalized) && /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
   const wantsProjection = /\b(?:projec(?:ao|oes)|projetad[oa]s?|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
   const wantsIncome = /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
-  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos)|categoria (?:que )?mais (?:consome|pesa))\b/.test(normalized)
-  const namedCategory = [...categories].sort((a,b) => b.name.length - a.name.length).find((c) => c?.name && (` ${normalized.replace(/[^a-z0-9 ]/g, " ")} `).includes(` ${fold(c.name)} `)) || null
+  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos)|categoria (?:que )?mais (?:consome|pesa)|categoria (?:com |de )?(?:maior|mais alto) (?:gasto|despesa)|maior despesa|maior gasto|qual categoria (?:mais|teve mais))\b/.test(normalized)
+  const namedCategory = /\b(?:gastei|gasto|gastos|despesa|despesas|categoria|categorias|saidas)\b/.test(normalized) ? [...categories].sort((a,b) => b.name.length - a.name.length).find((c) => c?.name && (` ${normalized.replace(/[^a-z0-9 ]/g, " ")} `).includes(` ${fold(c.name)} `)) || null : null
   const explicitMissingMatch = !wantsTopCategory
-    ? normalized.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
+    ? metricText.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
     : null
   const hasExplicitNamedExpense = Boolean(
-    !wantsTopCategory && (namedCategory || /\b(?:gastei|gasto|despesas?)\s+(?:com|em|na categoria|de categoria|de|da|do)\s+/.test(normalized))
+    !wantsTopCategory && (namedCategory || /\b(?:gastei|gasto|despesas?)\s+(?:com|em|na categoria|de categoria|de|da|do)\s+/.test(metricText))
   )
   const wantsCategory = Boolean(!wantsTopCategory && (namedCategory || explicitMissingMatch || hasExplicitNamedExpense))
 
@@ -317,33 +367,19 @@ export function solveCertimLocalFallback(
     reference?: Date
   }
 ): CertimLocalFallbackResult | null {
-  const normalized = fold(input)
-  if (!normalized || normalized.length > 260) return null
+  const normalized = stripCertimContext(input)
+  if (!normalized || normalized.length > 500) return null
   const ref = params.reference || new Date()
   const ctxLabel = params.context === 'dfl' ? 'Empresa' : 'Pessoal'
   const brl = (v: number) =>
     `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
   // GP-F02: resolve período explicitamente pedido; nunca troca silenciosamente pelo mês atual
-  const resolveExplicitSpan = () => {
-    if (/\b(?:mes passado|mes anterior)\b/.test(normalized)) {
-      const prev = new Date(ref.getFullYear(), ref.getMonth() - 1, 15, 12)
-      return monthAt(prev.getFullYear(), prev.getMonth() + 1)
-    }
-    const textMonth = normalized.match(new RegExp(`\\b${MONTH_WORDS}(?: de (20\\d{2}))?\\b`))
-    if (textMonth) {
-      const y = textMonth[2] ? Number(textMonth[2]) : ref.getFullYear()
-      const m = MONTHS[textMonth[1]]
-      if (m >= 1 && m <= 12) return monthAt(y, m)
-    }
-    const numMonth = normalized.match(/\b(0?[1-9]|1[0-2])\/(20\d{2}|\d{2})\b/)
-    if (numMonth) {
-      const m = Number(numMonth[1])
-      const y = numMonth[2].length === 2 ? 2000 + Number(numMonth[2]) : Number(numMonth[2])
-      return monthAt(y, m)
-    }
-    return monthAt(ref.getFullYear(), ref.getMonth() + 1)
+  if (/\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(normalized) && !findCertimMonth(normalized,ref)) return {
+    title: 'Período inválido', lines: ['Informe uma data válida no calendário. Nenhum total foi presumido.'],
   }
+  if (/\b(?:desde|ate|entre)\b/.test(normalized) && (normalized.match(new RegExp(MONTH_PERIOD_PATTERN,'g')) || []).length > 1 && !detectLocalFinancialIntentGuard(normalized).isCompound) return {title:'Intervalo de consulta',lines:['Para consultar um intervalo, abra o Extrato e selecione as datas inicial e final. Nenhum mês isolado foi assumido.']}
+  const resolveExplicitSpan = () => findCertimMonth(normalized, ref) || monthAt(ref.getFullYear(), ref.getMonth() + 1)
 
   const describeStates = (span: ReturnType<typeof monthAt>, kind: ReadOnlyQuestionKind, categoryId?: string) => {
     const states = getFinancialStateBreakdown(params.transactions.filter(tx =>
@@ -360,17 +396,36 @@ export function solveCertimLocalFallback(
       states }
   }
 
+  const explicitContext = fold(input).match(/\b(?:na|no|da|do|em|contexto(?: da| de| do)?)\s+(empresa|pessoal|dfl|pj|pf)\b/)?.[1]
+  if (explicitContext && (/^(empresa|dfl|pj)$/.test(explicitContext) ? 'dfl' : 'personal') !== params.context) {
+    return { title: 'Contexto diferente', lines: ['Alterne para o contexto solicitado antes de consultar seus dados. Nenhum valor do outro contexto foi usado.'] }
+  }
   const intent = detectLocalFinancialIntentGuard(input, params.categories)
   const { wantsBalance, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
 
   // Preserve the individual periods in explicit clauses. Never collapse different metrics
   // into one number or silently assign an ambiguous period to another clause.
   if (intent.isCompound) {
-    const clauses = input.split(/\s+(?:e|também|além disso)\s+|[;?]\s*|,(?=\s*[a-zA-ZÀ-ÿ])\s*/i).filter(Boolean)
-    const explicitPeriod = normalized.match(new RegExp(`(?:mes passado|mes anterior|mes atual|este mes|\\b${MONTH_WORDS}(?: de 20\\d{2})?\\b|\\b(?:0?[1-9]|1[0-2])/(?:20\\d{2}|\\d{2})\\b)`, 'g')) || []
-    const sharedPeriod = explicitPeriod.length === 1 ? explicitPeriod[0] : ''
-    const hasPeriod = (clause: string) => new RegExp(`mes passado|mes anterior|mes atual|este mes|\\b${MONTH_WORDS}\\b|\\b\\d{1,2}/\\d{2,4}\\b`).test(fold(clause))
-    const results = clauses.length > 1 ? clauses.map(clause => solveCertimLocalFallback(sharedPeriod && !hasPeriod(clause) && !detectLocalFinancialIntentGuard(clause).wantsBalance ? `${clause} em ${sharedPeriod}` : clause, params)) : []
+    const explicitPeriods = normalized.match(new RegExp(MONTH_PERIOD_PATTERN, 'g')) || []
+    const sharedPeriod = explicitPeriods.length === 1 ? explicitPeriods[0] : ''
+    // Break at semantic separators, not at commas used by numbers.
+    const clauses = normalized.split(/\s+(?:e|tambem|alem disso|bem como)\s+|[;?]\s*|,(?=\s*[a-z])\s*/).filter(Boolean)
+    let results = clauses.length > 1 ? clauses.map(clause => solveCertimLocalFallback(sharedPeriod && !findCertimMonth(clause, ref) && !detectLocalFinancialIntentGuard(clause).wantsBalance ? `${clause} em ${sharedPeriod}` : clause, params)) : []
+    // Some natural queries share one verb ("saldo, receitas e despesas"). A
+    // structured intent plan covers each metric once, rather than choosing the first.
+    if ((!results.length || !results.every(Boolean)) && explicitPeriods.length <= 1) {
+      const suffix = sharedPeriod ? ` em ${sharedPeriod}` : ''
+      const plan = [
+        intent.wantsBalance && 'qual meu saldo',
+        intent.wantsCards && `faturas${suffix}`,
+        intent.wantsIncome && `quanto recebi${suffix}`,
+        intent.wantsExpense && `quanto gastei${suffix}`,
+        intent.wantsTopCategory && `gastos por categoria${suffix}`,
+        intent.wantsCategory && namedCat && `quanto gastei com ${namedCat.name}${suffix}`,
+        intent.wantsProjection && `projecao${suffix}`,
+      ].filter((query): query is string => typeof query === 'string')
+      if (plan.length === intent.topics.length) results = plan.map(query => solveCertimLocalFallback(query, params))
+    }
     if (results.length > 1 && results.every(Boolean)) {
       return {
         title: `Consultas com múltiplos temas (${ctxLabel})`,
@@ -424,6 +479,7 @@ export function solveCertimLocalFallback(
       }
     }
     const span = resolveExplicitSpan()
+    if (span.start !== `${span.month}-01` || span.end !== monthAt(Number(span.month.slice(0,4)),Number(span.month.slice(5))).end) return {title:'Faturas por mês',lines:['Selecione um mês completo para consultar o ciclo de faturas.']}
     const [sy, sm] = span.month.split('-').map(Number)
     const spanRef = new Date(sy, sm - 1, 15, 12)
     const snapshots = cards.map((card: any) => ({
@@ -465,6 +521,7 @@ export function solveCertimLocalFallback(
   // 3. Projeção / Estimativa em frase livre (R15-F02: separa saldo atual, fluxo projetado e saldo final estimado)
   if (wantsProjection) {
     const span = resolveExplicitSpan()
+    if (span.start !== `${span.month}-01` || span.end !== monthAt(Number(span.month.slice(0,4)),Number(span.month.slice(5))).end) return {title:'Horizonte de projeção',lines:['Informe um mês completo para a projeção mensal; o Radar de Caixa mostra o horizonte diário.']}
     const activeAccounts = (params.accounts || []).filter(
       (a: any) => a && a.context === params.context && !a.is_archived
     )
@@ -521,7 +578,7 @@ export function solveCertimLocalFallback(
   // 4. Categoria dinâmica citada em frase livre (existente ou inexistente!)
   if (wantsCategory) {
     const targetName = namedCat?.name || explicitMissing?.[1]?.trim() ||
-      normalized.match(/\b(?:gastei|gasto|despesas?)\s+(?:com|em|na categoria|de categoria|de|da|do)\s+(.+?)(?=\s+(?:em|no|neste|nesse|deste|do)\s+(?:mes|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|\d)|$)/)?.[1]?.trim()
+      normalized.replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), '').replace(/\s+(?:em|no|do|de|neste|nesse)\s*$/, '').trim().match(/\b(?:gastei|gasto|despesas?)\s+(?:com|em|na categoria|de categoria|de|da|do)\s+(.+?)(?=\s+(?:em|no|neste|nesse|deste|do)\s+(?:mes|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|\d)|$)/)?.[1]?.trim()
     if (!targetName) return { title: 'Categoria não identificada', lines: ['Informe o nome da categoria que deseja consultar.'] }
     const span = resolveExplicitSpan()
     const answer = answerFinancialReadOnlyQuestion(
@@ -559,7 +616,7 @@ export function solveCertimLocalFallback(
     const span = resolveExplicitSpan()
     const kind: ReadOnlyQuestionKind = intent.wantsTopCategory
       ? 'top-category'
-      : /receb|receit/.test(normalized)
+      : intent.wantsIncome
         ? 'income'
         : /resumo|balanco|fluxo/.test(normalized)
           ? 'flow'
@@ -573,7 +630,8 @@ export function solveCertimLocalFallback(
     )
     const states = describeStates(span, kind)
     if (answer.state === 'no-data' && !states.states.rows.length) {
-      return { title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`, lines: [answer.detail] }
+      const metricLabel = kind === 'income' ? 'Receitas do período' : kind === 'flow' ? 'Fluxo do período' : kind === 'top-category' ? 'Gastos por categoria' : 'Despesas do período'
+      return { title: `${answer.title} · ${metricLabel} (${ctxLabel} · ${span.periodLabel})`, lines: [answer.detail, ...states.lines] }
     }
     const lines = [...states.lines, ...(answer.breakdown?.length ? [`Maior categoria por competência: **${answer.breakdown[0].name}**.`] : [])]
     if (answer.breakdown?.length) {
@@ -620,6 +678,24 @@ export function replayCertimContinuation(input: string, priorTurns: readonly str
 export function expandCertimContinuation(input: string, previous: string | undefined, reference = new Date()): string {
   if (!previous) return input
   const normalized = fold(input)
+  const priorMonth = findCertimMonth(previous, reference)
+  const corrected = normalized.match(/^(?:na verdade|corrigindo|nao(?:,| quero)?|quis dizer|eu quis dizer)\s*[, ]*\s*(?:quero (?:ver )?)?(?:as |os |o |a )?(.+)$/)
+  const candidate = (corrected?.[1] || normalized.replace(/^e\s+/, '')).replace(/^(?:quero|prefiro|mostre)\s+/, '').replace(/\s*,?\s*(?:nao|em vez de) (?:o |a |as |os )?(?:saldo|receitas?|despesas?|gastos?|projecao|faturas?)$/, '')
+  const currentIntent = detectLocalFinancialIntentGuard(candidate)
+  if ((corrected || /^e\s+/.test(normalized)) && currentIntent.topics.length && !findCertimMonth(candidate, reference)) {
+    const metric = currentIntent.topics.length === 1 ? currentIntent.wantsIncome ? 'quanto recebi' : currentIntent.wantsExpense ? 'quanto gastei' : currentIntent.wantsTopCategory ? 'gastos por categoria' : null : null
+    const topic = metric || candidate
+    const suffix = priorMonth ? priorMonth.start === `${priorMonth.month}-01` && priorMonth.end === monthAt(Number(priorMonth.month.slice(0,4)),Number(priorMonth.month.slice(5))).end ? priorMonth.month.split('-').reverse().join('/') : priorMonth.token : ''
+    return suffix && !currentIntent.wantsBalance ? `${topic} em ${suffix}` : topic
+  }
+  const singleMonth = findCertimMonth(candidate, reference)
+  if (singleMonth && !currentIntent.topics.length && /^(?:em |no |mes de |no mes de )?[a-z0-9 /-]+$/.test(candidate)) {
+    const previousIntent = detectLocalFinancialIntentGuard(previous)
+    if (previousIntent.topics.length) {
+      const head = stripCertimContext(previous).replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), '').replace(/\s+(?:em|no|de|do)\s*$/, '').trim()
+      if (head) return `${head} em ${singleMonth.start === `${singleMonth.month}-01` && singleMonth.end === monthAt(Number(singleMonth.month.slice(0,4)),Number(singleMonth.month.slice(5))).end ? singleMonth.month.split('-').reverse().join('/') : singleMonth.token}`
+    }
+  }
   const period = normalized.match(new RegExp(`^(?:e )?(?:(?:em|no|neste|nesse) )?(mes passado|mes anterior|mes atual|este mes|esse mes|${MONTH_WORDS}(?: de 20\\d{2})?|(?:0?[1-9]|1[0-2])/(?:20\\d{2}|\\d{2}))$`))
   const question = interpretFinancialReadOnlyQuestion(previous, reference)
   if (!question) {

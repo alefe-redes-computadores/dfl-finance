@@ -886,7 +886,7 @@ function AnalysisContent() {
                   : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
               }`}
             >
-              Dashboard
+              Visão geral
             </button>
             <button
               type="button"
@@ -1335,7 +1335,7 @@ function AnalysisContent() {
                             <IconComp size={18} />
                           </div>
                           <div className="min-w-0">
-                            <p className="font-semibold text-[14px] text-gray-900 dark:text-gray-100 truncate">
+                            <p className="font-semibold text-[14px] text-gray-900 dark:text-gray-100 break-words">
                               {c.name}
                             </p>
                             <p className="text-[12px] text-gray-400 dark:text-gray-500">
@@ -1475,7 +1475,7 @@ function AnalysisContent() {
               </div>
               <div className="text-right">
                 <p className="text-[12px] text-gray-400 dark:text-gray-500 mb-1">Maior peso</p>
-                <p className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 truncate">
+                <p className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 break-words">
                   {newGastosSummary.maiorPeso.name}
                 </p>
                 <span className="text-[12px] text-red-500 font-semibold">
@@ -1534,7 +1534,7 @@ function AnalysisContent() {
                             >
                               <IconComp size={18} />
                             </div>
-                            <span className="font-semibold text-[13px] text-gray-900 dark:text-gray-100 truncate">
+                            <span className="font-semibold text-[13px] text-gray-900 dark:text-gray-100 break-words">
                               {c.name}
                             </span>
                           </div>

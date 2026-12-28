@@ -28,7 +28,8 @@ test('purchase and invoice are one cash obligation, with partial payment subtrac
   creditInvoices:[{id:'invoice',context:'dfl',credit_card_id:'card',closing_date:'2026-10-10',due_date:'2026-10-20',total_amount:100,paid_amount:30,status:'open'}]})
  expect(resolveKnownCommitments('dfl',i.transactions,i,now).entries).toHaveLength(1)
  expect(plan(i).committedPayables).toBe(70)
- expect(plan(i).realizedExpense).toBe(100)
+ expect(plan(i).realizedExpense).toBe(0) // compra ainda não liquidada
+ expect(plan(i).competenceExpense).toBe(100) // preserva a base econômica da projeção
  expect(plan(i).projectedMonthNet).toBe(-100) // payment not a second expense
 })
 test('new purchase after paid invoice reopens only new cash exposure',()=>{
@@ -110,4 +111,16 @@ test('future card installment affects economic month, while cash waits for invoi
  expect(p.projectedMonthNet).toBe(-50)
  expect(p.projectedMonthEndCash).toBe(100)
  expect(p.committedPayables).toBe(0)
+})
+
+test('R17 month result signal uses settlement authority, excludes transfers and unpaid card purchases', () => {
+ const i=input([
+   tx('income',100,'2026-10-01',{type:'income',status:'done'}),
+   tx('settled',20,'2026-10-01',{status:'done'}),
+   tx('card',200,'2026-10-01',{credit_card_id:'card',affects_balance:false,status:'pending'}),
+   tx('transfer',1000,'2026-10-01',{transfer_group_id:'g',status:'done'}),
+ ])
+ const output=buildFinancialIntelligence(i)
+ expect(output.insights.find(x=>x.id==='positive-month-net')?.currentValue).toBe(80)
+ expect(output.insights.find(x=>x.id==='negative-month-net')).toBeUndefined()
 })

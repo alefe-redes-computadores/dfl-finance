@@ -2,6 +2,7 @@
 
 import {
   getContextBalance,
+  getFinancialStateBreakdown,
   getHistoricalMonthlyAverages,
   isExpenseTransaction,
   isRealizedFinancialTransaction,
@@ -919,27 +920,32 @@ export function buildFinancialIntelligence({
     })
   }
 
-  if (currentMonthNet < 0) {
+  const settledMonth = getFinancialStateBreakdown(transactions, {
+    context, start: currentMonthStart, end: todayISO,
+    paidInvoiceIds: new Set(creditInvoices.filter(invoice => invoice.status === 'paid').map(invoice => String(invoice.id))),
+  }).realized
+  const settledMonthNet = round(settledMonth.income - settledMonth.expense)
+  if (settledMonthNet < 0) {
     addInsight({
       id: 'negative-month-net',
       type: 'monthly_result',
       severity: 'warning',
-      title: 'O mês está negativo',
+      title: 'Resultado realizado do mês negativo',
       message:
         'As despesas realizadas superam as receitas realizadas até agora.',
-      currentValue: currentMonthNet,
+      currentValue: settledMonthNet,
       suggestedQuestion:
         'Por que meu resultado do mês está negativo?',
     })
-  } else if (currentMonthNet > 0 && currentMonthIncome > 0) {
+  } else if (settledMonthNet > 0 && settledMonth.income > 0) {
     addInsight({
       id: 'positive-month-net',
       type: 'monthly_result',
       severity: 'opportunity',
-      title: 'O mês está positivo',
+      title: 'Resultado realizado do mês positivo',
       message:
         'As receitas realizadas estão acima das despesas realizadas.',
-      currentValue: currentMonthNet,
+      currentValue: settledMonthNet,
       suggestedQuestion:
         'Onde estou evoluindo financeiramente neste mês?',
     })
