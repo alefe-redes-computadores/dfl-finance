@@ -206,7 +206,7 @@ export default function ProjectionsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2 items-center justify-between">
-          <div className="flex gap-1 bg-white dark:bg-slate-800 p-1 rounded-full shadow-sm border border-gray-50 dark:border-slate-700">
+          <div className="flex flex-wrap justify-center gap-1 bg-white dark:bg-slate-800 p-1 rounded-2xl shadow-sm border border-gray-50 dark:border-slate-700">
             {periods.map(p => (
               <button
                 key={p.key}
@@ -222,7 +222,7 @@ export default function ProjectionsPage() {
             ))}
           </div>
 
-          <div className="flex gap-1 bg-white dark:bg-slate-800 p-1 rounded-full shadow-sm border border-gray-50 dark:border-slate-700">
+          <div className="flex flex-wrap justify-center gap-1 bg-white dark:bg-slate-800 p-1 rounded-2xl shadow-sm border border-gray-50 dark:border-slate-700">
             {scenarios.map(s => {
               const Icon = s.icon
               const isActive = scenario === s.key
@@ -230,6 +230,7 @@ export default function ProjectionsPage() {
                 <button
                   key={s.key}
                   onClick={() => handleScenarioChange(s.key as any)}
+                  aria-pressed={isActive}
                   className={`px-2 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1 active:scale-[0.95] ${
                     isActive
                       ? s.color
@@ -244,6 +245,9 @@ export default function ProjectionsPage() {
           </div>
         </div>
 
+        {cashProjection && !loading && <p className="mb-3 break-words px-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300" role="status">
+          {cashProjection.scenarioHasResidual ? 'Cenários alteram somente a tendência estimada: otimista +10% nas entradas e −10% nas saídas; pessimista −10% nas entradas e +10% nas saídas. Compromissos cadastrados permanecem iguais.' : 'Sem tendência residual suficiente para diferenciar os cenários. Seus compromissos conhecidos permanecem iguais; não criamos diferenças artificiais.'}
+        </p>}
         {loading || isChangingScenario || !cashProjection ? (
           <ProjectionsSkeleton />
         ) : cashProjection.accountCount === 0 || projections.length === 0 ? (
@@ -366,7 +370,7 @@ export default function ProjectionsPage() {
                 {projections.map((item, index) => (
                   <div
                     key={item.month}
-                    className={`flex items-center justify-between p-3 rounded-xl ${
+                    className={`flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl ${
                       index === 0 ? 'bg-teal-50 dark:bg-teal-900/20' : ''
                     } ${index === projections.length - 1 ? 'bg-emerald-50 dark:bg-emerald-900/20' : ''}`}
                   >

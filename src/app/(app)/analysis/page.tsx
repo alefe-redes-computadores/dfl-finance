@@ -969,6 +969,7 @@ function AnalysisContent() {
                 <h2 className="mt-0.5 text-[15px] font-semibold text-gray-900 dark:text-gray-100">
                   Sinais do contexto atual
                 </h2>
+                <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">Sinais do mês atual até hoje; independentes do filtro de período desta tela.</p>
               </div>
             </div>
           </div>
@@ -1063,7 +1064,7 @@ function AnalysisContent() {
                             Confiança
                           </p>
                           <p className="mt-1 text-[12px] font-semibold text-gray-800 dark:text-gray-200">
-                            {insight.confidence}
+                            {insight.confidence === 'high' ? 'Alta' : insight.confidence === 'medium' ? 'Média' : 'Baixa'}
                           </p>
                         </div>
 

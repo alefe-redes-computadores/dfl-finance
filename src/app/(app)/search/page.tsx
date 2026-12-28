@@ -45,7 +45,7 @@ import { resolveFinancialNavigationIntent } from '@/lib/financialNavigationInten
 import { financialSearchRequestKey, financialSearchPhase } from '@/lib/financialSearchContinuity'
 import FinancialCommandHub from '@/components/FinancialCommandHub'
 import { isFinancialCommandOnlyQuery } from '@/lib/financialCommandOnly'
-import { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, expandCertimContinuation, findCertimMonth } from '@/lib/financialReadOnlyQuestions'
+import { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, expandCertimContinuation } from '@/lib/financialReadOnlyQuestions'
 import { interpretFinancialQuestion360 } from '@/lib/financialQuestion360'
 import { interpretScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
 import FinancialScopedAnswer from '@/components/FinancialScopedAnswer'
@@ -475,7 +475,7 @@ export default function Page() {
     if (smartDraft || navigationIntent || !effectiveQuery) return false
     const intent = detectLocalFinancialIntentGuard(effectiveQuery)
     const normalized = effectiveQuery.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    return intent.isCompound || /\b(?:na|no|em|da|do)\s+(?:empresa|pessoal|dfl|pj|pf)\b/.test(normalized) && intent.topics.length > 0 || intent.wantsTopCategory || (intent.wantsBalance && !/\b(?:conta|banco)\s+(?:de |do |da )?[^ ]+/.test(normalized)) || (Boolean(findCertimMonth(effectiveQuery)) && Boolean(intent.topics.length) && !/\b(?:na|pela|da) conta\b/.test(normalized)) || (intent.wantsCards && /\b(?:maior|menor|mais alt[oa]|mais baix[oa])\b/.test(normalized)) || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro)\b/.test(normalized)
+    return intent.topics.length > 0 || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro|o que (?:voce|certim) (?:faz|pode|consegue))\b/.test(normalized)
   }, [effectiveQuery, smartDraft, navigationIntent])
   // R433: entidades nomeadas e janelas especificas sem consultar IA.
   const scopedIntent = useMemo(() => smartDraft || navigationIntent || localCompoundIntent || !effectiveQuery ? null

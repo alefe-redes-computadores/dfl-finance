@@ -52,3 +52,11 @@ it('R17 summaries identify concurrent creation, edition and settlement without e
   expect(summary).toContain('1 lançamento alterado')
   expect(summary).toContain('1 lançamento a mais')
 })
+
+it('counts a card settlement through its invoice once even while the purchase row remains pending',()=>{
+  const pending={id:'card-payment',type:'expense',status:'pending',credit_card_id:'card',invoice_id:'invoice'}
+  const before=createHomeVisitSignature([pending])
+  const paid=createHomeVisitSignature([{...pending,settledByInvoice:true}])
+  expect(describeHomeChanges(before,paid)).toBe('1 baixa.')
+  expect(describeHomeChanges(paid,paid)).toMatch(/Nenhuma alteração/)
+})

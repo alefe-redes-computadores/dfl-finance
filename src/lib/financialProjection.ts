@@ -56,7 +56,7 @@ export function buildMonthlyCashProjection(input: BuildFinancialIntelligenceInpu
       balance, knownIncome: result.knownIncome, knownExpense: result.knownExpense,
     })
   }
-  return {points, confidence: basis.confidence, sampleSize: basis.sampleSize, accountCount: accounts.length, warnings: commitments.warnings}
+  return {points, confidence: basis.confidence, sampleSize: basis.sampleSize, accountCount: accounts.length, scenarioHasResidual: basis.dailyIncome > 0 || basis.dailyExpense > 0, warnings: commitments.warnings}
 }
 
 /** Analysis is a presentation of the very same scenarios as Projections. */

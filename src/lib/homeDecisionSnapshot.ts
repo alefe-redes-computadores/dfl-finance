@@ -17,6 +17,7 @@ export type HomeDecisionTransaction = {
   paid_date?: unknown
   notes?: unknown
   transfer_group_id?: unknown
+  settledByInvoice?: boolean
 }
 
 export type HomeVisitSignature = {
@@ -45,11 +46,12 @@ export function createHomeVisitSignature(rows: HomeDecisionTransaction[]): HomeV
     text(row.created_at), text(row.category_id), text(row.description),
     text(row.credit_card_id), text(row.invoice_id), text(row.affects_balance),
     text(row.paid_date), text(row.notes), text(row.transfer_group_id),
+    ...(row.settledByInvoice ? ['invoice-paid'] : []),
   ].join('\u001f')).sort()
   const records = Object.fromEntries(rows.filter(row => row.id != null).map(row => {
     // Hash only the fields that represent a real user-visible change.
     const content = fingerprint([row.type,row.amount,row.status,row.account_id,row.date,row.due_date,row.category_id,row.description,row.credit_card_id,row.invoice_id,row.affects_balance,row.paid_date,row.notes,row.transfer_group_id].map(text).join('\u001f'))
-    return [fingerprint(text(row.id)), {content,settled:row.status === 'done'}]
+    return [fingerprint(text(row.id)), {content,settled:row.status === 'done' || row.settledByInvoice === true}]
   }))
   return { version: 2, count: entries.length, fingerprint: fingerprint(entries.join('\u001e')), records }
 }

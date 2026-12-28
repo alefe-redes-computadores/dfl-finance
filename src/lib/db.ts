@@ -338,6 +338,7 @@ export interface LocalChatMessage {
   id: string
   user_id: string
   session_id: string
+  context?: 'dfl' | 'personal'
   role: 'user' | 'assistant'
   content: string
   type?: string

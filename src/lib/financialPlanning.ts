@@ -191,7 +191,7 @@ export function buildFinancialDiscoveries(
     discoveries.push({
       id: 'negative-month-trend',
       tone: 'warning',
-      title: 'Ritmo do mês está negativo',
+      title: 'Fluxo previsto do mês negativo',
       message: 'A projeção atual indica que o mês pode terminar consumindo caixa.',
       evidence: `Resultado projetado do mês: ${money(plan.projectedMonthNet).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`,
     })

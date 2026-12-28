@@ -27,13 +27,14 @@ type LocalQueueState =
       status: 'ready'
       items: LocalSyncQueue[]
       hasFinancialOutbox: boolean
+      outboxId: string | null
       dispositions: SyncDispositionReceipt[]
       dispositionsError: string | null
     }
 
 type BatchProofState = {
   count: number
-  items: Array<{ batch_id: string; created_at: string }>
+  items: Array<{ batch_id: string; created_at: string; result?: {status?:string; versions?:Record<string,string|null>} }>
   error: string | null
 } | null
 
@@ -60,13 +61,13 @@ export default function DataSafetyPage() {
     const seq = ++proofSequence.current
     const alive = () => seq === proofSequence.current && (isCurrent ? isCurrent() : activeUserIdRef.current === uid)
     const remoteRequest = Promise.resolve(supabase.from('finance_sync_batches')
-      .select('batch_id, created_at', { count: 'exact' }).eq('user_id', uid)
+      .select('batch_id, created_at, result', { count: 'exact' }).eq('user_id', uid)
       .order('created_at', { ascending: false }).limit(8))
       .then(res => ({ok:!res.error,res}))
       .catch(() => ({ok:false,res:{data:null,count:null,error:new Error('network')}}))
     try {
       const [queue,dispRes] = await Promise.all([readQueueSnapshot(uid),readDispositionReceipts(uid)])
-      if (alive()) setQueueState({status:'ready',items:queue.items,hasFinancialOutbox:queue.hasOutbox,
+      if (alive()) setQueueState({status:'ready',items:queue.items,hasFinancialOutbox:queue.hasOutbox,outboxId:queue.outboxId,
         dispositions:dispRes.ok?dispRes.rows:[],dispositionsError:dispRes.ok?null:dispRes.error})
     } catch {
       if (alive()) setQueueState({status:'error',error:'Não foi possível conferir a fila local e a caixa de saída financeira.'})
@@ -79,7 +80,7 @@ export default function DataSafetyPage() {
     }
     setBatchProof({
       count: remoteRes.res.count ?? 0,
-      items: (remoteRes.res.data || []) as Array<{ batch_id: string; created_at: string }>,
+      items: (remoteRes.res.data || []) as NonNullable<BatchProofState>['items'],
       error: null,
     })
   }, [])
@@ -196,7 +197,7 @@ export default function DataSafetyPage() {
             : convReviewOps.length > 0
               ? 'Dados financeiros sem pendência acionável · revisão conversacional aberta'
               : remoteConfirmed
-                ? 'Confirmação remota completa'
+                ? 'Fila local vazia · histórico remoto consultado'
                 : batchProof?.error
                   ? 'Fila vazia verificada · servidor indisponível para comprovar lotes'
                   : 'Fila vazia verificada · aguardando comprovação remota desta sessão'
@@ -241,6 +242,8 @@ export default function DataSafetyPage() {
         </div>
       </div>
 
+      {queueState.status === 'ready' && queueState.outboxId && <p className="mt-3 break-all text-xs text-slate-600 dark:text-slate-300">Identificador do lote ativo: {queueState.outboxId}</p>}
+      {queueState.status === 'ready' && queueState.dispositions.length > 0 && <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">{queueState.dispositions.length} operação(ões) com baixa manual preservada. Baixa não equivale a confirmação remota.</p>}
       {queueState.status === 'ready' && (pendingOps.length > 0 || hasFinancialOutbox) && (
         <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-semibold">
           <span className={`rounded-full px-2.5 py-1 ${
@@ -259,7 +262,7 @@ export default function DataSafetyPage() {
           </span>
           {hasFinancialOutbox && (
             <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[#B45309] dark:bg-amber-500/20 dark:text-[#E9B65F]">
-              Outbox financeira ativa
+              Lote ativo
             </span>
           )}
         </div>
@@ -416,7 +419,10 @@ export default function DataSafetyPage() {
         <ul className="mt-4 space-y-1.5 border-t border-black/5 pt-3 dark:border-white/10">
           {batchProof.items.map((item) => (
             <li key={item.batch_id} className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="font-mono">{String(item.batch_id).slice(0, 8)}</span>
+              <details className="min-w-0 flex-1">
+                <summary className="cursor-pointer font-medium break-all">{item.batch_id}</summary>
+                {item.result?.status === 'committed' ? <ul className="mt-2 space-y-1">{Object.entries(item.result.versions || {}).map(([record,version])=><li key={record} className="break-all">{record} · {version ? 'Versão confirmada' : 'Exclusão confirmada'}</li>)}</ul> : <p>Sem confirmação individual disponível neste retorno.</p>}
+              </details>
               <span>{new Date(item.created_at).toLocaleString('pt-BR')}</span>
             </li>
           ))}

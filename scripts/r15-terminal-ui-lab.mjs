@@ -91,14 +91,31 @@ export async function auditR15Terminal(browser, port, record, out) {
       assert.doesNotMatch(await replies.nth(before).innerText(), /janeiro de 2012|9\.876,54/)
       await field.waitFor({state:'visible'})
     }
+    for(const [question,expected] of [
+      ['Quais são suas capacidades?', /Consulta|Autoridade|Posso consultar/i],
+      ['isso pode virar um helicóptero?', /Consulta ainda não identificada/],
+      ['quanto gastei no dia 1?', /123,45/],
+      ['e os pendentes?', /80,00/],
+    ]) {
+      const replies=page.locator('[data-message-role="assistant"]')
+      const before=await replies.count()
+      await field.fill(question);await field.press('Enter')
+      await replies.nth(before).waitFor()
+      assert.match(await replies.nth(before).innerText(),expected)
+      assert.match(await replies.nth(before).innerText(),/Salvo neste aparelho|Confirmado no servidor/)
+    }
     assert.equal(cloudRequests,0)
     record('r17:F01:varied-civil-period-and-correction-ui',true)
     await go('/home')
     await page.getByText(/2 lançamentos a mais nesta visão/).waitFor()
     await page.getByRole('button',{name:'Ocultar saldos'}).click()
     await page.getByRole('button',{name:'Mostrar saldos'}).waitFor()
-    await go('/transactions')
-    assert.doesNotMatch(await page.locator('.app-page').innerText(), /123,45/)
+    for(const route of ['/transactions','/analysis','/projections','/cards','/accounts','/assistant/chat','/search','/receipts']) {
+      await go(route)
+      await page.getByRole('region',{name:'Privacidade financeira'}).waitFor()
+      assert.doesNotMatch(await page.locator('.app-page').innerText(), /123,45|80,00|1\.000,00|9\.876,54/)
+      assert.equal(await page.locator('[data-message-role="assistant"]').count(),0)
+    }
     await go('/home')
     await page.getByRole('button',{name:'Mostrar saldos'}).waitFor()
     await page.getByRole('button',{name:'Mostrar saldos'}).click()

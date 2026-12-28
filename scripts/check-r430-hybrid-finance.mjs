@@ -53,6 +53,8 @@ const engine = transpile(path, name => {
   if (name === '@/lib/financialMetrics') { checks++; return metrics }
   if (name === '@/lib/cardOperations') { checks++; return { getCardLimitSnapshot: () => ({ currentInvoiceAmount: 0, committedLimit: 0, availableLimit: 0, futureExposure: 0 }) } }
   if (name === '@/lib/financialProjection') return loadReal('src/lib/financialProjection')
+  if (name === '@/lib/financialScopedQuestions') return loadReal('src/lib/financialScopedQuestions')
+  if (name === '@/lib/financialQuestion360') return loadReal('src/lib/financialQuestion360')
   assert.fail('Import nao esperado: ' + name)
 })
 const query = (phrase, date = new Date(2026, 10, 3, 12)) => engine.interpretFinancialReadOnlyQuestion(phrase, date)
@@ -144,7 +146,7 @@ for(const [label,pass] of [
   ['Handoff isolado ao contexto atual',chat.includes('consumeAssistantQuestionHandoff(user.id, effectiveContext)')],
   ['Handoff nao dispara envio',!chat.match(/consumeAssistantQuestionHandoff[^}]*handleSend\(/)],
   // GOLD-F10 / GF13: deterministic local questions & fallbacks answer without Gemini; open Gemini chat stays strictly gated by aiEnabled
-  ['Chat existente preserva opcao ligada/desligada',chat.includes('if (!aiEnabled && !localQuestion && !localFallback) {') || chat.includes('if (!aiEnabled && !localQuestion) {') || chat.includes('if (!aiEnabled) {')],
+  ['Chat existente preserva opcao ligada/desligada',chat.includes('if (localQuestion || localFallback || !aiEnabled) {') && chat.includes('await persistMessage(userPayload, assistantPayload)') && chat.includes('await requestAssistant(history, currentSessionId)')],
   ['Chat respeita envio manual',chat.includes('const handleSend = async () => {')],
   ['UI consulta indice por usuario/contexto/data',ui.includes("where('[user_id+context+date]')")],
   ['UI consulta categorias por usuario e contexto',ui.includes("where('[user_id+context]')")],

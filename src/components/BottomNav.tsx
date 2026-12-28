@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import TransferModal from './TransferModal'
 import FAB from './FAB'
+import { useFinancialPrivacy } from './FinancialPrivacy'
 import FinanceVoiceOrb from './FinanceVoiceOrb'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 import { useBottomNavVisible } from '@/hooks/useBottomNavVisible'
@@ -40,13 +41,17 @@ export default function BottomNav() {
   const [quickActionOpen, setQuickActionOpen] = useState(false)
   const [quickActionType, setQuickActionType] = useState<'expense' | 'income'>('expense')
 
-  const isHome = pathname === '/home'
+  const {hidden:privacyHidden} = useFinancialPrivacy()
+  const isHome = pathname === '/home' && !privacyHidden
 
   // V167: atalhos e FAB não persistem entre telas.
   useEffect(() => {
     setIsOpen(false)
     setQuickActionOpen(false)
   }, [pathname])
+  useEffect(() => {
+    if(privacyHidden){setIsOpen(false);setQuickActionOpen(false);setIsTransferModalOpen(false)}
+  }, [privacyHidden])
 
   // V184: Escape fecha atalhos sem navegar ou alterar lancamentos.
   useEffect(() => {
@@ -382,7 +387,7 @@ export default function BottomNav() {
       )}
 
       <TransferModal
-        isOpen={isTransferModalOpen}
+        isOpen={isTransferModalOpen && !privacyHidden}
         onClose={() => setIsTransferModalOpen(false)}
         onComplete={() => {
           setIsTransferModalOpen(false)

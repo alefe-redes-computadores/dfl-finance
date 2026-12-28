@@ -24,23 +24,24 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
   const router = useRouter()
   const key = JSON.stringify([userId, context, question.period.start, question.period.end])
   const rows = useLiveQuery(async () => {
-    if (!userId) return { key, transactions: [], categories: [], accounts: [], failed: false }
+    if (!userId) return { key, transactions: [], categories: [], accounts: [], invoices: [], failed: false }
     try {
-      const [transactions, categories, accounts] = await Promise.all([
+      const [transactions, categories, accounts, invoices] = await Promise.all([
         db.transactions.where('[user_id+context+date]').between(
           [userId, context, question.period.start],
           [userId, context, question.period.end], true, true,
         ).toArray(),
         db.categories.where('[user_id+context]').equals([userId, context]).toArray(),
         db.accounts.where('[user_id+context]').equals([userId, context]).toArray(),
+        db.credit_invoices.where('user_id').equals(userId).and(i=>i.context===context).toArray(),
       ])
-      return { key, transactions, categories, accounts, failed: false }
+      return { key, transactions, categories, accounts, invoices, failed: false }
     } catch {
-      return { key, transactions: [], categories: [], accounts: [], failed: true }
+      return { key, transactions: [], categories: [], accounts: [], invoices: [], failed: true }
     }
   }, [key])
   const answer = useMemo(() => rows?.key === key && !rows.failed && userId
-    ? answerScopedFinancialQuestion(question, rows.transactions, rows.categories, rows.accounts, context)
+    ? answerScopedFinancialQuestion(question, rows.transactions, rows.categories, rows.accounts, context,new Set(rows.invoices.filter(i=>i.status==='paid').map(i=>String(i.id))))
     : null, [rows, key, userId, question, context])
   const failed = rows?.key === key && rows.failed
 
@@ -65,17 +66,21 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
             {answer.account && <span className="rounded-full bg-slate-100 px-2.5 py-1.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">Conta: {answer.account}</span>}
             {answer.category && <span className="rounded-full bg-slate-100 px-2.5 py-1.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">Categoria: {answer.category}</span>}
           </div>
+          {answer.realizedAmount !== undefined && <dl className="mt-3 grid gap-2 text-xs">
+            <div className="flex flex-wrap justify-between gap-2"><dt>Realizado · {answer.realizedCount}</dt><dd className="font-semibold tabular-nums">{currency.format(answer.realizedAmount)}</dd></div>
+            <div className="flex flex-wrap justify-between gap-2"><dt>Pendente · {answer.pendingCount}</dt><dd className="font-semibold tabular-nums">{currency.format(answer.pendingAmount || 0)}</dd></div>
+          </dl>}
           {answer.state === 'ready' ? (
             <>
               <p className="mt-4 text-[28px] font-bold tabular-nums tracking-tight text-slate-950 dark:text-slate-100">{currency.format(answer.amount ?? 0)}</p>
-              <p className="mt-1 text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{answer.count} {answer.count === 1 ? 'lançamento realizado' : 'lançamentos realizados'} considerados</p>
+              <p className="mt-1 text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">{answer.count} {answer.count === 1 ? 'lançamento' : 'lançamentos'} por competência</p>
               {(answer.records?.length ?? 0) > 0 && <div className="mt-3 space-y-1.5" aria-label="Lançamentos considerados">
                 {answer.records?.map(item => (
                   <button key={item.id} type="button" onClick={() => router.push(item.href)}
                     className="flex min-h-[52px] w-full items-center gap-2 rounded-[14px] border border-slate-200/70 bg-slate-50/70 px-3 text-left transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-slate-700 dark:bg-slate-800/60">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12px] font-bold text-slate-800 dark:text-slate-100">{item.label}</span>
-                      <span className="block text-[10px] text-slate-500 dark:text-slate-400">{item.date.split('-').reverse().join('/')}</span>
+                      <span className="block break-words text-[12px] font-bold text-slate-800 dark:text-slate-100">{item.label}</span>
+                      <span className="block text-[10px] text-slate-500 dark:text-slate-400">{item.date.split('-').reverse().join('/')} · {item.status === 'pending' ? 'Pendente' : 'Realizado'}</span>
                     </span>
                     <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-200">{currency.format(item.amount)}</span>
                     <ArrowUpRight size={14} className="shrink-0 text-slate-400" aria-hidden="true" />
@@ -85,7 +90,7 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
               </div>}
             </>
           ) : (
-            <p className="mt-3 text-[11px] font-semibold text-amber-800 dark:text-amber-300">Consulta incompleta · valor não calculado</p>
+            <p className="mt-3 text-[11px] font-semibold text-amber-800 dark:text-amber-300">{answer.pendingCount ? 'Valores pendentes não foram classificados como quitados.' : 'Consulta incompleta · valor não calculado'}</p>
           )}
         </>
       )}

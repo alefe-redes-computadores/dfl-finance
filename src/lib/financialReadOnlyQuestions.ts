@@ -12,6 +12,8 @@ import {
 import { getCardLimitSnapshot, getCardCycleFinancialSnapshot } from '@/lib/cardOperations'
 import { buildMonthlyCashProjection } from '@/lib/financialProjection'
 import type { CommitmentSources } from '@/lib/financialCommitments'
+import { interpretScopedFinancialQuestion, answerScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
+import { interpretFinancialQuestion360, answerFinancialQuestion360 } from '@/lib/financialQuestion360'
 
 export type ReadOnlyQuestionKind = 'expense' | 'income' | 'flow' | 'top-category' | 'category-expense' | 'projection'
 export type ReadOnlyFinancialQuestion = {
@@ -61,9 +63,20 @@ function monthAt(year: number, month: number): { start: string; end: string; mon
 const MONTH_WORDS = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)'
 
 /** Civil month parsing: never delegate human dates to Date.parse. */
-const MONTH_PERIOD_PATTERN = String.raw`(?:\b(?:hoje|ontem|esta semana|semana passada|ano passado|ano anterior|este ano|esse ano|neste ano|ultimos (?:7|15|30|60|90) dias)\b|\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/20\d{2}\b|\b(?:mes passado|mes anterior|mes atual|este mes|esse mes|neste mes|nesse mes)\b|\b(?:20\d{2})-(?:0[1-9]|1[0-2])\b|\b(?:0?[1-9]|1[0-2])/(?:20\d{2}|\d{2})\b|\b${MONTH_WORDS}(?:\s+(?:de\s+)?20\d{2})?\b)`
+const MONTH_PERIOD_PATTERN = String.raw`(?:\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b|\bdia (?:0?[1-9]|[12]\d|3[01])(?: de [a-z]+(?: de 20\d{2})?)?\b|\b(?:hoje|ontem|esta semana|semana passada|ano passado|ano anterior|este ano|esse ano|neste ano|ultimos (?:7|15|30|60|90) dias)\b|\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/20\d{2}\b|\b(?:mes passado|mes anterior|mes atual|este mes|esse mes|neste mes|nesse mes)\b|\b(?:20\d{2})-(?:0[1-9]|1[0-2])\b|\b(?:em|no ano de) 20\d{2}\b|\b(?:0?[1-9]|1[0-2])/(?:20\d{2}|\d{2})\b|\b${MONTH_WORDS}(?:\s+(?:de\s+)?20\d{2})?\b)`
 export function findCertimMonth(input: string, reference = new Date()) {
   const normalized = fold(input)
+  const isoDay = normalized.match(/\b(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/)
+  const namedDay = normalized.match(/\bdia (\d{1,2})(?: de ([a-z]+)(?: de (20\d{2}))?)?\b/)
+  if (isoDay || namedDay) {
+    const y = isoDay ? Number(isoDay[1]) : Number(namedDay?.[3] || reference.getFullYear())
+    const m = isoDay ? Number(isoDay[2]) : namedDay?.[2] ? MONTHS[namedDay[2]] : reference.getMonth()+1
+    const d = isoDay ? Number(isoDay[3]) : Number(namedDay?.[1])
+    const date = new Date(y,m-1,d,12)
+    if (!m || date.getMonth()!==m-1 || date.getDate()!==d) return null
+    const day = [y,pad(m),pad(d)].join('-')
+    return {start:day,end:day,month:day.slice(0,7),periodLabel:date.toLocaleDateString('pt-BR'),token:(isoDay || namedDay)![0]}
+  }
   const token = normalized.match(new RegExp(MONTH_PERIOD_PATTERN))?.[0]
   if (!token) return null
   let year = reference.getFullYear(), month = reference.getMonth() + 1
@@ -78,6 +91,10 @@ export function findCertimMonth(input: string, reference = new Date()) {
     }
     if (token.startsWith('ultimos')) start.setDate(start.getDate()-Number(token.match(/\d+/)?.[0])+1)
     return {start:civil(start),end:civil(end),month:civil(start).slice(0,7),periodLabel:`${token} · ${civil(start).split('-').reverse().join('/')} a ${civil(end).split('-').reverse().join('/')}`,token}
+  }
+  if (/^(?:em|no ano de) 20\d{2}$/.test(token)) {
+    year = Number(token.slice(-4))
+    return {start:`${year}-01-01`,end:`${year}-12-31`,month:`${year}-01`,periodLabel:`ano de ${year}`,token}
   }
   if (/ano/.test(token)) {
     if (/passado|anterior/.test(token)) year--
@@ -111,6 +128,7 @@ export function stripCertimContext(input: string) {
 
 export type LocalFinancialIntentGuard = {
   wantsBalance: boolean
+  wantsReceivables: boolean
   wantsCards: boolean
   wantsProjection: boolean
   wantsIncome: boolean
@@ -130,8 +148,10 @@ export function detectLocalFinancialIntentGuard(
   categories: readonly LocalNamedCategory[] = []
 ): LocalFinancialIntentGuard {
   const normalized = stripCertimContext(input)
-  const metricText = normalized.replace(new RegExp(MONTH_PERIOD_PATTERN, "g"), "").trim()
-  const wantsBalance = !/\bsaldo (?:projetado|previsto|estimado|futuro)\b/.test(normalized) && /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(normalized)
+  const metricText = normalized.replace(new RegExp(MONTH_PERIOD_PATTERN, "g"), "").replace(/\b(?:(?:os|as) )?(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)\b/g, "").replace(/\s+(?:em|no|do|de|neste|nesse)\s*$/, '').trim()
+  const wantsReceivables = /\b(?:a receber|para receber|pra receber|quem me deve)\b/.test(normalized)
+  const balanceText = normalized.replace(/\bquanto (?:eu )?(?:tenho|falta) (?:para|pra|a) receber\b/g,'')
+  const wantsBalance = !/\bsaldo (?:projetado|previsto|estimado|futuro)\b/.test(normalized) && /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(balanceText)
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
   const wantsProjection = /\b(?:projec(?:ao|oes)|projetad[oa]s?|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
   const wantsIncome = /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
@@ -148,6 +168,7 @@ export function detectLocalFinancialIntentGuard(
   const wantsExpense = !wantsTopCategory && !wantsCategory && /\b(?:gastei|gastos?|despesas?|saidas?)\b/.test(normalized)
   const topics: string[] = []
   if (wantsBalance) topics.push('saldo em contas')
+  if (wantsReceivables) topics.push('valores a receber')
   if (wantsCards) topics.push('cartões/faturas')
   if (wantsProjection) topics.push('projeção de fechamento')
   if (wantsIncome) topics.push('receitas')
@@ -157,6 +178,7 @@ export function detectLocalFinancialIntentGuard(
 
   return {
     wantsBalance,
+    wantsReceivables,
     wantsCards,
     wantsProjection,
     wantsIncome,
@@ -375,10 +397,13 @@ export function solveCertimLocalFallback(
     `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
   // GP-F02: resolve período explicitamente pedido; nunca troca silenciosamente pelo mês atual
-  if (/\b\d{1,2}\/\d{1,2}\/\d{4}\b/.test(normalized) && !findCertimMonth(normalized,ref)) return {
+  if (/\b(?:\d{1,2}\/\d{1,2}\/\d{4}|20\d{2}-\d{2}-\d{2}|dia \d{1,2})\b/.test(normalized) && !findCertimMonth(normalized,ref)) return {
     title: 'Período inválido', lines: ['Informe uma data válida no calendário. Nenhum total foi presumido.'],
   }
   if (/\b(?:desde|ate|entre)\b/.test(normalized) && (normalized.match(new RegExp(MONTH_PERIOD_PATTERN,'g')) || []).length > 1 && !detectLocalFinancialIntentGuard(normalized).isCompound) return {title:'Intervalo de consulta',lines:['Para consultar um intervalo, abra o Extrato e selecione as datas inicial e final. Nenhum mês isolado foi assumido.']}
+  const requestedState = /\b(?:pendentes?|em aberto|a pagar|nao pag[oa]s?)\b/.test(normalized) ? 'pending' :
+    /\b(?:realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?)\b/.test(normalized) ? 'realized' : null
+  const stateLabel = requestedState === 'pending' ? 'pendente' : 'realizado'
   const resolveExplicitSpan = () => findCertimMonth(normalized, ref) || monthAt(ref.getFullYear(), ref.getMonth() + 1)
 
   const describeStates = (span: ReturnType<typeof monthAt>, kind: ReadOnlyQuestionKind, categoryId?: string) => {
@@ -391,8 +416,10 @@ export function solveCertimLocalFallback(
         ? [`Realizado: entradas **${brl(states.realized.income)}** · despesas **${brl(states.realized.expense)}**.`,
            `Pendente: entradas **${brl(states.pending.income)}** · despesas **${brl(states.pending.expense)}**.`]
         : [`Despesas realizadas: **${brl(states.realized.expense)}** · pendentes: **${brl(states.pending.expense)}**.`]
+    const selected = requestedState ? states[requestedState] : null
+    if (selected) lines.unshift('Filtro '+stateLabel+': **'+brl(kind === 'income' ? selected.income : kind === 'flow' ? selected.income-selected.expense : selected.expense)+'** ('+selected.count+' lançamento(s)).')
     return { lines: [...lines, 'Fonte: Extrato local, período e contexto acima. Pendente não é quitado; previsão é consultada separadamente.'],
-      sourceItems: states.rows.slice(0,8).map(tx => ({id:tx.id, date:tx.date || undefined, description:(tx as any).description, amount:Number(tx.amount)||0, status:states.realized.rows.includes(tx) ? 'done' : 'pending'})),
+      sourceItems: (selected?.rows || states.rows).slice(0,8).map(tx => ({id:tx.id, date:tx.date || undefined, description:(tx as any).description, amount:Number(tx.amount)||0, status:states.realized.rows.includes(tx) ? 'done' : 'pending'})),
       states }
   }
 
@@ -413,10 +440,13 @@ export function solveCertimLocalFallback(
     let results = clauses.length > 1 ? clauses.map(clause => solveCertimLocalFallback(sharedPeriod && !findCertimMonth(clause, ref) && !detectLocalFinancialIntentGuard(clause).wantsBalance ? `${clause} em ${sharedPeriod}` : clause, params)) : []
     // Some natural queries share one verb ("saldo, receitas e despesas"). A
     // structured intent plan covers each metric once, rather than choosing the first.
-    if ((!results.length || !results.every(Boolean)) && explicitPeriods.length <= 1) {
+    const clauseTopics = new Set(clauses.flatMap(clause=>detectLocalFinancialIntentGuard(clause,params.categories).topics))
+    const completeClauses = intent.topics.every(topic=>clauseTopics.has(topic))
+    if ((!results.length || !results.every(Boolean) || !completeClauses) && explicitPeriods.length <= 1) {
       const suffix = sharedPeriod ? ` em ${sharedPeriod}` : ''
       const plan = [
         intent.wantsBalance && 'qual meu saldo',
+        intent.wantsReceivables && 'valores a receber',
         intent.wantsCards && `faturas${suffix}`,
         intent.wantsIncome && `quanto recebi${suffix}`,
         intent.wantsExpense && `quanto gastei${suffix}`,
@@ -424,7 +454,8 @@ export function solveCertimLocalFallback(
         intent.wantsCategory && namedCat && `quanto gastei com ${namedCat.name}${suffix}`,
         intent.wantsProjection && `projecao${suffix}`,
       ].filter((query): query is string => typeof query === 'string')
-      if (plan.length === intent.topics.length) results = plan.map(query => solveCertimLocalFallback(query, params))
+      if (plan.length === intent.topics.length && !/\b(?:na|pela|da) conta\b/.test(normalized)) results = plan.map(query => solveCertimLocalFallback(query + (requestedState === 'pending' ? ' pendentes' : requestedState === 'realized' ? ' realizadas' : ''), params))
+      else results=[]
     }
     if (results.length > 1 && results.every(Boolean)) {
       return {
@@ -439,6 +470,34 @@ export function solveCertimLocalFallback(
     }
   }
 
+  // Receivables are not cash. Reuse the existing named control of debtors,
+  // including partial settlements; do not substitute the balance of accounts.
+  if (intent.wantsReceivables) {
+    const question = interpretFinancialQuestion360('valores a receber',ref)
+    if (question) {
+      const answer=answerFinancialQuestion360(question,{debts:params.commitments?.debts as any},params.context)
+      return {title:`${answer.title} (${ctxLabel})`,lines:[answer.detail,
+        ...(answer.total === undefined ? [] : [`A receber, ainda não quitado: **${brl(answer.total)}** (${answer.count} registro(s)).`]),
+        ...(answer.items || []).map(item=>`- ${item.label}: **${brl(item.amount || 0)}**`)]}
+    }
+  }
+  // The indexed Search answer and the conversation share the exact account/category
+  // resolution, including pending vs settled; never silently drop a named account.
+  const scoped = interpretScopedFinancialQuestion(normalized,ref)
+  if (scoped && (scoped.accountQuery || scoped.categoryQuery)) {
+    const answer = answerScopedFinancialQuestion(scoped,params.transactions,params.categories,
+      (params.accounts || []).filter(a=>a.context === params.context),params.context,
+      new Set((params.creditInvoices || []).filter(i=>i.status==='paid').map(i=>String(i.id))))
+    const title = `${answer.title} (${ctxLabel} · ${scoped.period.label})`
+    const labels = [answer.account && `Conta: ${answer.account}.`, answer.category && `Categoria: ${answer.category}.`].filter(Boolean) as string[]
+    return {title,lines:[...labels,answer.detail,...(answer.realizedAmount === undefined ? [] : [
+      `Realizado: **${brl(answer.realizedAmount)}** · pendente: **${brl(answer.pendingAmount || 0)}**.`,
+      ...(answer.amount === undefined ? [] : [`Por competência: **${brl(answer.amount)}**.`])
+    ])],sourceItems:answer.records?.map(item=>({id:item.id,description:item.label,date:item.date,amount:item.amount,status:item.status}))}
+  }
+  if (/\b(?:na|pela|da) conta\b/.test(normalized) && (intent.wantsExpense || intent.wantsIncome || intent.wantsCategory)) {
+    return {title:'Consulta por conta',lines:['Não identifiquei com segurança o nome da conta e o período. Informe a conta e um período válido; não somei outras contas.']}
+  }
   // 1. Saldo / Caixa local
   if (wantsBalance) {
     const activeAccounts = (params.accounts || []).filter(
@@ -450,12 +509,16 @@ export function solveCertimLocalFallback(
         lines: [`Nenhuma conta ativa encontrada no contexto ${ctxLabel} neste dispositivo.`],
       }
     }
-    const totalCents = activeAccounts.reduce((acc: number, a: any) => acc + Math.round((Number(a.balance) || 0) * 100), 0)
+    const requestedAccount = normalized.match(/\b(?:na|da|pela) conta (.+)$/)?.[1]
+    const matchedAccounts=requestedAccount?activeAccounts.filter(a=>fold(a.name||'')===requestedAccount):activeAccounts
+    if(requestedAccount && matchedAccounts.length!==1) return {title:'Conta não identificada',lines:['Informe o nome exato da conta ativa. Nenhum saldo de outra conta foi presumido.']}
+    if(findCertimMonth(normalized,ref))return {title:'Saldo atual registrado',lines:['Não há garantia de saldo histórico por data. Consulte o fluxo do período ou retire a data para obter o saldo atualmente registrado.']}
+    const totalCents = matchedAccounts.reduce((acc: number, a: any) => acc + Math.round((Number(a.balance) || 0) * 100), 0)
     return {
       title: `Saldo em contas (${ctxLabel})`,
       lines: [
-        `Saldo atual registrado (contas ativas locais): **${brl(totalCents / 100)}** (${activeAccounts.length} conta${activeAccounts.length === 1 ? '' : 's'}).`,
-        ...activeAccounts.slice(0, 6).map((a: any) => `- ${a.name || 'Conta'}: **${brl(Number(a.balance) || 0)}**`),
+        `Saldo atual registrado (contas ativas locais): **${brl(totalCents / 100)}** (${matchedAccounts.length} conta${matchedAccounts.length === 1 ? '' : 's'}).`,
+        ...matchedAccounts.slice(0, 6).map((a: any) => `- ${a.name || 'Conta'}: **${brl(Number(a.balance) || 0)}**`),
       ],
     }
   }
@@ -629,11 +692,25 @@ export function solveCertimLocalFallback(
       ref
     )
     const states = describeStates(span, kind)
+    const lines = [...states.lines, ...(answer.breakdown?.length ? ['Maior categoria por competência: **'+answer.breakdown[0].name+'**.'] : [])]
+    if (/\b(?:maior|menor) (?:despesa|gasto|receita)\b/.test(normalized) && !/\bcategorias?\b/.test(normalized)) {
+      const source=requestedState?states.states[requestedState].rows:states.states.competence.rows
+      const ordered=[...source].sort((a,b)=>(/\bmenor\b/.test(normalized)?1:-1)*(Number(a.amount)-Number(b.amount)))
+      if(ordered[0]) {
+        const row=ordered[0]
+        lines.unshift('Lançamento de destaque ('+(requestedState?stateLabel:'competência')+'): **'+((row as any).description||params.categories.find(c=>c.id===row.category_id)?.name||'Lançamento')+' · '+brl(Number(row.amount))+'**.')
+      }
+    }
+    if (requestedState && kind === 'top-category') {
+      const grouped=new Map<string,number>()
+      for(const row of states.states[requestedState].rows){const id=row.category_id||'';grouped.set(id,(grouped.get(id)||0)+Math.round(Number(row.amount||0)*100))}
+      const ranked=Array.from(grouped).sort((a,b)=>/\bmenor\b/.test(normalized)?a[1]-b[1]:b[1]-a[1])
+      return {title:'Categorias · '+stateLabel+' ('+ctxLabel+' · '+span.periodLabel+')',lines:[...states.lines,...ranked.map(([id,amount],i)=>'- '+(i===0?'Destaque: ':'')+(params.categories.find(c=>c.id===id)?.name||'Sem categoria')+': **'+brl(amount/100)+'**')],sourceItems:states.sourceItems}
+    }
     if (answer.state === 'no-data' && !states.states.rows.length) {
       const metricLabel = kind === 'income' ? 'Receitas do período' : kind === 'flow' ? 'Fluxo do período' : kind === 'top-category' ? 'Gastos por categoria' : 'Despesas do período'
       return { title: `${answer.title} · ${metricLabel} (${ctxLabel} · ${span.periodLabel})`, lines: [answer.detail, ...states.lines] }
     }
-    const lines = [...states.lines, ...(answer.breakdown?.length ? [`Maior categoria por competência: **${answer.breakdown[0].name}**.`] : [])]
     if (answer.breakdown?.length) {
       lines.push(`Total de despesas por competência: **${brl(answer.expense)}** (${answer.count}).`)
       for (const item of answer.breakdown) {
@@ -659,9 +736,9 @@ export function solveCertimLocalFallback(
     return { title: `${answer.title} (${ctxLabel} · ${span.periodLabel})`, lines, sourceItems: states.sourceItems }
   }
 
-  if (/\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro)\b/.test(normalized)) return {
+  if (/\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro|o que (?:voce|certim) (?:faz|pode|consegue)|como (?:voce|certim) (?:funciona|calcula)|quais (?:sao )?suas capacidades)\b/.test(normalized)) return {
     title: `Autoridade financeira local (${ctxLabel})`,
-    lines: ['Saldo: contas ativas. Despesas e receitas: Extrato local por contexto e período; compras no cartão entram por competência, mas não são quitadas enquanto pendentes.', 'Faturas: registros persistidos e compras vinculadas. Projeções: saldo registrado, compromissos e estimativa de fluxo, sem contar pagamentos de faturas duas vezes.'],
+    lines: ['Posso consultar os registros locais em modo de leitura, sem movimentar dinheiro ou alterar lançamentos. Saldo: contas ativas. Despesas e receitas: Extrato local por contexto e período; compras no cartão entram por competência, mas não são quitadas enquanto pendentes.', 'Faturas: registros persistidos e compras vinculadas. Projeções: saldo registrado, compromissos e estimativa de fluxo, sem contar pagamentos de faturas duas vezes.'],
   }
   return null
 }
@@ -682,6 +759,9 @@ export function expandCertimContinuation(input: string, previous: string | undef
   const corrected = normalized.match(/^(?:na verdade|corrigindo|nao(?:,| quero)?|quis dizer|eu quis dizer)\s*[, ]*\s*(?:quero (?:ver )?)?(?:as |os |o |a )?(.+)$/)
   const candidate = (corrected?.[1] || normalized.replace(/^e\s+/, '')).replace(/^(?:quero|prefiro|mostre)\s+/, '').replace(/\s*,?\s*(?:nao|em vez de) (?:o |a |as |os )?(?:saldo|receitas?|despesas?|gastos?|projecao|faturas?)$/, '')
   const currentIntent = detectLocalFinancialIntentGuard(candidate)
+  if (/^(?:(?:e|so|somente|apenas) )?(?:os |as )?(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)$/.test(candidate)) {
+    return previous.replace(/\b(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)\b/gi,'').trim()+' '+candidate
+  }
   if ((corrected || /^e\s+/.test(normalized)) && currentIntent.topics.length && !findCertimMonth(candidate, reference)) {
     const metric = currentIntent.topics.length === 1 ? currentIntent.wantsIncome ? 'quanto recebi' : currentIntent.wantsExpense ? 'quanto gastei' : currentIntent.wantsTopCategory ? 'gastos por categoria' : null : null
     const topic = metric || candidate

@@ -9,6 +9,7 @@ import { ContextProvider } from '@/components/ContextToggle'
 import { useBottomNavVisible } from '@/hooks/useBottomNavVisible'
 import NativeNotificationManager from '@/components/NativeNotificationManager'
 import AppUpdateBanner from '@/components/AppUpdateBanner'
+import { FinancialPrivacyProvider, FinancialPrivacySurface } from '@/components/FinancialPrivacy'
 import ExperiencePreferencesBridge from '@/components/ExperiencePreferencesBridge'
 
 // Exact routes audited with a slate-950 premium root. Editors and nested details
@@ -71,7 +72,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
       <NativeNotificationManager userId={user.id} />
       <AppUpdateBanner />
       <div className="page-transition flex w-full flex-1 shrink-0 flex-col">
-        {children}
+        <FinancialPrivacySurface pathname={pathname}>{children}</FinancialPrivacySurface>
       </div>
       {bottomNavVisible && (
         <div
@@ -89,7 +90,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <ContextProvider>
-      <AppContent>{children}</AppContent>
+      <FinancialPrivacyProvider><AppContent>{children}</AppContent></FinancialPrivacyProvider>
     </ContextProvider>
   )
 }

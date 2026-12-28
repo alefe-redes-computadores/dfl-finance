@@ -39,6 +39,8 @@ export const SYNC_TABLES = [
   'goals',
   'credit_invoices',
   'notifications',
+  'chat_sessions',
+  'chat_history',
 ] as const
 
 export type SyncTableName = (typeof SYNC_TABLES)[number]
@@ -329,7 +331,7 @@ export function getServerSyncSnapshot() {
 export async function readQueueSnapshot(userId: string) {
   return db.transaction('r', db.syncQueue, db.financialOutbox, async () => {
     const [items,outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).toArray(),db.financialOutbox.get(userId)])
-    return {items,count:items.length,hasOutbox:Boolean(outbox),reviewRequiredCount:items.filter(isConversationalReviewItem).length}
+    return {items,count:items.length,hasOutbox:Boolean(outbox),outboxId:outbox?.id||null,reviewRequiredCount:items.filter(isConversationalReviewItem).length}
   })
 }
 
@@ -741,10 +743,12 @@ async function pullRemoteChanges(
         const safeRows = remoteData.filter(item => !protectedNow.has(item.id))
         if (safeRows.length < remoteData.length) skippedProtectedRemoteRows = true
         if (safeRows.length) await db.table(tableName).bulkPut(safeRows.map(item => ({
-          ...item, _sync_base: remoteSyncBase(item),
+          ...item, ...(tableName === 'chat_history' && item.role === 'model' ? {role:'assistant'} : {}), _sync_base: remoteSyncBase(item),
           sync_status: 'synced', sync_attempts: 0, last_sync_error: null,
         })))
-        if (fullSnapshot) {
+        // Older builds did not pull conversation tables. Local history without a
+        // remote row is NOT evidence of deletion; preserve it rather than pruning.
+        if (fullSnapshot && tableName !== 'chat_history' && tableName !== 'chat_sessions') {
           const remoteIds = new Set(remoteData.map(item => item.id))
           const currentLocal = await db.table(tableName).where('user_id').equals(userId).toArray()
           const stale = currentLocal.filter(item => item.sync_status === 'synced' &&

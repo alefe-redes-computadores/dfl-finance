@@ -257,6 +257,10 @@ function HomeContent() {
   const localSubscriptions = useMemo(() => safeArray(rawSubscriptions), [rawSubscriptions])
   const localGoals = useMemo(() => safeArray(rawGoals), [rawGoals])
   const localCreditInvoices = useMemo(() => safeArray(rawCreditInvoices), [rawCreditInvoices])
+  const homeChangeRows = useMemo(() => {
+    const paidIds = new Set(localCreditInvoices.filter(invoice=>invoice.status==='paid').map(invoice=>invoice.id))
+    return localTransactions.map(tx=>({...tx,settledByInvoice:Boolean(tx.credit_card_id && tx.invoice_id && paidIds.has(tx.invoice_id))}))
+  }, [localTransactions,localCreditInvoices])
   const localNotifications = useMemo(() => safeArray(rawNotifications), [rawNotifications])
 
   const isDataLoading = txLoading || catLoading || accLoading || debtsLoading || finLoading || cardsLoading || budgetsLoading || loansLoading || subscriptionsLoading || goalsLoading || creditInvoicesLoading
@@ -2643,7 +2647,7 @@ function HomeContent() {
         hideValues={hideBalance}
         userId={user?.id ?? null}
         context={effectiveContext}
-        transactions={localTransactions}
+        transactions={homeChangeRows}
         isDataReady={!isDataLoading}
         upcomingAlerts={homePriorityAlerts.filter(item => item.severity >= 2).length}
         isOnline={!!isOnline}

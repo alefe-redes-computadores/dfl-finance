@@ -454,6 +454,13 @@ async function runVisual(browser, { version, port, assertCandidate }) {
       reducedMotion: 'reduce',
     })
     await context.addInitScript(({ size }) => {
+      // Synthetic account explicitly chooses visible values for the populated visual audit.
+      const privacyOwner='00000000-0000-4000-8000-000000000001'
+      if (!localStorage.getItem('dfl_user_settings_core_'+privacyOwner)) {
+        localStorage.setItem('dfl_user_settings_core_'+privacyOwner,JSON.stringify({theme:'dark',app_mode:'full',updated_at:'2026-01-01T00:00:00Z'}))
+        localStorage.setItem('dfl_user_preferences_'+privacyOwner,JSON.stringify({...JSON.parse(localStorage.getItem('dfl_user_preferences_'+privacyOwner)||'{}'),hide_overview_values:false}))
+      }
+
       // R473 lab-only observer: record geometry before the settled screenshot.
       // No observer or polling is added to the shipped application.
       const frames = { centered: 0, loading: 0, violations: 0, firstViolation: null }
@@ -769,6 +776,13 @@ async function runComplementaryMatrix(browser, port) {
       reducedMotion: 'reduce',
     })
     await context.addInitScript(({ theme }) => {
+      // Synthetic account explicitly chooses visible values for the populated visual audit.
+      const privacyOwner='00000000-0000-4000-8000-000000000001'
+      if (!localStorage.getItem('dfl_user_settings_core_'+privacyOwner)) {
+        localStorage.setItem('dfl_user_settings_core_'+privacyOwner,JSON.stringify({theme:'dark',app_mode:'full',updated_at:'2026-01-01T00:00:00Z'}))
+        localStorage.setItem('dfl_user_preferences_'+privacyOwner,JSON.stringify({...JSON.parse(localStorage.getItem('dfl_user_preferences_'+privacyOwner)||'{}'),hide_overview_values:false}))
+      }
+
       localStorage.setItem('theme', theme)
       localStorage.setItem('dfl_app_mode', 'full')
       const apply = () => {
@@ -933,6 +947,13 @@ async function auditPopulatedCommercial(browser, port) {
   ]) {
     const context = await browser.newContext({ viewport, isMobile, hasTouch, deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: 'reduce' })
     await context.addInitScript(({ owner, orgId }) => {
+      // Synthetic account explicitly chooses visible values for the populated visual audit.
+      const privacyOwner='00000000-0000-4000-8000-000000000001'
+      if (!localStorage.getItem('dfl_user_settings_core_'+privacyOwner)) {
+        localStorage.setItem('dfl_user_settings_core_'+privacyOwner,JSON.stringify({theme:'dark',app_mode:'full',updated_at:'2026-01-01T00:00:00Z'}))
+        localStorage.setItem('dfl_user_preferences_'+privacyOwner,JSON.stringify({...JSON.parse(localStorage.getItem('dfl_user_preferences_'+privacyOwner)||'{}'),hide_overview_values:false}))
+      }
+
       localStorage.setItem('theme', 'dark')
       localStorage.setItem('dfl_app_mode', 'full')
       localStorage.setItem('dfl_active_context', 'dfl')

@@ -119,7 +119,7 @@ function ProjectionChartComponent({
         </dl>
       </div>
 
-      {identical && <p className="mb-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">Os três cenários coincidem neste horizonte: os valores calculados são iguais em todos os períodos. Uma única curva representa os três resultados, sem deslocamento artificial.</p>}
+      {identical && <p className="mb-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">Os três cenários coincidem: não há tendência residual suficiente para produzir deltas neste horizonte. Compromissos conhecidos não mudam entre cenários; uma única curva representa os valores calculados, sem diferença inventada.</p>}
       <div className="h-[248px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={safeData} margin={{ top: 5, right: 5, left: 0, bottom: 0 }}>

@@ -69,6 +69,7 @@ interface Message {
   content: string
   created_at: string
   type?: 'text' | 'insight' | 'suggestion'
+  sync_status?: 'pending' | 'failed' | 'synced'
 }
 function AssistantChatContent() {
   const router = useRouter()
@@ -91,7 +92,6 @@ function AssistantChatContent() {
 
   const {
     settings: assistantSettings,
-    loading: assistantSettingsLoading,
   } = useUserSettings()
 
   const [providerAvailable, setProviderAvailable] = useState(false)
@@ -112,6 +112,10 @@ function AssistantChatContent() {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(true)
   const [isSending, setIsSending] = useState(false)
+  const sendFlight = useRef(false)
+  const [sendNotice, setSendNotice] = useState<string | null>(null)
+  const activeScope = useRef('')
+  activeScope.current = `${user?.id || ''}:${effectiveContext}`
   const [streamingContent, setStreamingContent] = useState('')
   const [processingStage, setProcessingStage] = useState<
     'idle' | 'preparing' | 'connecting' | 'generating' | 'streaming' | 'finalizing'
@@ -287,6 +291,7 @@ function AssistantChatContent() {
     setRequestError(null)
     setStreamingContent('')
     setProcessingStage('idle')
+    setSendNotice(null)
   }, [user?.id, sessionTitle])
 
   useEffect(() => {
@@ -305,7 +310,8 @@ function AssistantChatContent() {
     }
     const sorted =
       (localMessages as any[])
-        .filter((msg) => msg && msg.session_id === sessionId)
+        .filter((msg) => msg && msg.session_id === sessionId && msg.user_id === user?.id)
+        .map(msg => ({...msg, role:msg.role === 'model' ? 'assistant' : msg.role}))
         .sort(
           (a, b) =>
             String(a.created_at || '').localeCompare(
@@ -316,7 +322,7 @@ function AssistantChatContent() {
     setMessages(
       sorted as Message[]
     )
-  }, [localMessages, sessionId])
+  }, [localMessages, sessionId, user?.id])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -356,7 +362,7 @@ function AssistantChatContent() {
   }, [user?.id, effectiveContext, searchParams])
 
   const persistMessage = async (
-    payload: Record<string, any>
+    ...payloads: Record<string, any>[]
   ) => {
     if (!user?.id) {
       throw new Error(
@@ -369,17 +375,11 @@ function AssistantChatContent() {
       db.table('chat_history'),
       db.syncQueue,
       async () => {
-        await db
-          .table('chat_history')
-          .add(payload)
-
-        await addToSyncQueue(
-          user.id,
-          'chat_history',
-          'create',
-          payload.id,
-          payload
-        )
+        for (const payload of payloads) {
+          if (payload.user_id !== user.id) throw new Error('Conta da conversa alterada.')
+          await db.table('chat_history').add(payload)
+          await addToSyncQueue(user.id, 'chat_history', 'create', payload.id, payload)
+        }
       }
     )
   }
@@ -396,6 +396,12 @@ function AssistantChatContent() {
       if (existing && existing.user_id === user.id && existing.title === sessionTitle && existing.status === 'active') return sessionId
     }
 
+    const existing = await db.chat_sessions.where('user_id').equals(user.id).filter(row => row.title === sessionTitle && row.status === 'active').toArray()
+    if (existing.length) {
+      const latest = existing.sort((a,b)=>b.created_at.localeCompare(a.created_at))[0]
+      setSessionId(latest.id)
+      return latest.id
+    }
     const id = crypto.randomUUID()
     const now = new Date().toISOString()
 
@@ -447,6 +453,7 @@ function AssistantChatContent() {
     setStreamingContent('')
     setProcessingStage('preparing')
 
+    const requestScope = activeScope.current
     try {
       const response =
         await streamChatMessage(
@@ -458,6 +465,7 @@ function AssistantChatContent() {
           ),
           financialContext,
           (fullText) => {
+            if(activeScope.current!==requestScope)return
             const now = Date.now()
             if (now - lastStreamPaint >= 85 || fullText.length <= 50) {
               lastStreamPaint = now
@@ -475,6 +483,7 @@ function AssistantChatContent() {
         id: crypto.randomUUID(),
         user_id: user!.id,
         session_id: currentSessionId,
+        context: effectiveContext,
         role: 'assistant' as const,
         content: response,
         type: 'text',
@@ -487,6 +496,7 @@ function AssistantChatContent() {
         assistantPayload
       )
 
+      if(activeScope.current!==requestScope)return
       setStreamingContent('')
 
       setMessages(
@@ -580,8 +590,7 @@ function AssistantChatContent() {
   const handleSend = async () => {
     if (
       !input.trim() ||
-      isSending ||
-      assistantSettingsLoading ||
+      sendFlight.current ||
       !user?.id
     ) {
       return
@@ -589,15 +598,19 @@ function AssistantChatContent() {
 
     // Local answers must not mistake a still-hydrating scope for zero records.
     if (tx.loading || categories.loading || accounts.loading || creditCards.loading || creditInvoices.loading || debts.loading || loans.loading || financings.loading || subscriptions.loading) {
-      showToast('Certim está carregando os dados deste contexto. Tente novamente em instantes.', 'info')
+      setSendNotice('Os dados deste contexto ainda estão carregando. Sua pergunta não foi enviada; tente novamente em instantes.')
       return
     }
 
     const userMessage = input.trim()
+    const sendScope = activeScope.current
+    sendFlight.current = true
+    setSendNotice(null)
     setIsSending(true)
     try {
-      const currentSession = (localSessions as any[]).find(session => session.id === sessionId && session.title === sessionTitle && session.user_id === user.id && session.status === 'active')
-      const priorRows = currentSession && sessionId ? await db.chat_history.where('session_id').equals(sessionId).toArray() : []
+      const currentSessionId = await ensureSession()
+      if (activeScope.current !== sendScope) return
+      const priorRows = await db.chat_history.where('[user_id+session_id]').equals([user.id,currentSessionId]).toArray()
       const priorTurns = priorRows.filter(message => message.role === 'user' && message.user_id === user.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content)
       const query = replayCertimContinuation(userMessage, priorTurns)
       const intentGuard = detectLocalFinancialIntentGuard(query, (categories.data || []) as any[])
@@ -614,28 +627,15 @@ function AssistantChatContent() {
             commitments: {debts: debts.data as any[], loans: loans.data as any[], financings: financings.data as any[], subscriptions: subscriptions.data as any[]},
           })
 
-      if (!aiEnabled && !localQuestion && !localFallback) {
-        showToast(
-          'Certim local responde saldo, faturas, categorias, resumos e projeções. Pergunte um desses temas por vez.',
-          'info'
-        )
-
-        return
-      }
-
-      setInput('')
       setFailedRequest(false)
       setRequestError(null)
-
       vibrate([8])
-
-      const currentSessionId =
-        await ensureSession()
 
       const userPayload = {
         id: crypto.randomUUID(),
         user_id: user.id,
         session_id: currentSessionId,
+        context: effectiveContext,
         role: 'user' as const,
         content: userMessage,
         created_at: new Date().toISOString(),
@@ -643,18 +643,12 @@ function AssistantChatContent() {
         sync_attempts: 0,
       }
 
-      await persistMessage(
-        userPayload
-      )
-
       const history = [
-        ...priorRows.filter(row => row.user_id === user.id && row.session_id === currentSessionId).sort((a,b) => String(a.created_at).localeCompare(String(b.created_at))),
+        ...priorRows.filter(row => row.user_id === user.id && row.session_id === currentSessionId).sort((a,b) => String(a.created_at).localeCompare(String(b.created_at))).map(row=>({...row,role:String(row.role)==='model'?'assistant':row.role})),
         userPayload,
       ] as Message[]
 
-      setMessages(history)
-
-      if (localQuestion || localFallback) {
+      if (localQuestion || localFallback || !aiEnabled) {
         const brl = (v: number) =>
           `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
         let lines: string[] = []
@@ -711,38 +705,39 @@ function AssistantChatContent() {
             }
           }
         }
+        if (!lines.length) lines = ['**Consulta ainda não identificada**', 'Não consegui identificar uma consulta financeira segura nessa pergunta. Posso consultar saldo registrado, receitas, despesas, faturas, categorias, valores a receber e projeções. Indique o período ou a conta se necessário. Nenhum valor foi presumido.']
         lines.push('')
-        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini; competência reconciliada com Análises)._')
+        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini)._')
 
         const assistantPayload = {
           id: crypto.randomUUID(),
           user_id: user.id,
           session_id: currentSessionId,
+          context: effectiveContext,
           role: 'assistant' as const,
           content: lines.join('\n'),
-          created_at: new Date().toISOString(),
+          created_at: new Date(Math.max(Date.now(),Date.parse(userPayload.created_at)+1)).toISOString(),
           sync_status: 'pending',
           sync_attempts: 0,
         }
-        await persistMessage(assistantPayload)
+        await persistMessage(userPayload, assistantPayload)
+        if (activeScope.current !== sendScope) return
+        setInput('')
         setMessages([...history, assistantPayload] as Message[])
         success()
         return
       }
 
-      await requestAssistant(
-        history,
-        currentSessionId
-      )
+      await persistMessage(userPayload)
+      if (activeScope.current !== sendScope) return
+      setInput('')
+      setMessages(history)
+      await requestAssistant(history, currentSessionId)
     } catch (error: any) {
       errorHaptic()
 
-      showToast(
-        error?.message ||
-          'Erro ao preparar a conversa.',
-        'error'
-      )
-    } finally { setIsSending(false) }
+      if (activeScope.current === sendScope) setSendNotice(error?.message || 'Não foi possível salvar a conversa. Confira sua pergunta e tente novamente.')
+    } finally { sendFlight.current = false; setIsSending(false) }
   }
 
   const handleRetry = async () => {
@@ -889,7 +884,7 @@ function AssistantChatContent() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-48 font-sans dark:bg-[#0E151B]">
+    <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-[#F7F6F2] font-sans dark:bg-[#0E151B]">
       <PageHeader
         variant="internal"
         title="Certim"
@@ -910,7 +905,7 @@ function AssistantChatContent() {
         }
       />
 
-      <div className="px-4 pt-3">
+      <div className="flex-1 px-4 pb-3 pt-3">
         <div className="mb-3 space-y-2.5">
           <ContextToggle />
 
@@ -991,7 +986,7 @@ function AssistantChatContent() {
                         : 'border-gray-200/70 bg-white dark:border-slate-800 dark:bg-slate-900'
                     }`}
                   >
-                    <div className="mb-2 flex items-center gap-2">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
                       <div
                         className={`flex h-6 w-6 items-center justify-center rounded-full ${
                           message.role === 'user'
@@ -1037,6 +1032,9 @@ function AssistantChatContent() {
                           message.created_at
                         )}
                       </span>
+                      <span className="text-[10px] font-medium opacity-80" title={message.id}>
+                        {message.sync_status === 'synced' ? 'Confirmado no servidor' : message.sync_status === 'failed' ? 'Salvo · confirmação falhou' : 'Salvo neste aparelho'}
+                      </span>
                     </div>
 
                     {message.role === 'assistant' ? (
@@ -1056,7 +1054,7 @@ function AssistantChatContent() {
             {isSending && (
               <div className="flex justify-start">
                 <div className="max-w-[88%] rounded-[24px] border border-gray-200/70 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                  <div className="mb-2 flex items-center gap-2">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
                     <div className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-50 dark:bg-teal-500/10">
                       <Bot
                         size={13}
@@ -1185,7 +1183,8 @@ function AssistantChatContent() {
         )}
       </div>
 
-      <div className="fixed bottom-24 left-0 right-0 z-40 mx-auto max-w-md px-4">
+      <div className="sticky bottom-0 z-40 mx-auto w-full max-w-md bg-[#F7F6F2] px-4 pt-2 pb-[calc(12px+var(--safe-area-bottom))] dark:bg-[#0E151B]">
+        {sendNotice && <p role="status" className="mb-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{sendNotice}</p>}
         <div className="mb-2 flex items-center justify-between rounded-[14px] border border-gray-200/70 bg-white/95 px-3 py-2 text-[10px] font-medium text-gray-600 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/95 dark:text-gray-300">
           <span className="flex min-w-0 items-center gap-2">
             <span
@@ -1195,7 +1194,7 @@ function AssistantChatContent() {
                   : 'bg-emerald-500'
               }`}
             />
-            <span className="truncate">
+            <span className="break-words">
               {aiEnabled ? 'Certim local + Gemini disponível' : 'Certim · consultas locais'}
             </span>
           </span>
@@ -1207,7 +1206,7 @@ function AssistantChatContent() {
                 : 'text-gray-500 dark:text-gray-400'
             }`}
           >
-            {isSending ? 'Analisando…' : 'Certim local'}
+            {isSending ? 'Analisando…' : ''}
           </span>
         </div>
 
@@ -1230,8 +1229,7 @@ function AssistantChatContent() {
               }
             }}
             disabled={
-              isSending ||
-              assistantSettingsLoading
+              isSending
             }
             placeholder={
               aiEnabled
@@ -1247,8 +1245,7 @@ function AssistantChatContent() {
             aria-label="Enviar pergunta"
             disabled={
               !input.trim() ||
-              isSending ||
-              assistantSettingsLoading
+              isSending
             }
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] bg-teal-600 text-white shadow-lg shadow-teal-600/20 active:scale-95 disabled:opacity-40"
           >
