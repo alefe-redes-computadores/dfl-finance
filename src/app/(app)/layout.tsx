@@ -1,7 +1,7 @@
 'use client'
 
 import { BrandOpening } from '@/components/brand/BrandOpening'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
 import BottomNav from '@/components/BottomNav'
@@ -23,14 +23,9 @@ function AppContent({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
   const router = useRouter()
   const pathname = usePathname() || ''
-  const [mounted, setMounted] = useState(false)
 
   const bottomNavVisible = useBottomNavVisible()
   const premiumSurface = premiumSurfaceRoutes.has(pathname)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   useEffect(() => {
     document.documentElement.style.overflow = ''
@@ -40,12 +35,12 @@ function AppContent({ children }: { children: React.ReactNode }) {
   }, [pathname])
 
   useEffect(() => {
-    if (!loading && !user && mounted) {
+    if (!loading && !user) {
       router.replace('/login')
     }
-  }, [user, loading, router, mounted])
+  }, [user, loading, router])
 
-  if (loading || !mounted) {
+  if (loading || !user) {
     return (
       <div className="app-page flex items-center justify-center px-6">
         <div className="flex max-w-sm flex-col items-center gap-6 text-center" role="status" aria-live="polite">
@@ -56,7 +51,6 @@ function AppContent({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (!user) return null
 
   return (
     <div

@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'scripts/r468-visual-lab.mjs'
+      - 'scripts/a02-startup-lab.mjs'
+      - 'src/app/login/page.tsx'
+      - 'src/lib/homeStartupSync.ts'
       - 'scripts/r15-terminal-ui-lab.mjs'
       - 'src/app/(app)/layout.tsx'
       - 'src/app/(app)/home/page.tsx'
@@ -59,6 +62,8 @@ jobs:
           npm install --no-save --package-lock=false playwright
           npx playwright install --with-deps chromium
           node --check scripts/r468-visual-lab.mjs
+      - name: A02 comparison against exact certified predecessor
+        run: node scripts/a02-startup-lab.mjs
       - name: Compare main against candidate using fabricated user
         run: node scripts/r468-visual-lab.mjs
       - name: Preserve screenshot evidence and logs
@@ -66,6 +71,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: finance-r468-gold-chromium-visual-evidence
-          path: artifacts/r468-visual/
+          path: |
+            artifacts/r468-visual/
+            artifacts/a02-startup/
           retention-days: 30
           if-no-files-found: warn

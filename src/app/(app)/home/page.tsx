@@ -26,6 +26,7 @@ import { format, startOfMonth, endOfMonth, addMonths, subMonths, differenceInDay
 import { ptBR } from 'date-fns/locale'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useLocalSync } from '@/hooks/useLocalSync'
+import { createHomeStartupSyncGate, canReuseHomeSync } from '@/lib/homeStartupSync'
 import NotificationBell from '@/components/NotificationBell'
 import { isNotificationRead } from '@/lib/notificationUtils'
 import SyncButton from '@/components/SyncButton'
@@ -123,7 +124,8 @@ function HomeContent() {
   const [refreshing, setRefreshing] = useState(false)
   const [isInitialLoad, setIsInitialLoad] = useState(true)
   const [isClient, setIsClient] = useState(false)
-  const [syncAttempted, setSyncAttempted] = useState(false)
+  const [attemptedScope, setAttemptedScope] = useState<string | null>(null)
+  const startupGate = useRef(createHomeStartupSyncGate())
   const [showBalanceUpdated, setShowBalanceUpdated] = useState(false)
 
   const [showNotifications, setShowNotifications] = useState(false)
@@ -149,6 +151,8 @@ function HomeContent() {
 
   const {
     isOnline,
+    ownerId: syncOwnerId,
+    sessionEpoch,
     pendingCount,
     reviewRequiredCount,
     pendingVerified,
@@ -162,6 +166,10 @@ function HomeContent() {
     hasFinancialOutbox,
   } = useLocalSync()
   const hasSyncFailure = Boolean(lastSyncError)
+  const startupScope = user?.id && user.id === syncOwnerId ? JSON.stringify([user.id, sessionEpoch]) : null
+  const currentStartupScope = useRef(startupScope)
+  currentStartupScope.current = startupScope
+  const syncAttempted = startupScope !== null && attemptedScope === startupScope
 
   // R453: preferência visual por usuário/contexto. Nenhum dado financeiro é gravado.
   const homeFocusKey = user?.id ? `dfl_home_focus_r453_${user.id}_${effectiveContext}` : ''
@@ -282,38 +290,35 @@ function HomeContent() {
   }, [hasSyncFailure, isOnline, showToast])
 
   useEffect(() => {
-    if (user?.id && isOnline && isClient && !syncAttempted) {
-      const storageKey = `dfl_home_last_autosync_${user.id}`
-      const lastSyncAt = Number(window.sessionStorage.getItem(storageKey) || 0)
-      const isFresh = lastSyncAt > 0 && Date.now() - lastSyncAt < 60_000
-      if (isFresh && pendingCount === 0) {
-        setSyncAttempted(true)
-        return
-      }
-      /*
-       * V68: não esperamos 1,5 s para validar o número mais crítico.
-       * accounts reconcilia primeiro; o sync completo continua depois.
-       */
-      reconcileBalance()
-        .then(() => forceSync({ silentSuccess: true }))
-        .then(() => {
-          window.sessionStorage.setItem(storageKey, String(Date.now()))
-          setSyncAttempted(true)
-        })
-        .catch((err) => {
-          console.error('Home: erro na sincronização de abertura:', err)
-          setSyncAttempted(true)
-        })
+    if (!user?.id || !startupScope || !isOnline || !isClient || syncAttempted) return
+    if (!startupGate.current.claim(startupScope)) return
+    const storageKey = `dfl_home_last_autosync_${user.id}`
+    let lastSyncAt = 0
+    try { lastSyncAt = Number(window.sessionStorage.getItem(storageKey) || 0) }
+    catch { /* Storage opcional não bloqueia a sincronização. */ }
+    if (canReuseHomeSync(lastSyncAt, Date.now(), pendingVerified, pendingCount)) {
+      setAttemptedScope(startupScope)
+      return
     }
-  }, [
-    user?.id,
-    isOnline,
-    isClient,
-    syncAttempted,
-    pendingCount,
-    reconcileBalance,
-    forceSync,
-  ])
+    // Preserve a reconciliação rápida de saldo e o pull completo já autorizado.
+    // Mudanças da fila durante a mesma abertura não disparam novas cadeias.
+    void reconcileBalance()
+      .then(() => currentStartupScope.current === startupScope ? forceSync({ silentSuccess: true }) : null)
+      .then(result => {
+        if (currentStartupScope.current !== startupScope) return
+        if (result?.success) {
+          try { window.sessionStorage.setItem(storageKey, String(Date.now())) }
+          catch { /* A confirmação remota não depende do storage da visita. */ }
+        }
+        setAttemptedScope(startupScope)
+      })
+      .catch(err => {
+        if (currentStartupScope.current !== startupScope) return
+        console.error('Home: erro na sincronização de abertura:', err)
+        setAttemptedScope(startupScope)
+      })
+  }, [user?.id, startupScope, isOnline, isClient, syncAttempted,
+    pendingCount, pendingVerified, reconcileBalance, forceSync])
 
   useEffect(() => {
     if (!isDataLoading) {

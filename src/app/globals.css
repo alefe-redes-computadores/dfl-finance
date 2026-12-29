@@ -47,13 +47,13 @@ body {
 }
 
 .page-transition {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes fadeIn {
   0% {
-    opacity: 0;
-    transform: translateY(8px);
+    opacity: .98;
+    transform: translateY(3px);
   }
 
   100% {
@@ -792,16 +792,28 @@ html[data-finance-motion="reduced"] *, html[data-finance-motion="reduced"] *::be
 }
 /* DFL_FINANCE_GOLD_INTERACTION_C146_C148_END */
 
+/* A02: keep the entry visible from first paint; gradient is rasterized once,
+ * without two huge filter surfaces or a backdrop filter during composition. */
+.finance-login-backdrop {
+  background-image: radial-gradient(ellipse at 7% 5%, rgb(16 185 129 / .15), transparent 58%),
+    radial-gradient(ellipse at 93% 95%, rgb(59 130 246 / .10), transparent 58%);
+}
+.finance-login-entry { animation: finance-login-enter .18s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes finance-login-enter { from { transform: translateY(3px); opacity: .98; } }
+@media (prefers-reduced-motion: reduce) {
+  .finance-login-entry, .page-transition { animation: none; }
+}
+
 /* Abertura ONE R06: entrada curta da marca; a barra da assinatura indica carregamento real. */
 .r06-opening { overflow: visible; }
-.r06-mark, .r06-name { animation: r06-rise .5s cubic-bezier(.2,.8,.2,1) both; }
-.r06-name { animation-delay: .12s; }
+.r06-mark, .r06-name { animation: r06-rise .25s cubic-bezier(.2,.8,.2,1) both; }
+.r06-name { animation-delay: .06s; }
 .r06-draw { animation: r06-draw .7s ease-out both; }
 .r06-track { opacity: 0; }
 .r06-bar { transform-box: fill-box; transform-origin: center; animation: r06-grow .45s .18s ease-out both; }
 .r06-opening[data-loading="true"] .r06-track { opacity: .22; }
 .r06-opening[data-loading="true"] .r06-bar { animation: r06-grow .45s .18s ease-out both, r06-breathe 1.3s .63s ease-in-out infinite; }
-@keyframes r06-rise { from { opacity: 0; transform: translateY(5px); } }
+@keyframes r06-rise { from { opacity: .85; transform: translateY(3px); } }
 @keyframes r06-draw { from { stroke-dasharray: 1 1; stroke-dashoffset: 1; } 99% { stroke-dasharray: 1 1; stroke-dashoffset: 0; } to { stroke-dasharray: none; } }
 @keyframes r06-grow { from { transform: scaleX(0); } }
 @keyframes r06-breathe { 50% { transform: scaleX(.34); } }
