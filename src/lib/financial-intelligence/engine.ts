@@ -922,6 +922,7 @@ export function buildFinancialIntelligence({
 
   const settledMonth = getFinancialStateBreakdown(transactions, {
     context, start: currentMonthStart, end: todayISO,
+    invoices: creditInvoices,
     paidInvoiceIds: new Set(creditInvoices.filter(invoice => invoice.status === 'paid').map(invoice => String(invoice.id))),
   }).realized
   const settledMonthNet = round(settledMonth.income - settledMonth.expense)

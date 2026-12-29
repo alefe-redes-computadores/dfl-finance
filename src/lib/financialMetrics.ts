@@ -54,18 +54,24 @@ export interface FinancialCategoryLike {
   color?: string | null
 }
 
+/** Shared economic recognition; independent of civil time and invoice payment. */
+function financialRecognition(tx: FinancialTransactionLike) {
+  const cardPurchase = Boolean(tx.credit_card_id && tx.type === 'expense')
+  const economic = !tx.transfer_group_id && tx.type !== 'transfer' && !tx.goal_id &&
+    !(tx.invoice_id && !tx.credit_card_id) && (tx.type === 'income' || isExpenseTransaction(tx))
+  const cashEffect = tx.status === 'done' && tx.affects_balance !== false && !cardPurchase
+  const recognized = economic && (cardPurchase ? tx.status === 'done' || tx.status === 'pending' : cashEffect)
+  return {economic, cardPurchase, cashEffect, recognized}
+}
+
 /** Financial state is explicit: a due date is not a settlement event. */
 export function getFinancialTransactionState(tx: FinancialTransactionLike, options: { today?: string; paidInvoiceIds?: Set<string>; invoices?: readonly {id?: string; context?: string|null; credit_card_id?: string|null; due_date?: string|null; status?: string|null}[] } = {}) {
   const today = options.today || (tx.status === 'pending' || tx.credit_card_id ? format(new Date(), 'yyyy-MM-dd') : '')
   const invoice = tx.invoice_id ? options.invoices?.find(i=>i.id===tx.invoice_id&&(!i.context||i.context===tx.context)&&(!tx.credit_card_id||!i.credit_card_id||i.credit_card_id===tx.credit_card_id)) : undefined
   const date = String(invoice?.due_date || tx.due_date || (tx.credit_card_id ? '' : tx.date) || '').slice(0, 10)
-  const cardPurchase = Boolean(tx.credit_card_id && tx.type === 'expense')
-  const economic = !tx.transfer_group_id && tx.type !== 'transfer' && !tx.goal_id &&
-    !(tx.invoice_id && !tx.credit_card_id) && (tx.type === 'income' || isExpenseTransaction(tx))
-  const cashEffect = tx.status === 'done' && tx.affects_balance !== false && !cardPurchase
-  const settled = cardPurchase ? invoice?.status==='paid' || isCardExpenseSettled(tx, options.paidInvoiceIds) : tx.status === 'done' && tx.affects_balance !== false
+  const { economic, cardPurchase, cashEffect, recognized } = financialRecognition(tx)
+  const settled = cardPurchase ? invoice?.status==='paid' || isCardExpenseSettled(tx, options.invoices === undefined ? options.paidInvoiceIds : undefined) : tx.status === 'done' && tx.affects_balance !== false
   const pending = !settled && (tx.status === 'pending' || (cardPurchase && tx.status === 'done'))
-  const recognized = economic && (cardPurchase ? ['done','pending'].includes(String(tx.status)) : cashEffect)
   return { economic, cardPurchase, cashEffect, settled, pending, recognized, dueDate:date, obligationComponent: cardPurchase || Boolean(invoice),
     overdue: pending && Boolean(date) && date < today,
     scheduled: pending && Boolean(date) && date >= today,
@@ -75,7 +81,7 @@ export function getFinancialTransactionState(tx: FinancialTransactionLike, optio
 
 /** Historical GOLD name: this predicate is competence, NOT cash settlement. */
 export function isRealizedFinancialTransaction(transaction: FinancialTransactionLike) {
-  return Boolean(transaction && getFinancialTransactionState(transaction).recognized)
+  return Boolean(transaction && financialRecognition(transaction).recognized)
 }
 
 /** Changing a due date must never turn an unpaid record into a paid one. */
@@ -163,35 +169,42 @@ export function getFinancialStateBreakdown(
   options: { context?: FinancialContext; start?: string; end?: string; categoryId?: string; paidInvoiceIds?: Set<string>; today?: string; invoices?: NonNullable<Parameters<typeof getFinancialTransactionState>[1]>['invoices'] } = {},
 ) {
   const seen = new Set<string>()
-  const rows = transactions.filter(tx => {
+  const rows: FinancialTransactionLike[] = []
+  const keys = ['competence','realized','pending','overdue','scheduled','ambiguousCash'] as const
+  type Bucket = { rows: FinancialTransactionLike[]; count: number; income: number; expense: number }
+  const emptyBucket = (): Bucket => ({rows:[],count:0,income:0,expense:0})
+  const buckets = {competence:emptyBucket(),realized:emptyBucket(),pending:emptyBucket(),overdue:emptyBucket(),scheduled:emptyBucket(),ambiguousCash:emptyBucket()}
+  // One clock and one evaluation per eligible record; sums remain integer cents.
+  const stateOptions = {...options,today:options.today || format(new Date(),'yyyy-MM-dd')}
+  function add(bucket: Bucket, tx: FinancialTransactionLike, cents: number) {
+    bucket.rows.push(tx)
+    bucket.count++
+    if(tx.type==='income')bucket.income+=cents
+    else if(isExpenseTransaction(tx))bucket.expense+=cents
+  }
+  for(const tx of transactions) {
     if (!tx || (options.context && tx.context !== options.context) ||
         (options.start && (!tx.date || tx.date < options.start)) ||
         (options.end && (!tx.date || tx.date > options.end)) ||
         (options.categoryId && tx.category_id !== options.categoryId) ||
         tx.transfer_group_id || tx.type === 'transfer' || tx.goal_id ||
         (tx.invoice_id && !tx.credit_card_id) ||
-        !(tx.type === 'income' || isExpenseTransaction(tx))) return false
-    const state = getFinancialTransactionState(tx, options)
-    if (!state.pending && !state.recognized && !state.settled) return false
-    if (tx.id && seen.has(tx.id)) return false
+        !(tx.type === 'income' || isExpenseTransaction(tx))) continue
+    if (tx.id && seen.has(tx.id)) continue
+    const state = getFinancialTransactionState(tx,stateOptions)
+    if (!state.pending && !state.recognized && !state.settled) continue
     if (tx.id) seen.add(tx.id)
-    return true
-  })
-  const summarize = (items: FinancialTransactionLike[]) => {
-    const cents = (predicate: (tx: FinancialTransactionLike) => boolean) =>
-      items.filter(predicate).reduce((total, tx) => total + Math.round((Number(tx.amount) || 0) * 100), 0) / 100
-    return { rows: items, count: items.length, income: cents(tx => tx.type === 'income'), expense: cents(isExpenseTransaction) }
+    rows.push(tx)
+    const cents=Math.round((Number(tx.amount)||0)*100)
+    if(state.recognized)add(buckets.competence,tx,cents)
+    if(state.settled)add(buckets.realized,tx,cents)
+    if(state.pending)add(buckets.pending,tx,cents)
+    if(state.overdue)add(buckets.overdue,tx,cents)
+    if(state.scheduled)add(buckets.scheduled,tx,cents)
+    if(state.ambiguousCash)add(buckets.ambiguousCash,tx,cents)
   }
-  const state = (tx: FinancialTransactionLike) => getFinancialTransactionState(tx, options)
-  return {
-    competence: summarize(rows.filter(tx => state(tx).recognized)),
-    realized: summarize(rows.filter(tx => state(tx).settled)),
-    pending: summarize(rows.filter(tx => state(tx).pending)),
-    overdue: summarize(rows.filter(tx => state(tx).overdue)),
-    scheduled: summarize(rows.filter(tx => state(tx).scheduled)),
-    ambiguousCash: summarize(rows.filter(tx => state(tx).ambiguousCash)),
-    rows,
-  }
+  for(const key of keys){buckets[key].income/=100;buckets[key].expense/=100}
+  return {...buckets,rows}
 }
 
 export function getFinancialFlowSummary(

@@ -104,8 +104,7 @@ function EditTransactionContent() {
   const [isNew, setIsNew] = useState(false)
 
   const [accounts, setAccounts] = useState<any[]>([])
-  const [localCategories, setLocalCategories] = useState<any[]>([])
-  const [subcategories, setSubcategories] = useState<Record<string, any[]>>({})
+  const { data: localCategories } = useLocalData({table:'categories'})
   const [tags, setTags] = useState<any[]>([])
   const [creditCards, setCreditCards] = useState<any[]>([])
   const [contacts, setContacts] = useState<any[]>([])
@@ -207,24 +206,19 @@ function EditTransactionContent() {
   }, [])
 
   // useMemo (hook) também no topo
-  const categories = useMemo(
-    () =>
-      filterTransactionCategories(
-        localCategories || [],
-        txType,
-        tx?.context ||
-          effectiveContext
-      ).filter(
-        (category: any) =>
-          !category.parent_id
-      ),
-    [
-      localCategories,
-      txType,
-      tx?.context,
-      effectiveContext,
-    ]
+  const activeCategories = useMemo(
+    () => filterTransactionCategories(localCategories, txType, tx?.context || effectiveContext),
+    [localCategories, txType, tx?.context, effectiveContext]
   )
+  const categories = useMemo(() => activeCategories.filter(c=>!c.parent_id),[activeCategories])
+  const subcategories = useMemo(()=>{
+    const groups: Record<string, any[]> = {}
+    for(const category of activeCategories)if(category.parent_id)(groups[category.parent_id]??=[]).push(category)
+    return groups
+  },[activeCategories])
+  // Resolve the original historical category even if it was archived after the entry.
+  // New selections remain restricted to active compatible categories.
+  const selectableCategories = useMemo(()=>localCategories.filter(c=>!c.is_archived||c.id===tx?.category_id),[localCategories,tx?.category_id])
 
   // MOVIDOS PARA O TOPO (antes de qualquer return condicional)
   const toggleTag = useCallback((tagId: string) => {
@@ -272,12 +266,7 @@ function EditTransactionContent() {
 
     const selectedCat =
       findCompatibleCategory(
-        [
-          ...categories,
-          ...Object.values(
-            subcategories
-          ).flat(),
-        ] as any[],
+        selectableCategories,
         categoryId,
         txType,
         tx?.context ||
@@ -764,7 +753,7 @@ function EditTransactionContent() {
       if(mountedRef.current)setSaving(false)
       if(!mountedRef.current&&!committedFlight.current&&stagedReceiptUrlRef.current)void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
     }
-  }, [user, amountInput, categoryId, subcategories, description, notes, isRefund, financingId, loanId, txType, creditCardId, isPaid, accountId, contactId, selectedTags, receiptUrl, isReimbursable, isNew, tx, effectiveContext, date, vibrate, showToast, router, safeAdd, safeUpdate, safeDelete, id, hapticError, categories])
+  }, [user, amountInput, categoryId, selectableCategories, description, notes, isRefund, financingId, loanId, txType, creditCardId, isPaid, accountId, contactId, selectedTags, receiptUrl, isReimbursable, isNew, tx, effectiveContext, date, vibrate, showToast, router, safeAdd, safeUpdate, safeDelete, id, hapticError])
 
   // CARREGA DADOS AUXILIARES (useEffect também deve estar antes dos returns)
   useEffect(() => {
@@ -772,9 +761,8 @@ function EditTransactionContent() {
 
     const loadAuxData = async () => {
       try {
-        const [accData, catData, tagData, cardsData, contactsData] = await Promise.all([
+        const [accData, tagData, cardsData, contactsData] = await Promise.all([
           db.table('accounts').where('user_id').equals(user.id).toArray(),
-          db.table('categories').where('user_id').equals(user.id).toArray(),
           db.table('tags').where('user_id').equals(user.id).toArray(),
           db.table('credit_cards').where('user_id').equals(user.id).toArray(),
           db.table('contacts').where('user_id').equals(user.id).toArray(),
@@ -787,32 +775,13 @@ function EditTransactionContent() {
         setContacts(contactsData.filter((c: any) => c.context === transactionContext))
         setTags(tagData.filter((t: any) => t.context === transactionContext))
 
-        const allCats =
-          filterTransactionCategories(
-            catData,
-            txType,
-            transactionContext
-          )
-
-        const subCats =
-          allCats.filter(
-            (c: any) =>
-              c.parent_id
-          )
-        const subsMap: Record<string, any[]> = {}
-        subCats.forEach((sub: any) => {
-          if (!subsMap[sub.parent_id]) subsMap[sub.parent_id] = []
-          subsMap[sub.parent_id].push(sub)
-        })
-        setLocalCategories(allCats)
-        setSubcategories(subsMap)
       } catch (err) {
         console.error('Erro ao carregar dados auxiliares:', err)
       }
     }
 
     loadAuxData()
-  }, [user, effectiveContext, txType, tx?.context])
+  }, [user, effectiveContext, tx?.context])
 
   // A new ID must not inherit the previous form or its financial revision.
   useEffect(() => { loadedTransaction.current = null; setInitialized(false); setSaved(false) }, [id])
@@ -1234,12 +1203,7 @@ function EditTransactionContent() {
 
   const selectedCat =
     findCompatibleCategory(
-      [
-        ...categories,
-        ...Object.values(
-          subcategories
-        ).flat(),
-      ] as any[],
+      selectableCategories,
       categoryId,
       txType,
       tx?.context ||

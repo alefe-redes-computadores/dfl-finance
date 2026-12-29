@@ -116,6 +116,7 @@ export function projectKnownAndEstimatedCash(balance:number, entries:KnownCashCo
 export function buildFinancialPlan(intelligence:FinancialIntelligenceOutput, transactions:IntelligenceTransactionLike[], now=new Date(), sources:CommitmentSources={}):FinancialPlanSnapshot {
   const snapshot=intelligence.snapshot,today=iso(now),end=monthEnd(now)
   const settled = getFinancialStateBreakdown(transactions, {context:intelligence.context,start:`${today.slice(0,7)}-01`,end:today,
+    invoices:sources.creditInvoices,
     paidInvoiceIds:new Set((sources.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))}).realized
   const known=resolveKnownCommitments(intelligence.context,transactions,sources,now)
   const monthly=known.entries.filter(e=>e.date<=end)

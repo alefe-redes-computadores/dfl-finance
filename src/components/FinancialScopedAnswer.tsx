@@ -41,7 +41,7 @@ export default function FinancialScopedAnswer({ question, userId, context, onTal
     }
   }, [key])
   const answer = useMemo(() => rows?.key === key && !rows.failed && userId
-    ? answerScopedFinancialQuestion(question, rows.transactions, rows.categories, rows.accounts, context,new Set(rows.invoices.filter(i=>i.status==='paid').map(i=>String(i.id))))
+    ? answerScopedFinancialQuestion(question, rows.transactions, rows.categories, rows.accounts, context,new Set(rows.invoices.filter(i=>i.status==='paid').map(i=>String(i.id))),rows.invoices)
     : null, [rows, key, userId, question, context])
   const failed = rows?.key === key && rows.failed
 

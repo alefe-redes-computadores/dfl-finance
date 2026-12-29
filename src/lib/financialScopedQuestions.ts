@@ -184,6 +184,7 @@ export function answerScopedFinancialQuestion(
   accounts: readonly ScopedAccount[],
   context: ScopedFinancialContext,
   paidInvoiceIds?: Set<string>,
+  invoices?: NonNullable<Parameters<typeof getFinancialStateBreakdown>[1]>['invoices'],
 ): ScopedFinancialAnswer {
   const title = q.metric === 'expense' ? 'Despesas filtradas' : 'Receitas filtradas'
   const base = { title, count: 0 }
@@ -209,7 +210,7 @@ export function answerScopedFinancialQuestion(
   }).filter(tx => q.metric === 'income' ? tx.type === 'income' : tx.type === 'expense' || tx.type === 'sangria') as ScopedTransaction[]
   const states = getFinancialStateBreakdown(transactions.filter(tx =>
     (!account || tx.account_id === account.id) && (q.metric === 'income' ? tx.type === 'income' : tx.type === 'expense' || tx.type === 'sangria')),
-    {context,start:q.period.start,end:q.period.end,categoryId:category?.id,paidInvoiceIds})
+    {context,start:q.period.start,end:q.period.end,categoryId:category?.id,paidInvoiceIds,invoices})
   const stateAmounts = {
     realizedAmount: q.metric === 'income' ? states.realized.income : states.realized.expense,
     pendingAmount: q.metric === 'income' ? states.pending.income : states.pending.expense,

@@ -26,26 +26,33 @@ export interface ForecastBasis {
 /** One estimator for every consumer. Actual values are never capped. */
 export function buildForecastBasis(transactions: IntelligenceTransactionLike[], context: string, now: Date, cash = false): ForecastBasis {
   const today = civilISO(now), earliest = addCivilDays(today, -89)
-  const scoped = transactions.filter(tx=>tx.context===context && civilDate(tx.date) && tx.date!.slice(0,10)>=earliest && tx.date!.slice(0,10)<=today)
-  const observations = scoped.filter(tx=> {
-    if (tx.transfer_group_id || tx.type==='transfer' || tx.goal_id) return false
-    if (!cash) return isRealizedFinancialTransaction(tx)
-    return tx.status==='done' && !tx.credit_card_id &&
-      (isRealizedFinancialTransaction(tx) || (tx.type==='expense' && !!tx.invoice_id))
-  })
-  const first = observations.map(tx=>tx.date!.slice(0,10)).sort()[0] || today
-  const sampleDays = observations.length ? Math.round((Date.parse(`${today}T12:00:00Z`)-Date.parse(`${first}T12:00:00Z`))/86400000)+1 : 0
+  // Validate each distinct civil day once, preserving the same eligibility
+  // and accumulation order. Avoid sorting every observation to get the first day.
+  const validated = new Map<string,boolean>()
   const expense = new Map<string,number>(), income = new Map<string,number>()
-  for (const tx of observations) {
+  let first=today, sampleSize=0
+  for(const tx of transactions) {
+    if(tx.context!==context||tx.transfer_group_id||tx.type==='transfer'||tx.goal_id)continue
+    const date=String(tx.date||'').slice(0,10)
+    if(date<earliest||date>today)continue
+    let valid=validated.get(date)
+    if(valid===undefined){valid=Boolean(civilDate(date));validated.set(date,valid)}
+    if(!valid)continue
+    const recognized=cash
+      ? tx.status==='done'&&!tx.credit_card_id&&(isRealizedFinancialTransaction(tx)||(tx.type==='expense'&&!!tx.invoice_id))
+      : isRealizedFinancialTransaction(tx)
+    if(!recognized)continue
+    sampleSize++
+    if(date<first)first=date
     const value=Number(tx.amount);if(!Number.isFinite(value)||value<=0)continue
     const target=isExpenseTransaction(tx)?expense:tx.type==='income'?income:null
-    if(target){const date=tx.date!.slice(0,10);target.set(date,(target.get(date)||0)+value)}
+    if(target)target.set(date,(target.get(date)||0)+value)
   }
+  const sampleDays=sampleSize?Math.round((Date.parse(`${today}T12:00:00Z`)-Date.parse(`${first}T12:00:00Z`))/86400000)+1:0
   const positives=Array.from(expense.values()).sort((a,b)=>a-b)
   const cap=positives.length>=3?positives[Math.floor((positives.length-1)*0.9)]:0
   const enoughExpense=positives.length>=3 && sampleDays>=7
   const enoughIncome=income.size>=3 && sampleDays>=7
-  const sampleSize=observations.length
   const independentDays=new Set(Array.from(expense.keys()).concat(Array.from(income.keys()))).size
   const confidence=sampleSize>=40&&sampleDays>=45&&independentDays>=15?'high':sampleSize>=15&&sampleDays>=21&&independentDays>=7?'medium':'low'
   return {dailyIncome:enoughIncome?Array.from(income.values()).reduce((a,b)=>a+b,0)/sampleDays:0,

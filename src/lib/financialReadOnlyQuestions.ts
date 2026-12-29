@@ -820,7 +820,7 @@ export function solveCertimLocalFallback(
   if (scoped && (scoped.accountQuery || scoped.categoryQuery) && !range) {
     const answer = answerScopedFinancialQuestion(scoped,params.transactions,params.categories,
       (params.accounts || []).filter(a=>a.context === params.context),params.context,
-      new Set((params.creditInvoices || []).filter(i=>i.status==='paid').map(i=>String(i.id))))
+      new Set((params.creditInvoices || []).filter(i=>i.status==='paid').map(i=>String(i.id))),params.creditInvoices)
     const title = `${answer.title} (${ctxLabel} · ${scoped.period.label})`
     const labels = [answer.account && `Conta: ${answer.account}.`, answer.category && `Categoria: ${answer.category}.`].filter(Boolean) as string[]
     return {title,lines:[...labels,answer.detail,...(answer.realizedAmount === undefined ? [] : [
