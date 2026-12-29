@@ -56,6 +56,13 @@ Antes de qualquer homologação (Muse ou dono):
 4. Não reduzir escopo para acelerar; preservar o que já foi reconhecido como bom.
 5. Não apresentar como pronta uma candidata com divergência conhecida e solucionável, nem deixar o homologador redescobrir problema já registrado.
 
+## Qualidade contínua por construção (determinação permanente do dono, 29/12/2026 — "Continuous Quality Enforcement & Quality by Construction")
+- Vale para todo o ecossistema ONE, executores e sucessores. O aprovado é piso; nenhuma evolução sacrifica em silêncio visual, relações, capacidades, inteligência, integridade, segurança, privacidade, desempenho, acessibilidade, continuidade ou rastreabilidade.
+- Relações ficam no dado e na experiência (identidade, origem, histórico, ligados, ações). Tudo que é novo nasce com os componentes, tokens, contratos e referências vigentes e com teste de comportamento na esteira.
+- Regra que falhou se corrige na fiscalização (teste que falha sem a correção), não repetindo texto. Não enfraquecer nem desligar teste, não esconder falha, ausência de evidência não é aprovação.
+- Autonomia técnica delegada para regras, testes, gates, CI e componentes. Merge, publicação produtiva, migração destrutiva, dado produtivo, custo novo e integração externa exigem autorização.
+- **Pendente neste projeto:** não há engenharia ativa registrada neste chat. Na próxima intervenção autorizada, levantar proteções e lacunas, criar o gate de cobertura (tela/API/teste fora da esteira) e informar a absorção ao Guardian. Modelo no Site: `scripts/test-site-governanca-qualidade.cjs`.
+
 ## Proteções permanentes
 - Este é o sistema FINANCEIRO: nunca misturar credenciais, sessões ou filas com o bot comercial do Site/Entregas. Não reformular o bot financeiro sem ordem.
 - Dados financeiros e de clientes são privados: não copiar, não expor, não enviar mensagens reais de teste.
