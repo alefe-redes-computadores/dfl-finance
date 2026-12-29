@@ -1,7 +1,7 @@
 'use client'
 
 import { BrandOpening } from '@/components/brand/BrandOpening'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
 import BottomNav from '@/components/BottomNav'
@@ -23,6 +23,10 @@ function AppContent({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
   const router = useRouter()
   const pathname = usePathname() || ''
+  // Local session and theme may be available synchronously in the browser.
+  // Preserve identical server/first-client markup until hydration has completed.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
 
   const bottomNavVisible = useBottomNavVisible()
   const premiumSurface = premiumSurfaceRoutes.has(pathname)
@@ -35,12 +39,12 @@ function AppContent({ children }: { children: React.ReactNode }) {
   }, [pathname])
 
   useEffect(() => {
-    if (!loading && !user) {
+    if (mounted && !loading && !user) {
       router.replace('/login')
     }
-  }, [user, loading, router])
+  }, [user, loading, router, mounted])
 
-  if (loading || !user) {
+  if (!mounted || loading || !user) {
     return (
       <div className="app-page flex items-center justify-center px-6">
         <div className="flex max-w-sm flex-col items-center gap-6 text-center" role="status" aria-live="polite">
@@ -50,7 +54,6 @@ function AppContent({ children }: { children: React.ReactNode }) {
       </div>
     )
   }
-
 
   return (
     <div
