@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowUpRight, Sparkles, X } from 'lucide-react'
 import { db } from '@/lib/db'
+import { belongsInFinancialInbox, pendingDueDate } from '@/lib/inboxPolicy'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useContext_ } from '@/components/ContextToggle'
 import {
@@ -74,7 +75,13 @@ export default function ContextualInsightCard({ scope }: { scope: InsightScope }
       .between([user.id, effectiveContext, start], [user.id, effectiveContext, end], true, true)
       .toArray()
   }, [user?.id, effectiveContext, start, end])
-  const candidates = useMemo(() => buildContextualInsights(scope, effectiveContext, rows ?? [], now), [scope, effectiveContext, rows, now])
+  const candidates = useMemo(() => {
+    const actionable = new Set((rows ?? []).filter(row => {
+      const due = pendingDueDate(row)
+      return belongsInFinancialInbox(row, end) && due && due <= end
+    }).map(row => row.id))
+    return buildContextualInsights(scope, effectiveContext, rows ?? [], now, actionable)
+  }, [scope, effectiveContext, rows, now, end])
   const [visible, setVisible] = useState<{ key: string; insight: ContextualInsight } | null>(null)
   const key = user?.id ? storageKey(scope, effectiveContext, user.id) : ''
 

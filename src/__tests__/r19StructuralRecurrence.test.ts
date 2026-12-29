@@ -64,3 +64,36 @@ describe('R19 – exclusão composta observada no HML real',()=>{
   expect(r.lines.join(' ')).not.toContain('R$ 100,00')
  })
 })
+
+test.each([
+ 'Deixando Insumos de fora, quanto gastei em dezembro e qual categoria teve a maior despesa realizada?',
+ 'Quanto gastei em dezembro, deixando Insumos de fora, e qual categoria teve a maior despesa realizada?',
+ 'Quanto gastei em dezembro sem Insumos e qual a maior categoria de despesas?',
+])('R19 continuidade temporal composta conserva o filtro em todos os operandos: %s', initial=>{
+ const categories=[{id:'i',name:'Insumos',type:'expense',context:'dfl'},{id:'s',name:'Serviços',type:'expense',context:'dfl'}]
+ const transactions=[{id:'i1',category_id:'i',description:'Insumos A',amount:100},{id:'s1',category_id:'s',description:'Serviços B',amount:60}].map(t=>({...t,context:'dfl',type:'expense',date:'2026-12-29',status:'done',affects_balance:true}))
+ const data={context:'dfl' as const,categories,transactions,reference}
+ const november='E em novembro de 2026?'
+ const query=replayCertimContinuation('E em dezembro de 2026?',[initial,november],reference,categories)
+ const result=solveCertimLocalFallback(query,data)!
+ expect(result.title).toContain('múltiplos temas')
+ expect(result.sourceItems?.map(x=>x.id)).toEqual(['s1','s1'])
+ expect(result.lines.join(' ')).not.toContain('160,00')
+ expect(result.lines.join(' ')).toContain('Serviços · R$ 60,00')
+})
+
+test('R19 compra em fatura futura não gera prioridade falsa; vencimento real aparece uma única vez',()=>{
+ const {buildHomePriorityAlerts}=require('@/lib/homePriorityCommitments')
+ const {belongsInFinancialInbox,pendingDueDate}=require('@/lib/inboxPolicy')
+ const {buildContextualInsights}=require('@/lib/contextualInsightEngine')
+ const card={id:'card',context:'personal',name:'Cartão R19',closing_day:10,due_day:17}
+ const tx={id:'purchase',context:'personal',type:'expense',status:'pending',amount:640,credit_card_id:'card',invoice_id:'inv',date:'2026-12-29',description:'Compra fictícia'}
+ const invoice={id:'inv',context:'personal',credit_card_id:'card',status:'open',closing_date:'2027-01-10',due_date:'2027-01-17',total_amount:640,paid_amount:0}
+ const owners={transactions:[tx],cards:[card],invoices:[invoice],debts:[],loans:[],financings:[]}
+ const entries=resolveKnownCommitments('personal',[tx],{creditCards:[card],creditInvoices:[invoice]},reference).entries
+ expect(entries.map(e=>[e.id,e.amount,e.date])).toEqual([['invoice:inv',640,'2027-01-17']])
+ expect(buildHomePriorityAlerts(entries,owners,reference)).toEqual([])
+ const due=new Set([tx].filter(t=>belongsInFinancialInbox(t,'2026-12-29')&&pendingDueDate(t)<='2026-12-29').map(t=>t.id))
+ expect(buildContextualInsights('home','personal',[tx],reference,due)).toEqual([])
+ expect(buildHomePriorityAlerts(entries,owners,new Date(2027,0,18,12))).toEqual([expect.objectContaining({id:'invoice:inv',amount:640,targetId:'card',severity:0,subtitle:'Fatura · Atrasado há 1 dia'})])
+})

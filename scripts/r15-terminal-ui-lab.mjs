@@ -294,6 +294,8 @@ async function auditCertimV(browser, origin, record, out) {
       ['r19-postposed-exclusion',`qual categoria teve maior despesa em ${period}, deixando Mercadorias de fora?`,/Maior categoria[^]*Combustível frota[^]*120,00/,/Compra estoque|9\.999,00/],
       ['r19-shared-exclusion',`quanto gastei em ${period}, deixando Mercadorias de fora, e qual categoria teve maior despesa realizada?`,/200,00[^]*Combustível frota[^]*120,00/,/Compra estoque|300,00|9\.999,00/],
       ['r19-leading-exclusion',`Deixando Mercadorias de fora, quanto gastei em ${period} e qual categoria teve maior despesa realizada?`,/200,00[^]*Combustível frota[^]*120,00/,/Compra estoque|300,00|9\.999,00/],
+      ['r19-compound-empty-period',`e em ${period.slice(0,3)}${Number(period.slice(3))-1}?`,/Despesas realizadas:[^]*0,00[^]*Gastos por categoria[^]*0,00/,/Compra estoque|300,00|9\.999,00/],
+      ['r19-compound-restore-period',`e em ${period}?`,/200,00[^]*Combustível frota[^]*120,00/,/Compra estoque|300,00|500,00|9\.999,00/],
       ['r19-compound-filter',`quanto gastei com Mercadorias e quanto gastei com Combustível em ${period}?`,/300,00[^]*120,00/,/Hospedagem|9\.999,00/],
       ['r19-prefix',`quanto gastei com descrição começando com Compra em ${period}?`,/300,00/,/Hospedagem|Abastecimento/],
       ['rank-exclusion',`qual categoria teve maior despesa em ${period} excluindo Mercadorias?`,/Maior categoria[^]*Combustível frota[^]*120,00/,/Compra estoque|9\.999,00/],
@@ -393,6 +395,34 @@ async function auditCertimV(browser, origin, record, out) {
     assert.ok(await cta.evaluate(el=>{let p=el;while(p&&p.classList&&!p.classList.contains('app-page')){if(['fixed','sticky'].includes(getComputedStyle(p).position))return false;p=p.parentElement}return true}))
     record('convergence-v:cta-flow-320',true)
     await page.screenshot({path:path.join(out,'convergence-v-cta.jpg'),type:'jpeg',quality:75})
+    // R19: a current purchase belongs to a future invoice, not today's Inbox.
+    await page.evaluate(async()=>{
+      const uid='00000000-0000-4000-8000-000000000001',now=new Date(),stamp=now.toISOString()
+      const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+      const date=iso(now), closing=iso(new Date(now.getFullYear(),now.getMonth()+1,10)), due=iso(new Date(now.getFullYear(),now.getMonth()+1,17))
+      const base={user_id:uid,context:'dfl',created_at:stamp,updated_at:stamp,sync_status:'synced'}
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('DFLFinanceDB');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(['transactions','credit_cards','credit_invoices'],'readwrite')
+        for(const table of ['transactions','credit_cards','credit_invoices'])tx.objectStore(table).clear()
+        tx.objectStore('credit_cards').put({...base,id:'r19-card',name:'Cartão sintético futuro',limit_amount:2000,closing_day:10,due_day:17,is_archived:false})
+        tx.objectStore('credit_invoices').put({...base,id:'r19-invoice',credit_card_id:'r19-card',start_date:date,end_date:closing,closing_date:closing,due_date:due,total_amount:640,paid_amount:0,status:'open'})
+        tx.objectStore('transactions').put({...base,id:'r19-future-purchase',type:'expense',status:'pending',amount:640,date,description:'Compra fictícia R19 fatura futura',credit_card_id:'r19-card',invoice_id:'r19-invoice',category_id:'aa',affects_balance:false})
+        tx.oncomplete=resolve;tx.onerror=reject;tx.onabort=reject
+      });db.close()
+    })
+    await go('/transactions')
+    const futureRow=page.locator('[data-finance-list-row]').filter({hasText:'Compra fictícia R19 fatura futura'}).last()
+    await futureRow.waitFor()
+    const futureText=await futureRow.innerText()
+    assert.equal((futureText.match(/Na fatura · vence/g)||[]).length,1,'one invoice status per ledger row')
+    await go('/home')
+    await page.getByText(/Sem atrasos hoje.*Compromissos futuros em aberto/).first().waitFor()
+    assert.doesNotMatch(await page.locator('#home-priorities-list').allTextContents().then(t=>t.join(' ')),/Compra fictícia R19 fatura futura|Vence hoje/)
+    assert.equal(await page.getByText(/lançamento pendente com (data|vencimento) até hoje neste mês/).count(),0)
+    record('r19:card-future-invoice-no-false-today-priority',true)
+    await page.screenshot({path:path.join(out,'r19-future-invoice-home.jpg'),type:'jpeg',quality:75})
+
   }catch(err){
     record('convergence-v:adversarial-session',false,err.stack||String(err))
     await page.screenshot({path:path.join(out,'convergence-v-failure.jpg'),type:'jpeg',quality:75}).catch(()=>{})

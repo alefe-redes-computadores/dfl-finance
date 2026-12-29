@@ -1209,6 +1209,22 @@ export function expandCertimContinuation(input: string, previous: string | undef
   if (singleMonth && !currentIntent.topics.length && /^(?:em |no |mes de |no mes de )?[a-z0-9 /-]+$/.test(candidate)) {
     const previousIntent = detectLocalFinancialIntentGuard(previous)
     if (previousIntent.topics.length) {
+      // A temporal continuation changes only time. Hoisting a compound's
+      // exclusions out of its original operand changes their scope on replay.
+      // Keep every operand and predicate in place; the compiler resolves their
+      // scope again, independently of previously displayed results.
+      const priorText = fold(previous)
+      const quotedParts = priorText.split(/(".*?"|“.*?”|'.*?')/g)
+      const structuralText = quotedParts.map((part, index) => index % 2 ? 'certimquotedliteral' : part).join('')
+      const compound = /\s+(?:e|tambem|alem disso|bem como)\s+(?=(?:qual|quanto|quais|mostre|me diga|compare|calcule|gastei|recebi|ganhei|(?:a )?origem)\b)|[;?]\s*/.test(structuralText)
+      if (compound) {
+        const periods = scanCertimPeriods(structuralText, reference)
+        const keys = new Set(periods.map(p => p.span ? p.span.start + ':' + p.span.end : p.token))
+        if (keys.size > 1) return input // a new single period does not resolve distinct prior periods
+        const target = singleMonth.start === `${singleMonth.month}-01` && singleMonth.end === monthAt(Number(singleMonth.month.slice(0,4)),Number(singleMonth.month.slice(5))).end ? singleMonth.month.split('-').reverse().join('/') : singleMonth.token
+        if (!periods.length) return priorText + ' em ' + target
+        return quotedParts.map((part,index)=>index%2?part:part.replace(new RegExp(MONTH_PERIOD_PATTERN,'g'),target)).join('')
+      }
       const head = splitExclusions(extractDescription(stripCertimContext(previous)).input).positive.replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), '').replace(/\s+(?:para|em|no|na|de|do|da|ate|desde)\s*$/g, '').trim()
       if (head) return `${head} em ${singleMonth.start === `${singleMonth.month}-01` && singleMonth.end === monthAt(Number(singleMonth.month.slice(0,4)),Number(singleMonth.month.slice(5))).end ? singleMonth.month.split('-').reverse().join('/') : singleMonth.token}${exclusionSuffix}`
     }

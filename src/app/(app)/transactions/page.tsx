@@ -499,7 +499,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
                     <span className="shrink-0 text-gray-300 dark:text-slate-600">
                       ·
                     </span>
-                    <span className="shrink-0 font-medium text-amber-600 dark:text-amber-400">
+                    <span className="min-w-0 break-words font-medium text-amber-600 dark:text-amber-400">
                       {pendingLabel}
                     </span>{transaction.financialState?.ambiguousCash && <span className="font-medium text-amber-700 dark:text-amber-300">Revisar saldo</span>}
                   </>
@@ -522,15 +522,11 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
             {hideValues?'••••':amountPrefix+formatCurrency(amount)}
           </p>
 
-          {(isPending || isTransfer) && (
+          {(isTransfer && !isPending) && (
             <p
-              className={`mt-0.5 text-[10.5px] font-medium ${
-                isPending
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-blue-500 dark:text-blue-400'
-              }`}
+              className="mt-0.5 text-[10.5px] font-medium text-blue-500 dark:text-blue-400"
             >
-              {isPending ? pendingLabel : 'Transferência'}
+              Transferência
             </p>
           )}
         </div>

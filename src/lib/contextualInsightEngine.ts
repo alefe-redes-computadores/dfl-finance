@@ -41,7 +41,8 @@ export function buildContextualInsights(
   scope: InsightScope,
   context: InsightContext,
   transactions: readonly InsightTransaction[],
-  reference = new Date()
+  reference: Date,
+  actionablePendingIds: ReadonlySet<string>
 ): ContextualInsight[] {
   if (!Number.isFinite(reference.getTime()) || !Array.isArray(transactions)) return []
   const today = fmt(reference)
@@ -64,7 +65,7 @@ export function buildContextualInsights(
   const currentExpenses = currentDone.filter(item => item.type === 'expense')
   const previousExpenses = previousDone.filter(item => item.type === 'expense')
   const currentIncome = currentDone.filter(item => item.type === 'income')
-  const due = current.filter(item => item.status === 'pending')
+  const due = current.filter(item => item.id && actionablePendingIds.has(item.id))
   const cards = currentExpenses.filter(item => typeof item.credit_card_id === 'string' && !!item.credit_card_id)
   const categories = new Set(currentExpenses.map(item => item.category_id).filter(Boolean))
 
@@ -72,7 +73,7 @@ export function buildContextualInsights(
   if (due.length > 0) options.push({
     id: 'pending-this-month',
     title: 'Pendências para conferir',
-    detail: `${plural(due.length, 'lançamento pendente', 'lançamentos pendentes')} com data até hoje neste mês. Confira no extrato antes de agir.`,
+    detail: `${plural(due.length, 'lançamento pendente', 'lançamentos pendentes')} com vencimento até hoje neste mês. Confira no extrato antes de agir.`,
     href: '/transactions?filter=pending', basis: 'pending'
   })
   if (currentExpenses.length >= 3 && previousExpenses.length >= 3) {

@@ -7,6 +7,7 @@ import { homeInboxSummary } from '@/lib/homeInboxSummary'
 import { homeOperationalInsight } from '@/lib/homeOperationalInsight'
 import { homeOperationalAction } from '@/lib/homeOperationalAction'
 import { resolveKnownCommitments } from '@/lib/financialCommitments'
+import { buildHomePriorityAlerts } from '@/lib/homePriorityCommitments'
 import { useEffect, useState, useCallback, useRef, lazy, Suspense, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import ContextualCommandBar from '@/components/ContextualCommandBar'
@@ -58,12 +59,10 @@ import {
   getDebtDueState,
   getDebtRemainingAmount,
   getDebtStatusFromAmounts,
-  getDueDateState,
   buildDebtPaymentTotals,
 } from '@/lib/debtOperations'
 import {
   getPendingDirection,
-  getPendingLabel,
   isStandalonePendingReceivable,
 } from '@/lib/pendingOperations'
 import { groupLedgerMovements } from '@/lib/ledgerMovementView'
@@ -350,7 +349,7 @@ function HomeContent() {
       window.removeEventListener('pageshow', refreshDay)
     }
   }, [])
-  const today = useMemo(() => new Date(), [])
+  const today = useMemo(() => new Date(todayIso + 'T12:00:00'), [todayIso])
 
   const getCardDueDate = useCallback((
     dueDay: number | null | undefined,
@@ -408,26 +407,6 @@ function HomeContent() {
 
     return dueDate
   }, [getCardDueDate])
-
-  const getDaysUntilCardDue = useCallback((
-    dueDay: number | null | undefined,
-    referenceDate: Date = new Date()
-  ) => {
-    const reference = new Date(
-      referenceDate.getFullYear(),
-      referenceDate.getMonth(),
-      referenceDate.getDate(),
-      12,
-      0,
-      0,
-      0
-    )
-
-    return differenceInDays(
-      getNextCardDueDate(dueDay, reference),
-      reference
-    )
-  }, [getNextCardDueDate])
 
   const categoryById = useMemo(
     () => new Map(localCategories.map((category: any) => [category.id, category])),
@@ -668,7 +647,7 @@ function HomeContent() {
           financings: localFinancings,
           subscriptions: localSubscriptions,
         },
-        currentDate
+        today
       ),
     [
       effectiveContext,
@@ -679,7 +658,7 @@ function HomeContent() {
       localLoans,
       localFinancings,
       localSubscriptions,
-      currentDate,
+      today,
     ]
   )
 
@@ -719,164 +698,12 @@ function HomeContent() {
     ]
   )
 
-  const homePriorityAlerts = useMemo(() => {
-    type HomePriorityAlert = {
-      id: string
-      kind: 'debt' | 'card' | 'transaction'
-      direction: 'receivable' | 'payable' | 'invoice'
-      title: string
-      subtitle: string
-      amount: number
-      severity: number
-      targetId: string
-    }
-
-    const alerts: HomePriorityAlert[] = []
-
-    for (const debt of debtsList) {
-      const dueState = getDebtDueState(debt.due_date)
-
-      if (
-        !dueState.isOverdue &&
-        !dueState.isToday &&
-        !dueState.isNearDue
-      ) {
-        continue
-      }
-
-      const remaining = getDebtRemainingAmount(
-        safeNumber(debt.total_amount),
-        safeNumber(debt.paid_amount)
-      )
-
-      if (remaining <= 0) continue
-
-      const daysOverdue = Math.abs(
-        dueState.daysUntilDue || 0
-      )
-
-      const dueLabel = dueState.isToday
-        ? 'Vence hoje'
-        : dueState.isOverdue
-          ? `Atrasado há ${daysOverdue} dia${daysOverdue === 1 ? '' : 's'}`
-          : dueState.daysUntilDue === 1
-            ? 'Vence amanhã'
-            : `Vence em ${dueState.daysUntilDue} dias`
-
-      alerts.push({
-        id: `debt-${debt.id}`,
-        kind: 'debt',
-        direction: 'receivable',
-        title: debt.person_name || 'Valor a receber',
-        subtitle: `A receber · ${dueLabel}`,
-        amount: remaining,
-        severity: dueState.isOverdue
-          ? 0
-          : dueState.isToday
-            ? 1
-            : 2,
-        targetId: debt.id,
-      })
-    }
-
-    for (const tx of localTransactions) {
-      const direction = getPendingDirection(tx)
-
-      if (!direction) continue
-
-      if (
-        direction === 'receivable' &&
-        tx.debt_id
-      ) {
-        continue
-      }
-
-      const dueState = getDueDateState(tx.due_date || tx.date)
-
-      if (
-        !dueState.isOverdue &&
-        !dueState.isToday &&
-        !(
-          dueState.daysUntilDue !== null &&
-          dueState.daysUntilDue > 0 &&
-          dueState.daysUntilDue <= 3
-        )
-      ) {
-        continue
-      }
-
-      const daysOverdue = Math.abs(
-        dueState.daysUntilDue || 0
-      )
-
-      const dueLabel = dueState.isToday
-        ? 'Vence hoje'
-        : dueState.isOverdue
-          ? `Atrasado há ${daysOverdue} dia${daysOverdue === 1 ? '' : 's'}`
-          : dueState.daysUntilDue === 1
-            ? 'Vence amanhã'
-            : `Vence em ${dueState.daysUntilDue} dias`
-
-      alerts.push({
-        id: `transaction-${tx.id}`,
-        kind: 'transaction',
-        direction,
-        title:
-          tx.description ||
-          (direction === 'receivable'
-            ? 'Receita pendente'
-            : 'Despesa pendente'),
-        subtitle: `${getPendingLabel(tx)} · ${dueLabel}`,
-        amount: safeNumber(tx.amount),
-        severity: dueState.isOverdue
-          ? 0
-          : dueState.isToday
-            ? 1
-            : 2,
-        targetId: tx.id,
-      })
-    }
-
-    for (const card of cards) {
-      const amount = safeNumber(card.faturaAtual)
-
-      if (amount <= 0) continue
-
-      const days = getDaysUntilCardDue(
-        card.due_day,
-        today
-      )
-
-      if (days < 0 || days > 5) continue
-
-      alerts.push({
-        id: `card-${card.id}`,
-        kind: 'card',
-        direction: 'invoice',
-        title: card.name || 'Cartão',
-        subtitle:
-          days === 0
-            ? 'Fatura · Vence hoje'
-            : days === 1
-              ? 'Fatura · Vence amanhã'
-              : `Fatura · Vence em ${days} dias`,
-        amount,
-        severity:
-          days === 0
-            ? 1
-            : days <= 2
-              ? 2
-              : 3,
-        targetId: card.id,
-      })
-    }
-
-    return alerts.sort(
-      (a, b) =>
-        a.severity - b.severity ||
-        b.amount - a.amount
-    )
-  }, [debtsList, localTransactions, cards, today, getDaysUntilCardDue])
+  const homePriorityAlerts = useMemo(() => buildHomePriorityAlerts(
+    knownCommitments.entries,
+    { transactions: localTransactions, debts: debtsList, cards: localCards, invoices: localCreditInvoices,
+      loans: localLoans, financings: localFinancings },
+    today
+  ), [knownCommitments, localTransactions, debtsList, localCards, localCreditInvoices, localLoans, localFinancings, today])
 
   const visiblePriorityAlerts = useMemo(
     () =>
@@ -1879,6 +1706,8 @@ function HomeContent() {
                             return
                           }
 
+                          if (alert.kind === 'loan') return goToLoan(alert.targetId)
+                          if (alert.kind === 'financing') return goToFinancing(alert.targetId)
                           goToCard(alert.targetId)
                         }}
                         className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-50 active:bg-gray-100 dark:hover:bg-slate-700/50 ${
