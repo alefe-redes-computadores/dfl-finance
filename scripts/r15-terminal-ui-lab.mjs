@@ -289,6 +289,9 @@ async function auditCertimV(browser, origin, record, out) {
     const field=page.getByPlaceholder(/Pergunte/), replies=page.locator('[data-message-role="assistant"]')
     await field.waitFor()
     const cases=[
+      ['r19-postposed-exclusion',`qual categoria teve maior despesa em ${period}, deixando Mercadorias de fora?`,/Maior categoria[^]*Combustível frota[^]*120,00/,/Compra estoque|9\.999,00/],
+      ['r19-compound-filter',`quanto gastei com Mercadorias e quanto gastei com Combustível em ${period}?`,/300,00[^]*120,00/,/Hospedagem|9\.999,00/],
+      ['r19-prefix',`quanto gastei com descrição começando com Compra em ${period}?`,/300,00/,/Hospedagem|Abastecimento/],
       ['rank-exclusion',`qual categoria teve maior despesa em ${period} excluindo Mercadorias?`,/Maior categoria[^]*Combustível frota[^]*120,00/,/Compra estoque|9\.999,00/],
       ['corrected-rank','na verdade, a menor categoria de despesas',/Menor categoria[^]*Serviços digitais[^]*80,00/,/Compra estoque|9\.999,00/],
       ['multiple-exclusions',`qual maior categoria de gastos em ${period} sem Mercadorias e Combustível?`,/Maior categoria[^]*Serviços digitais[^]*80,00/,/Compra estoque|Abastecimento/],

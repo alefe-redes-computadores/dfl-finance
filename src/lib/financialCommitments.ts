@@ -1,3 +1,4 @@
+import { isCardExpenseSettled } from '@/lib/cardSettlementState'
 import { resolveCardBillingCycle } from '@/lib/cardOperations'
 import { civilDate, civilISO, centsMoney } from '@/lib/financialForecast'
 import type { BuildFinancialIntelligenceInput, IntelligenceTransactionLike } from '@/lib/financial-intelligence/types'
@@ -68,7 +69,7 @@ export function resolveKnownCommitments(context:string, transactions:Intelligenc
     const current=cycles.get(key)||{date:cycle.dueDate,gross:0,unpaid:0,invoiceIds:new Set<string>()}
     const amount=value(tx.amount)*(tx.type==='income'?-1:1)
     current.gross+=amount
-    if(tx.affects_balance!==true)current.unpaid+=amount
+    if(!isCardExpenseSettled(tx))current.unpaid+=amount
     if(tx.invoice_id)current.invoiceIds.add(tx.invoice_id)
     cycles.set(key,current)
   }

@@ -366,7 +366,7 @@ export default function ProjectionsPage() {
                   Cenário {scenarios.find(s => s.key === scenario)?.label}
                 </div>
               </div>
-              <div className="space-y-1 max-h-[300px] overflow-y-auto">
+              <div className="space-y-2">
                 {projections.map((item, index) => (
                   <div
                     key={item.month}
@@ -379,9 +379,13 @@ export default function ProjectionsPage() {
                       {index === 0 && ' (atual)'}
                       {index === projections.length - 1 && ' (projetado)'}
                     </span>
-                    <span className="text-[12px] text-gray-500 dark:text-gray-400">
-                      {formatCurrency(item.income)} / {formatCurrency(item.expense)}
-                    </span>
+                    {index > 0 && <dl className="order-last grid w-full grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-200/70 pt-2 text-xs dark:border-slate-700">
+                      <dt>Saldo inicial</dt><dd className="text-right break-words">{formatCurrency(item.openingBalance)}</dd>
+                      <dt>Recebíveis conhecidos</dt><dd className="text-right break-words">{formatCurrency(item.knownIncome)}</dd>
+                      <dt>Compromissos conhecidos</dt><dd className="text-right break-words">{formatCurrency(item.knownExpense)}</dd>
+                      <dt>Entradas estimadas</dt><dd className="text-right break-words">{formatCurrency(item.estimatedIncome)}</dd>
+                      <dt>Saídas estimadas</dt><dd className="text-right break-words">{formatCurrency(item.estimatedExpense)}</dd>
+                    </dl>}
                     <span className={`text-[13px] font-bold ${item.balance >= 0 ? 'text-teal-600' : 'text-red-500'}`}>
                       {formatCurrency(item.balance)}
                     </span>

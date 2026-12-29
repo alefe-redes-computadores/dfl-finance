@@ -36,6 +36,7 @@ import {
   saveConciliationReview,
 } from '@/lib/conciliationOperations'
 import Skeleton from '@/components/Skeleton'
+import { resolveKnownCommitments } from '@/lib/financialCommitments'
 import { belongsInFinancialInbox, inboxState, pendingDueDate, needsFinancialReview, financialReviewReason } from '@/lib/inboxPolicy'
 import { filterConciliationView, type InboxDirection } from '@/lib/conciliationViewPolicy'
 import { sortConciliationView, type InboxSort } from '@/lib/conciliationViewSort'
@@ -111,17 +112,23 @@ export default function ConciliationPage() {
   }, [filter, search, direction, sortMode, effectiveContext])
 
   const data = useLiveQuery(async () => {
-    if (!user?.id) return { transactions: [], accounts: [], categories: [] }
+    if (!user?.id) return { transactions: [], accounts: [], categories: [], otherObligations: [] }
 
-    const [transactions, accounts, categories] = await Promise.all([
+    const [transactions, accounts, categories, creditCards, creditInvoices, debts, loans, financings] = await Promise.all([
       db.transactions.where('[user_id+context]').equals([user.id, effectiveContext]).toArray(),
       db.accounts.where('[user_id+context]').equals([user.id, effectiveContext]).toArray(),
       db.categories.where('[user_id+context]').equals([user.id, effectiveContext]).toArray(),
+      db.credit_cards.where('[user_id+context]').equals([user.id,effectiveContext]).toArray(),
+      db.credit_invoices.where('user_id').equals(user.id).filter(i=>i.context===effectiveContext).toArray(),
+      db.debts.where('[user_id+context]').equals([user.id,effectiveContext]).toArray(),
+      db.loans.where('[user_id+context]').equals([user.id,effectiveContext]).toArray(),
+      db.financings.where('[user_id+context]').equals([user.id,effectiveContext]).toArray(),
     ])
 
     const today = localIsoDate()
 
     return {
+      otherObligations: resolveKnownCommitments(effectiveContext,transactions,{creditCards,creditInvoices,debts,loans,financings}).entries.filter(e=>e.source!=='transaction'&&e.direction==='expense'&&e.overdue),
       transactions: transactions
         .filter((tx: any) => {
           return belongsInFinancialInbox(tx, today)
@@ -132,7 +139,7 @@ export default function ConciliationPage() {
           return String(pendingDueDate(a) || '').localeCompare(String(pendingDueDate(b) || ''))
         }),
       accounts: accounts.filter((item: any) => item.context === effectiveContext && !item.is_archived),
-      categories: categories.filter((item: any) => item.context === effectiveContext && !item.is_archived),
+      categories: categories.filter((item: any) => item.context === effectiveContext),
     }
   }, [user?.id, effectiveContext])
 
@@ -389,7 +396,7 @@ export default function ConciliationPage() {
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-bold text-gray-900 dark:text-white">O que precisa de você</p>
                 <p className="mt-0.5 text-[11px] leading-4 text-gray-400">
-                  WhatsApp, comprovantes, importações e pendências atuais ficam aqui. O futuro confirmado continua no planejamento. Importações futuras também pedem revisão aqui.
+                  Pendências de lançamentos para conciliar, inclusive importações. Faturas e contratos são tratados na área responsável.
                 </p>
               </div>
             </div>
@@ -413,6 +420,10 @@ export default function ConciliationPage() {
               ))}
             </div>
 
+            {Boolean(data?.otherObligations?.length) && <div className="mt-3 rounded-xl border border-amber-200 p-3 text-xs dark:border-amber-800">
+              <p className="font-semibold">{data?.otherObligations?.length} obrigação(ões) vencida(s) em faturas ou contratos</p>
+              <p className="mt-1">Conferir na área responsável; não entram novamente na lista de lançamentos.</p>
+            </div>}
             <div className="mt-3 grid grid-cols-2 gap-2">
               <div className="min-w-0 rounded-[17px] border border-red-100 bg-red-50/40 p-3 dark:border-red-500/10 dark:bg-red-500/5">
                 <p className="text-[9px] font-bold uppercase tracking-wide text-red-500/70">A pagar</p>

@@ -685,11 +685,8 @@ function HomeContent() {
 
   const canonicalOverdueCount = useMemo(
     () =>
-      Math.max(
-        pendings.overdueCount,
-        knownCommitments.entries.filter((e) => e.direction === 'expense' && e.overdue).length
-      ),
-    [pendings.overdueCount, knownCommitments]
+      knownCommitments.entries.filter((e) => e.direction === 'expense' && e.overdue).length,
+    [knownCommitments]
   )
 
   const futureObligationsTotal = useMemo(

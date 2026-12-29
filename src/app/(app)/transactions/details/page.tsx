@@ -794,12 +794,6 @@ function EditTransactionContent() {
             transactionContext
           )
 
-        const mainCats =
-          allCats.filter(
-            (c: any) =>
-              !c.parent_id
-          )
-
         const subCats =
           allCats.filter(
             (c: any) =>
@@ -810,7 +804,7 @@ function EditTransactionContent() {
           if (!subsMap[sub.parent_id]) subsMap[sub.parent_id] = []
           subsMap[sub.parent_id].push(sub)
         })
-        setLocalCategories(mainCats)
+        setLocalCategories(allCats)
         setSubcategories(subsMap)
       } catch (err) {
         console.error('Erro ao carregar dados auxiliares:', err)

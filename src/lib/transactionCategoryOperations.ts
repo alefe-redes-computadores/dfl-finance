@@ -23,6 +23,13 @@ export interface TransactionCategoryLike {
   name?: string | null
 }
 
+/** The saved category ID is the identity. Archived records stay readable;
+ * only creation selectors suppress them. Legacy unscoped rows are retained by
+ * this helper only when the caller has already loaded an owner-scoped dataset. */
+export function scopeFinancialCategories<T extends TransactionCategoryLike>(categories: readonly T[], context?: string | null, type?: TransactionCategoryType): T[] {
+  return categories.filter(c=>(!context||!c.context||c.context===context)&&(!type||!c.type||c.type===type))
+}
+
 /**
  * Tipo semântico de categoria aceito por uma movimentação.
  *
@@ -77,7 +84,7 @@ export function filterTransactionCategories<
 
   if (!expected) return []
 
-  return (categories || [])
+  return scopeFinancialCategories(categories || [], context, expected)
     .filter((category) => {
       if (
         category.type !== expected
@@ -129,7 +136,7 @@ export function findCompatibleCategory<
   if (!categoryId) return null
 
   const category =
-    (categories || []).find(
+    scopeFinancialCategories(categories || [], context).find(
       (candidate) =>
         candidate.id === categoryId
     ) || null

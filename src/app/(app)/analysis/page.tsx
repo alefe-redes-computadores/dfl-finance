@@ -246,7 +246,7 @@ function AnalysisContent() {
 
   const financialStates = useMemo(() => getFinancialStateBreakdown(
     (localTransactions || []).filter((tx: any) => (!filterAccount || tx.account_id === filterAccount) && (!filterCategory || tx.category_id === filterCategory)),
-    { context: effectiveContext, start: format(startOfMonth(currentDate), 'yyyy-MM-dd'), end: format(endOfMonth(currentDate), 'yyyy-MM-dd'), paidInvoiceIds: new Set((localCreditInvoices || []).filter((invoice: any) => invoice.status === 'paid').map((invoice: any) => String(invoice.id))) },
+    { context: effectiveContext, start: format(startOfMonth(currentDate), 'yyyy-MM-dd'), end: format(endOfMonth(currentDate), 'yyyy-MM-dd'), invoices:localCreditInvoices||[], paidInvoiceIds: new Set((localCreditInvoices || []).filter((invoice: any) => invoice.status === 'paid').map((invoice: any) => String(invoice.id))) },
   ), [localTransactions, localCreditInvoices, effectiveContext, currentDate, filterAccount, filterCategory])
   const balanceEvidence=useMemo(()=>getAccountBalanceEvidence(localAccounts||[],localTransactions||[],effectiveContext),[localAccounts,localTransactions,effectiveContext])
   const { metrics, loading: metricsLoading, reload: reloadMetrics } = useDashboardMetrics(currentDate, effectiveContext)

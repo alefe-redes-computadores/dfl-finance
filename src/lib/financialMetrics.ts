@@ -55,17 +55,18 @@ export interface FinancialCategoryLike {
 }
 
 /** Financial state is explicit: a due date is not a settlement event. */
-export function getFinancialTransactionState(tx: FinancialTransactionLike, options: { today?: string; paidInvoiceIds?: Set<string> } = {}) {
+export function getFinancialTransactionState(tx: FinancialTransactionLike, options: { today?: string; paidInvoiceIds?: Set<string>; invoices?: readonly {id?: string; context?: string|null; credit_card_id?: string|null; due_date?: string|null; status?: string|null}[] } = {}) {
   const today = options.today || (tx.status === 'pending' || tx.credit_card_id ? format(new Date(), 'yyyy-MM-dd') : '')
-  const date = String(tx.due_date || tx.date || '').slice(0, 10)
+  const invoice = tx.invoice_id ? options.invoices?.find(i=>i.id===tx.invoice_id&&(!i.context||i.context===tx.context)&&(!tx.credit_card_id||!i.credit_card_id||i.credit_card_id===tx.credit_card_id)) : undefined
+  const date = String(invoice?.due_date || tx.due_date || (tx.credit_card_id ? '' : tx.date) || '').slice(0, 10)
   const cardPurchase = Boolean(tx.credit_card_id && tx.type === 'expense')
   const economic = !tx.transfer_group_id && tx.type !== 'transfer' && !tx.goal_id &&
     !(tx.invoice_id && !tx.credit_card_id) && (tx.type === 'income' || isExpenseTransaction(tx))
   const cashEffect = tx.status === 'done' && tx.affects_balance !== false && !cardPurchase
-  const settled = cardPurchase ? isCardExpenseSettled(tx, options.paidInvoiceIds) : tx.status === 'done' && tx.affects_balance !== false
+  const settled = cardPurchase ? invoice?.status==='paid' || isCardExpenseSettled(tx, options.paidInvoiceIds) : tx.status === 'done' && tx.affects_balance !== false
   const pending = !settled && (tx.status === 'pending' || (cardPurchase && tx.status === 'done'))
   const recognized = economic && (cardPurchase ? ['done','pending'].includes(String(tx.status)) : cashEffect)
-  return { economic, cardPurchase, cashEffect, settled, pending, recognized,
+  return { economic, cardPurchase, cashEffect, settled, pending, recognized, dueDate:date, obligationComponent: cardPurchase || Boolean(invoice),
     overdue: pending && Boolean(date) && date < today,
     scheduled: pending && Boolean(date) && date >= today,
     // Contradictory legacy flags are visible for review, not an instruction to change funds.
@@ -159,7 +160,7 @@ export function filterRealizedFinancialTransactions(
  * are recognized in competence but must never be described as settled. */
 export function getFinancialStateBreakdown(
   transactions: readonly FinancialTransactionLike[],
-  options: { context?: FinancialContext; start?: string; end?: string; categoryId?: string; paidInvoiceIds?: Set<string>; today?: string } = {},
+  options: { context?: FinancialContext; start?: string; end?: string; categoryId?: string; paidInvoiceIds?: Set<string>; today?: string; invoices?: NonNullable<Parameters<typeof getFinancialTransactionState>[1]>['invoices'] } = {},
 ) {
   const seen = new Set<string>()
   const rows = transactions.filter(tx => {

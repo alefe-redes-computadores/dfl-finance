@@ -1,6 +1,7 @@
 // src/app/(app)/transactions/page.tsx
 'use client'
 
+import { isInboxCandidate } from '@/lib/inboxPolicy'
 import { getFinancialTransactionState } from '@/lib/financialMetrics'
 import { groupLedgerMovements } from '@/lib/ledgerMovementView'
 
@@ -353,7 +354,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
   const isTransfer = transaction.type === 'transfer'
   const isVirtualReserve = Boolean(transaction.goal_id)
   const pendingLabel = isPending
-    ? transaction.financialState?.overdue ? 'Pendente vencido' : getPendingLabel(transaction)
+    ? transaction.financialState?.obligationComponent ? 'Na fatura'+(transaction.financialState.dueDate?' · vence '+transaction.financialState.dueDate.split('-').reverse().join('/'):' · vencimento a conferir') : transaction.financialState?.overdue ? 'Pendente vencido' : getPendingLabel(transaction)
     : ''
 
   let amountColorClass = 'text-gray-900 dark:text-gray-100'
@@ -499,7 +500,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
                       ·
                     </span>
                     <span className="shrink-0 font-medium text-amber-600 dark:text-amber-400">
-                      {transaction.financialState?.overdue ? 'Pendente vencido' : 'Pendente'}
+                      {pendingLabel}
                     </span>{transaction.financialState?.ambiguousCash && <span className="font-medium text-amber-700 dark:text-amber-300">Revisar saldo</span>}
                   </>
                 )}
@@ -791,7 +792,7 @@ export default function TransactionsPage() {
 
       return {
         ...tx,
-        financialState:getFinancialTransactionState(tx,{today:todayIso,paidInvoiceIds}),
+        financialState:getFinancialTransactionState(tx,{today:todayIso,paidInvoiceIds,invoices:localInvoices||[]}),
         categories: category
           ? {
               name: category.name,
@@ -810,7 +811,7 @@ export default function TransactionsPage() {
   }, [
     transactions,
     categoryById,
-    accountById, paidInvoiceIds, todayIso,
+    accountById, paidInvoiceIds, todayIso, localInvoices,
   ])
 
   const debtPaymentsById = useMemo(
@@ -896,7 +897,7 @@ export default function TransactionsPage() {
 
     if (
       quickFilter === 'pending' &&
-      String(t.date || '').slice(0, 10) > todayIso
+      (!isInboxCandidate(t) || String(t.financialState?.dueDate || t.date || '').slice(0, 10) > todayIso)
     ) {
       return false
     }
@@ -981,7 +982,8 @@ export default function TransactionsPage() {
       if (
         tx.date < startMonth ||
         tx.date > endMonth ||
-        tx.date > todayIso ||
+        !isInboxCandidate(tx) ||
+        (tx.financialState?.dueDate || tx.date) > todayIso ||
         !(tx.financialState?.pending ?? tx.status === 'pending')
       ) {
         return false
@@ -1070,9 +1072,9 @@ export default function TransactionsPage() {
   )
   const pendingTxs = useMemo(
     () => filtered.filter(
-      (tx: any) => tx.financialState?.pending ?? tx.status === 'pending'
+      (tx: any) => isInboxCandidate(tx) && (tx.financialState?.dueDate || tx.date) <= todayIso
     ),
-    [filtered]
+    [filtered,todayIso]
   )
   // V80 — o ledger preserva duas pernas; o extrato apresenta uma transferência.
   const displayTxs = useMemo(() => groupLedgerMovements(filtered).map(({ row: out, legs, transfer }) => {
