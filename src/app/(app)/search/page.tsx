@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '@/lib/db'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
@@ -45,7 +47,7 @@ import { resolveFinancialNavigationIntent } from '@/lib/financialNavigationInten
 import { financialSearchRequestKey, financialSearchPhase } from '@/lib/financialSearchContinuity'
 import FinancialCommandHub from '@/components/FinancialCommandHub'
 import { isFinancialCommandOnlyQuery } from '@/lib/financialCommandOnly'
-import { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, expandCertimContinuation } from '@/lib/financialReadOnlyQuestions'
+import { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, replayCertimContinuation } from '@/lib/financialReadOnlyQuestions'
 import { interpretFinancialQuestion360 } from '@/lib/financialQuestion360'
 import { interpretScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
 import FinancialScopedAnswer from '@/components/FinancialScopedAnswer'
@@ -459,7 +461,8 @@ export default function Page() {
     [trimmedQuery, context, ownerScope]
   )
   const previousLocalQuery = useRef<{scope:string; query:string}>({scope:ownerScope,query:''})
-  const expanded = useMemo(() => expandCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope ? previousLocalQuery.current.query : undefined), [trimmedQuery,ownerScope])
+  const names=useLiveQuery(async()=>{if(!user?.id)return {scope:ownerScope,entities:[]};const [cats,accounts]=await Promise.all([db.categories.where('[user_id+context]').equals([user.id,context]).toArray(),db.accounts.where('[user_id+context]').equals([user.id,context]).toArray()]);return {scope:ownerScope,entities:[...cats,...accounts.filter(a=>!a.is_archived)]}},[ownerScope])
+  const expanded = useMemo(() => replayCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope && previousLocalQuery.current.query ? [previousLocalQuery.current.query] : [], new Date(), names?.scope===ownerScope?names.entities:[]), [trimmedQuery,ownerScope,names])
   const effectiveQuery = followUp?.targetContext && followUp.targetContext !== context
     ? `${followUp.rewrittenQuery} em ${followUp.targetContext === 'dfl' ? 'empresa' : 'pessoal'}`
     : expanded !== trimmedQuery ? expanded : followUp ? followUp.rewrittenQuery : trimmedQuery

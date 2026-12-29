@@ -1,6 +1,7 @@
 // src/app/(app)/transactions/details/page.tsx
 'use client'
 
+import { settlementAfterDateChange, getFinancialTransactionState } from '@/lib/financialMetrics'
 import { useEffect, useState, useCallback, Suspense, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
@@ -245,6 +246,8 @@ function EditTransactionContent() {
       showToast('Transferências devem ser corrigidas como um movimento completo. As duas contas foram preservadas.', 'warning')
       return
     }
+    if (!isNew && tx && getFinancialTransactionState(tx).ambiguousCash) { showToast('Este lançamento pendente tem efeito de caixa histórico ambíguo. Preserve-o para revisão antes de editar ou baixar.','warning'); return }
+    if (!creditCardId && isPaid && date > format(new Date(),'yyyy-MM-dd')) { showToast('Uma data futura não pode ser registrada como liquidada. Revise a data ou mantenha pendente.','warning'); return }
     setSaving(true)
 
     const rawAmount = Math.round(parseFloat(amountInput.replace(/\./g, '').replace(',', '.')) * 100) / 100
@@ -932,11 +935,7 @@ function EditTransactionContent() {
 
   const handleDateChange = (newDateStr: string) => {
     setDate(newDateStr)
-    const selected = new Date(newDateStr + 'T12:00:00')
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    selected.setHours(0, 0, 0, 0)
-    setIsPaid(selected <= today)
+    setIsPaid(current => settlementAfterDateChange(current, newDateStr, format(new Date(), 'yyyy-MM-dd')))
   }
 
   const uploadFile = async (file: File) => {
@@ -1079,6 +1078,7 @@ function EditTransactionContent() {
           const txRecord: any = await db.transactions.get(txId)
           if (!txRecord) continue
           if (txRecord.user_id !== user.id) throw new Error('Transação não pertence ao usuário.')
+          if (getFinancialTransactionState(txRecord).ambiguousCash) throw new Error('Pendência com efeito de caixa histórico ambíguo. Preserve para revisão antes de excluir.')
           if (txRecord.type === 'transfer' || txRecord.transfer_group_id) {
             throw new Error('A exclusão de uma perna de transferência não é permitida. Preserve o movimento completo.')
           }
@@ -1517,6 +1517,7 @@ function EditTransactionContent() {
                   }
                   onClick={() => {
                     vibrate([5])
+                    if(!isPaid && date > format(new Date(),'yyyy-MM-dd')) { showToast('Data futura: mantenha como pendente até a baixa.','info'); return }
                     setIsPaid(!isPaid)
                   }}
                   className={`relative h-8 w-14 shrink-0 rounded-full shadow-inner transition-all duration-300 active:scale-95 ${toggleBgClass}`}

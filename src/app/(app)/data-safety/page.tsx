@@ -1,6 +1,7 @@
 'use client'
 import PageHeader from '@/components/PageHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { liveQuery } from 'dexie'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, Clock, Download, FileSearch, ShieldCheck } from 'lucide-react'
 import IntegratedHealthPanel from '@/components/IntegratedHealthPanel'
@@ -40,12 +41,13 @@ type BatchProofState = {
 
 export default function DataSafetyPage() {
   const router = useRouter(), { user } = useAuth(), { context, appMode } = useContext_(), { showToast } = useToast()
-  const { forceSync, isSyncing, isOnline, lastSuccessfulSyncAt, lastSyncError, pendingVerified, pendingCount, reviewRequiredCount, hasFinancialOutbox:engineOutbox } = useLocalSync()
+  const { forceSync, isSyncing, isOnline, lastSuccessfulSyncAt, lastSyncError, pendingVerified } = useLocalSync()
   const input = useRef<HTMLInputElement>(null)
   const proofSequence = useRef(0)
   const remoteProofSequence = useRef(0)
   const activeUserIdRef = useRef<string | null>(null)
   const [busy, setBusy] = useState(false), [preview, setPreview] = useState<RecoveryBackup | null>(null)
+  const [proofLimit,setProofLimit]=useState(12)
   const [batchProof, setBatchProof] = useState<BatchProofState>(null)
   const [queueState, setQueueState] = useState<LocalQueueState>({ status: 'loading' })
   const [showPendingDetails, setShowPendingDetails] = useState(false)
@@ -63,8 +65,8 @@ export default function DataSafetyPage() {
     const seq = ++remoteProofSequence.current
     const alive = () => seq === remoteProofSequence.current && activeUserIdRef.current === uid
     const remoteRequest = Promise.resolve(supabase.from('finance_sync_batches')
-      .select('batch_id, created_at, result', { count: 'exact' }).eq('user_id', uid)
-      .order('created_at', { ascending: false }).limit(8))
+      .select('batch_id, created_at, result', { count: 'exact' }).eq('user_id', uid).eq('result->>status','committed')
+      .order('created_at', { ascending: false }).order('batch_id',{ascending:false}).limit(proofLimit))
       .then(res => ({ok:!res.error,res}))
       .catch(() => ({ok:false,res:{data:null,count:null,error:new Error('network')}}))
     const publishRemote = remoteRequest.then(remoteRes => {
@@ -80,7 +82,7 @@ export default function DataSafetyPage() {
     })
     })
     await publishRemote
-  }, [])
+  }, [proofLimit])
 
   const loadSyncProof = useCallback(async (uid: string) => {
     const seq = ++proofSequence.current
@@ -108,8 +110,10 @@ export default function DataSafetyPage() {
 
   useEffect(() => {
     if (!user?.id) return
-    void loadSyncProof(user.id)
-  }, [user?.id,pendingVerified,pendingCount,reviewRequiredCount,engineOutbox,lastSuccessfulSyncAt,loadSyncProof])
+    const uid=user.id
+    const subscription=liveQuery(() => readQueueSnapshot(uid)).subscribe({next:()=>void loadSyncProof(uid),error:()=>void loadSyncProof(uid)})
+    return ()=>subscription.unsubscribe()
+  }, [user?.id,loadSyncProof])
 
   useEffect(() => {
     if (user?.id && isOnline) void loadRemoteProof(user.id)
@@ -223,7 +227,7 @@ export default function DataSafetyPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">Segurança dos dados</h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Seus registros estão preservados.</p>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Fila local e recibos de confirmação do servidor.</p>
         </div>
         <ShieldCheck size={20} className="shrink-0 text-[#0F766E] dark:text-[#50C9A0]" />
       </div>
@@ -245,7 +249,7 @@ export default function DataSafetyPage() {
             {queueState.status === 'loading' ? '…' : queueState.status === 'error' ? '—' : pendingOps.length}
           </p>
           <p className="mt-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            {queueState.status === 'error' ? 'Leitura indisponível' : 'Aguardando confirmação'}
+            {queueState.status === 'error' ? 'Leitura indisponível' : 'Operações na fila local'}
           </p>
         </div>
       </div>
@@ -281,7 +285,7 @@ export default function DataSafetyPage() {
           {queueState.status === 'error'
             ? <AlertTriangle size={15} className="shrink-0 text-[#B45309] dark:text-[#E9B65F]" />
             : <CheckCircle2 size={15} className="shrink-0 text-[#0F766E] dark:text-[#50C9A0]" />}
-          {queueState.status === 'error' ? queueState.error : 'Registros preservados neste aparelho'}
+          {queueState.status === 'error' ? queueState.error : queueState.status === 'loading' ? 'Conferindo registros locais' : 'Fila local conferida neste aparelho'}
         </p>
         <p className={`flex items-center gap-2 ${
           remoteConfirmed ? 'text-slate-700 dark:text-slate-200' : 'text-[#B45309] dark:text-[#E9B65F]'
@@ -293,7 +297,7 @@ export default function DataSafetyPage() {
               : <Clock size={15} className="shrink-0" />}
           {statusHeadline}
         </p>
-        {remoteHistoryVerified && <p>Histórico remoto consultado: {batchProof?.count} lote(s). {remoteConfirmed ? 'Sessão atual com confirmação registrada.' : 'Sem nova confirmação registrada nesta sessão.'}</p>}
+        {remoteHistoryVerified && <p>Histórico remoto consultado: {batchProof?.count} lote(s) com recibo de confirmação. Fila vazia não comprova, por si só, uma operação específica.</p>}
       </div>
 
       {queueState.status === 'error' && (
@@ -425,17 +429,17 @@ export default function DataSafetyPage() {
       {batchProof?.error ? (
         <p className="mt-3 text-xs text-amber-700 dark:text-amber-300">{batchProof.error}</p>
       ) : batchProof && batchProof.items.length > 0 ? (
-        <ul className="mt-4 space-y-1.5 border-t border-black/5 pt-3 dark:border-white/10">
+        <div className="mt-4 border-t border-black/5 pt-3 dark:border-white/10"><p className="text-xs text-slate-500">Recibos exibidos: {batchProof.items.length} de {batchProof.count}</p><ul className="mt-2 space-y-2">
           {batchProof.items.map((item) => (
             <li key={item.batch_id} className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <details className="min-w-0 flex-1">
-                <summary className="cursor-pointer font-medium break-all">{item.batch_id}</summary>
-                {item.result?.status === 'committed' ? <ul className="mt-2 space-y-1">{Object.entries(item.result.versions || {}).map(([record,version])=><li key={record} className="break-all">{record} · {version ? 'Versão confirmada' : 'Exclusão confirmada'}</li>)}</ul> : <p>Sem confirmação individual disponível neste retorno.</p>}
+                <summary className="cursor-pointer font-medium break-words">{Array.from(new Set(Object.keys(item.result?.versions || {}).map(key=>key.split('/')[0]))).join(' · ') || 'Origem não indicada'} · {Object.keys(item.result?.versions || {}).length} registros</summary><p className="mt-1 break-all font-mono">{item.batch_id}</p>
+                {item.result?.status === 'committed' ? <ul className="mt-2 space-y-1">{Object.entries(item.result.versions || {}).map(([record,version])=><li key={record} className="break-all">{record} · {version ? 'Versão confirmada: '+version : 'Exclusão confirmada'}</li>)}</ul> : <p>Sem confirmação individual disponível neste retorno.</p>}
               </details>
               <span>{new Date(item.created_at).toLocaleString('pt-BR')}</span>
             </li>
           ))}
-        </ul>
+        </ul>{batchProof.items.length<batchProof.count && <button type="button" className="mt-3 min-h-11 w-full rounded-xl border border-slate-300 text-xs font-semibold dark:border-slate-700" onClick={()=>setProofLimit(n=>n+24)}>Mostrar mais recibos</button>}</div>
       ) : null}
     </section>
     <div className="mt-4">

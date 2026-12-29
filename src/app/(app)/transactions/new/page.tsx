@@ -1,6 +1,7 @@
 // src/app/(app)/transactions/new/page.tsx
 'use client'
 
+import { settlementAfterDateChange } from '@/lib/financialMetrics'
 import { applyAccountCashDelta } from '@/lib/cashOperations'
 
 import { useState, useCallback, useEffect, Suspense, useMemo, useRef } from 'react'
@@ -102,7 +103,7 @@ function NewTransactionContent() {
       ? Math.round(candidate * 100) / 100 : 0
   })
   const [isPaid, setIsPaid] = useState(() =>
-    searchParams.get('intent') !== 'smart' || searchParams.get('paid') !== '0'
+    (searchParams.get('intent') !== 'smart' || searchParams.get('paid') !== '0') && (searchParams.get('date') || '') <= format(new Date(),'yyyy-MM-dd')
   )
   const [date, setDateRaw] = useState(() => {
     const value = searchParams.get('intent') === 'smart' ? searchParams.get('date') : null
@@ -346,11 +347,7 @@ function NewTransactionContent() {
   const handleDateChange = (newDateStr: string) => {
     vibrate([5])
     setDate(newDateStr)
-    const selected = createLocalDate(newDateStr)
-    const today = new Date()
-    today.setHours(12, 0, 0, 0)
-    selected.setHours(12, 0, 0, 0)
-    setIsPaid(selected <= today)
+    setIsPaid(current => settlementAfterDateChange(current, newDateStr, format(new Date(), 'yyyy-MM-dd')))
   }
 
   const isIncome = type === 'income'
@@ -803,6 +800,8 @@ function NewTransactionContent() {
     if(receiptUrl&&!receiptMatchesScope(receiptScopeRef.current,receiptEpochRef.current,scopeRef.current,scopeEpochRef.current)){showToast('O contexto do comprovante mudou. Remova ou anexe novamente antes de salvar.','warning');return}
     if(receiptReadRef.current&&repetition!=='once'){showToast('Confirme este comprovante como uma única despesa.','warning');return}
     if (!Number.isFinite(amountNum) || amountNum <= 0) { hapticError(); showToast('Informe um valor maior que zero.', 'warning'); return }
+
+    if (!creditCardId && isPaid && date > format(new Date(),'yyyy-MM-dd')) { showToast('Uma data futura não pode ser registrada como liquidada. Marque como pendente ou ajuste a data.','warning'); return }
 
     // Conta só é obrigatória quando a movimentação já foi efetivada.
     // Pendências podem existir antes de sabermos em qual conta serão
@@ -1307,6 +1306,7 @@ function NewTransactionContent() {
                     }
                     onClick={() => {
                       vibrate([5])
+                      if(!isPaid && date > format(new Date(),'yyyy-MM-dd')) { showToast('Data futura: mantenha como pendente até a baixa.','info'); return }
                       setIsPaid(!isPaid)
                     }}
                     className={`relative h-8 w-14 shrink-0 rounded-full shadow-inner transition-all duration-300 active:scale-[0.98] ${toggleBgClass}`}

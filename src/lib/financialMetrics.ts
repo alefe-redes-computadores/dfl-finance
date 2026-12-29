@@ -22,6 +22,8 @@ export interface FinancialTransactionLike {
   status?: string | null
   affects_balance?: boolean | null
   date?: string | null
+  due_date?: string | null
+  description?: string | null
   category_id?: string | null
   account_id?: string | null
   goal_id?: string | null
@@ -52,21 +54,32 @@ export interface FinancialCategoryLike {
   color?: string | null
 }
 
-export function isRealizedFinancialTransaction(
-  transaction: FinancialTransactionLike
-) {
-  if (!transaction) return false
-  if (transaction.transfer_group_id || transaction.type === 'transfer' || transaction.goal_id) return false
-  // Purchase recognizes expense; invoice settlement moves cash only.
-  if (transaction.credit_card_id && transaction.type === 'expense') return ['done','pending'].includes(String(transaction.status))
-  if (transaction.invoice_id && !transaction.credit_card_id) return false
-  if (transaction.status !== 'done' || transaction.affects_balance === false) return false
+/** Financial state is explicit: a due date is not a settlement event. */
+export function getFinancialTransactionState(tx: FinancialTransactionLike, options: { today?: string; paidInvoiceIds?: Set<string> } = {}) {
+  const today = options.today || (tx.status === 'pending' || tx.credit_card_id ? format(new Date(), 'yyyy-MM-dd') : '')
+  const date = String(tx.due_date || tx.date || '').slice(0, 10)
+  const cardPurchase = Boolean(tx.credit_card_id && tx.type === 'expense')
+  const economic = !tx.transfer_group_id && tx.type !== 'transfer' && !tx.goal_id &&
+    !(tx.invoice_id && !tx.credit_card_id) && (tx.type === 'income' || isExpenseTransaction(tx))
+  const cashEffect = tx.status === 'done' && tx.affects_balance !== false && !cardPurchase
+  const settled = cardPurchase ? isCardExpenseSettled(tx, options.paidInvoiceIds) : tx.status === 'done' && tx.affects_balance !== false
+  const pending = !settled && (tx.status === 'pending' || (cardPurchase && tx.status === 'done'))
+  const recognized = economic && (cardPurchase ? ['done','pending'].includes(String(tx.status)) : cashEffect)
+  return { economic, cardPurchase, cashEffect, settled, pending, recognized,
+    overdue: pending && Boolean(date) && date < today,
+    scheduled: pending && Boolean(date) && date >= today,
+    // Contradictory legacy flags are visible for review, not an instruction to change funds.
+    ambiguousCash: tx.status === 'pending' && tx.affects_balance === true && !cardPurchase }
+}
 
-  return (
-    transaction.type === 'income' ||
-    transaction.type === 'expense' ||
-    transaction.type === 'sangria'
-  )
+/** Historical GOLD name: this predicate is competence, NOT cash settlement. */
+export function isRealizedFinancialTransaction(transaction: FinancialTransactionLike) {
+  return Boolean(transaction && getFinancialTransactionState(transaction).recognized)
+}
+
+/** Changing a due date must never turn an unpaid record into a paid one. */
+export function settlementAfterDateChange(isPaid: boolean, date: string, today: string) {
+  return isPaid && date <= today
 }
 
 export function isExpenseTransaction(
@@ -146,7 +159,7 @@ export function filterRealizedFinancialTransactions(
  * are recognized in competence but must never be described as settled. */
 export function getFinancialStateBreakdown(
   transactions: readonly FinancialTransactionLike[],
-  options: { context?: FinancialContext; start?: string; end?: string; categoryId?: string; paidInvoiceIds?: Set<string> } = {},
+  options: { context?: FinancialContext; start?: string; end?: string; categoryId?: string; paidInvoiceIds?: Set<string>; today?: string } = {},
 ) {
   const seen = new Set<string>()
   const rows = transactions.filter(tx => {
@@ -157,7 +170,8 @@ export function getFinancialStateBreakdown(
         tx.transfer_group_id || tx.type === 'transfer' || tx.goal_id ||
         (tx.invoice_id && !tx.credit_card_id) ||
         !(tx.type === 'income' || isExpenseTransaction(tx))) return false
-    if (tx.status !== 'pending' && !isRealizedFinancialTransaction(tx)) return false
+    const state = getFinancialTransactionState(tx, options)
+    if (!state.pending && !state.recognized && !state.settled) return false
     if (tx.id && seen.has(tx.id)) return false
     if (tx.id) seen.add(tx.id)
     return true
@@ -167,13 +181,14 @@ export function getFinancialStateBreakdown(
       items.filter(predicate).reduce((total, tx) => total + Math.round((Number(tx.amount) || 0) * 100), 0) / 100
     return { rows: items, count: items.length, income: cents(tx => tx.type === 'income'), expense: cents(isExpenseTransaction) }
   }
-  const settled = (tx: FinancialTransactionLike) => tx.credit_card_id && tx.type === 'expense'
-    ? isCardExpenseSettled(tx, options.paidInvoiceIds)
-    : tx.status === 'done'
+  const state = (tx: FinancialTransactionLike) => getFinancialTransactionState(tx, options)
   return {
-    competence: summarize(rows.filter(isRealizedFinancialTransaction)),
-    realized: summarize(rows.filter(settled)),
-    pending: summarize(rows.filter(tx => !settled(tx))),
+    competence: summarize(rows.filter(tx => state(tx).recognized)),
+    realized: summarize(rows.filter(tx => state(tx).settled)),
+    pending: summarize(rows.filter(tx => state(tx).pending)),
+    overdue: summarize(rows.filter(tx => state(tx).overdue)),
+    scheduled: summarize(rows.filter(tx => state(tx).scheduled)),
+    ambiguousCash: summarize(rows.filter(tx => state(tx).ambiguousCash)),
     rows,
   }
 }
@@ -265,6 +280,15 @@ export function getContextBalance(
         sum + (Number(account.balance) || 0),
       0
     )
+}
+
+/** A recorded balance is not proof of a clean ledger. Never silently reverse
+ * historic ambiguous movements; the account and pending record remain intact. */
+export function getAccountBalanceEvidence(accounts: readonly FinancialAccountLike[], transactions: readonly FinancialTransactionLike[], context: FinancialContext) {
+  const active = accounts.filter(a => !a.is_archived && a.context === context)
+  const ids = new Set(active.map(a => a.id))
+  const ambiguous = transactions.filter(tx => tx.context === context && !!tx.account_id && ids.has(tx.account_id) && getFinancialTransactionState(tx).ambiguousCash)
+  return { recorded: Math.round(getContextBalance([...active], context)*100)/100, ambiguous, reconciled: ambiguous.length === 0 }
 }
 
 export function getMonthRange(date: Date) {

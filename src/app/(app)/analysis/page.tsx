@@ -67,6 +67,8 @@ import {
   getFinancialFlowForRange,
   getFinancialFlowSummary,
   getFinancialStateBreakdown,
+  getAccountBalanceEvidence,
+  getFinancialTransactionState,
   isExpenseTransaction,
 } from '@/lib/financialMetrics'
 import {
@@ -246,6 +248,7 @@ function AnalysisContent() {
     (localTransactions || []).filter((tx: any) => (!filterAccount || tx.account_id === filterAccount) && (!filterCategory || tx.category_id === filterCategory)),
     { context: effectiveContext, start: format(startOfMonth(currentDate), 'yyyy-MM-dd'), end: format(endOfMonth(currentDate), 'yyyy-MM-dd'), paidInvoiceIds: new Set((localCreditInvoices || []).filter((invoice: any) => invoice.status === 'paid').map((invoice: any) => String(invoice.id))) },
   ), [localTransactions, localCreditInvoices, effectiveContext, currentDate, filterAccount, filterCategory])
+  const balanceEvidence=useMemo(()=>getAccountBalanceEvidence(localAccounts||[],localTransactions||[],effectiveContext),[localAccounts,localTransactions,effectiveContext])
   const { metrics, loading: metricsLoading, reload: reloadMetrics } = useDashboardMetrics(currentDate, effectiveContext)
 
   const financialIntelligence = useMemo(
@@ -486,7 +489,7 @@ function AnalysisContent() {
          * trilha precisa participar da reconstrução histórica quando
          * uma conta específica está sendo analisada.
          */
-        if (t.status !== 'done' || !t.account_id) return 0
+        if (!getFinancialTransactionState(t).cashEffect || !t.account_id) return 0
 
         const amount = Number(t.amount || 0)
 
@@ -724,10 +727,10 @@ function AnalysisContent() {
 
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-white dark:bg-slate-800 rounded-[18px] p-4 shadow-sm border border-gray-200/70 dark:border-slate-700">
-            <p className="text-[12px] text-gray-400 dark:text-gray-500 mb-1">Saldo total</p>
+            <p className="text-[12px] text-gray-400 dark:text-gray-500 mb-1">Saldo total registrado</p>
             <p className="text-[22px] font-semibold text-gray-900 dark:text-gray-100">
               {formatCurrency(metrics.consolidated.totalBalance)}
-            </p>
+            </p>{!balanceEvidence.reconciled && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Revisão de caixa necessária: {balanceEvidence.ambiguous.length} pendência(s) ambígua(s).</p>}
           </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-[18px] p-4 shadow-sm border border-gray-200/70 dark:border-slate-700">
@@ -759,7 +762,7 @@ function AnalysisContent() {
         </div>
       </div>
     )
-  }, [metrics, metricsLoading, compareContexts, comparisonKey, effectiveContext])
+  }, [metrics, metricsLoading, compareContexts, comparisonKey, effectiveContext, balanceEvidence.reconciled, balanceEvidence.ambiguous.length])
 
   if (loading) return <AnalysisSkeleton />
 
@@ -928,6 +931,7 @@ function AnalysisContent() {
             </div>
           )}
         </div>
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Pendências vencidas: {financialStates.overdue.count} · a pagar {formatCurrency(financialStates.overdue.expense)} · a receber {formatCurrency(financialStates.overdue.income)}. Vencimento não liquida.</p>
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">O gráfico por categoria usa competência, que inclui compras no cartão pendentes; não representa apenas valores quitados.</p>
       </section>
       <details className="group mb-4 rounded-[18px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">

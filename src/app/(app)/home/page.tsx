@@ -66,7 +66,7 @@ import {
   isStandalonePendingReceivable,
 } from '@/lib/pendingOperations'
 import { groupLedgerMovements } from '@/lib/ledgerMovementView'
-import { getMonthlyFlow } from '@/lib/financialMetrics'
+import { getMonthlyFlow, getFinancialTransactionState, getAccountBalanceEvidence } from '@/lib/financialMetrics'
 import {
   buildFinancialIntelligence,
   selectFinancialInsights,
@@ -469,11 +469,13 @@ function HomeContent() {
   const monthMovementView = useMemo(() => groupLedgerMovements(monthTransactions).map(({row}) => row), [monthTransactions])
   const recentTransactions = useMemo(() => monthMovementView.slice(0, 4), [monthMovementView])
 
+  const balanceEvidence=useMemo(()=>getAccountBalanceEvidence(localAccountsData,localTransactions,effectiveContext),[localAccountsData,localTransactions,effectiveContext])
   const pendingByAccount = useMemo(() => {
     const result = new Map<string, { income: number; expense: number }>()
 
     for (const tx of monthTransactions) {
-      if (!tx.account_id || tx.status !== 'pending') continue
+      const state=getFinancialTransactionState(tx,{today:todayIso})
+      if (!tx.account_id || !state.pending || state.ambiguousCash || !state.economic || state.cardPurchase) continue
 
       const pendingDate = String(tx.date || '').slice(0, 10)
       if (!pendingDate || pendingDate > todayIso) continue
@@ -1231,7 +1233,7 @@ function HomeContent() {
                   <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-300">
                     Saldo total
                   </span>
-                  {hasSyncFailure ? (
+                  {!balanceEvidence.reconciled ? <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Saldo registrado · {balanceEvidence.ambiguous.length} pendência(s) com efeito de caixa ambíguo. Revise no Extrato antes de conciliar.</p> : hasSyncFailure ? (
                     <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-rose-600 dark:text-rose-400">
                       Falha na confirmação remota · saldo local ({pendingCount || 0} na fila)
                     </p>
@@ -2322,7 +2324,7 @@ function HomeContent() {
                             {acc.name}
                           </p>
                           <p className="mt-0.5 text-[12px] font-medium text-gray-400 dark:text-gray-500">
-                            Saldo previsto
+                            Previsto com pendências até hoje
                           </p>
                         </div>
                       </div>
@@ -2459,7 +2461,7 @@ function HomeContent() {
                   </div>
                 ) : (
                   recentTransactions.map((tx: any, index: number) => {
-                    const isPending = tx.status === "pending";
+                    const isPending = getFinancialTransactionState(tx,{today:todayIso,paidInvoiceIds:new Set(localCreditInvoices.filter(i=>i.status==='paid').map(i=>i.id))}).pending;
                     const isVirtualReserve = Boolean(tx.goal_id);
                     const IconComp = tx.type === "transfer" ? ArrowRightLeft : getDynamicIcon(tx.categories?.icon);
 

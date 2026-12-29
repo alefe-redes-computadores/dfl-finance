@@ -305,6 +305,66 @@ async function auditCertimV(browser, origin, record, out) {
       record('convergence-v:chat:'+name,true)
       await field.waitFor({state:'visible'})
     }
+    // VI: an independent mass, not derived from Certim or reused from the old cases.
+    // Replace only the synthetic stores in the separate disposable browser context.
+    await page.evaluate(async()=>{
+      const uid='00000000-0000-4000-8000-000000000001',now=new Date(),stamp=now.toISOString()
+      const date=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-01'
+      const yesterday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1)
+      const due_date=yesterday.getFullYear()+'-'+String(yesterday.getMonth()+1).padStart(2,'0')+'-'+String(yesterday.getDate()).padStart(2,'0')
+      const base={user_id:uid,context:'dfl',created_at:stamp,updated_at:stamp,sync_status:'synced'}
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('DFLFinanceDB');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(['accounts','categories','transactions'],'readwrite')
+        for(const table of ['accounts','categories','transactions'])tx.objectStore(table).clear()
+        for(const [id,name] of [['aurora','Banco Aurora'],['praca','Caixa Praça']])tx.objectStore('accounts').put({...base,id,name,type:'checking',balance:1000,is_archived:false})
+        for(const [id,name,type] of [['aa','Compras da Empresa','expense'],['bb','Serviços de Maio','expense'],['cc','Manutenção / Oficina','expense'],['dd','Vendas','income']])tx.objectStore('categories').put({...base,id,name,type,icon:'wallet',color:'#0F766E'})
+        for(const [id,type,category_id,account_id,amount,description,status,affects_balance] of [
+          ['vi-a','expense','aa','aurora',470,'Estoque anual','done',true],
+          ['vi-b','expense','bb','aurora',190,'Mensalidade','done',true],
+          ['vi-c','expense','cc','praca',71,'Reparo motor','done',true],
+          ['vi-d','expense','cc','praca',29,'Reparo pneu','done',true],
+          ['vi-p','expense','cc','praca',101,'Reparo pendente VI','pending',true],
+          ['vi-i','income','dd','aurora',950,'Venda Aurora','done',true],
+          ['vi-j','income','dd','praca',250,'Venda praça','done',true]
+        ])tx.objectStore('transactions').put({...base,id,type,category_id,account_id,amount,description,status,date,due_date:status==='pending'?due_date:date,affects_balance})
+        tx.oncomplete=resolve;tx.onerror=reject;tx.onabort=reject
+      });db.close()
+    })
+    await go('/transactions')
+    await page.getByText('Reparo pendente VI',{exact:true}).waitFor()
+    await page.getByText('Pendente vencido',{exact:true}).waitFor()
+    await page.getByText('Revisar saldo',{exact:true}).waitFor()
+    record('convergence-vi:ledger-overdue-ambiguous',true)
+    await go('/home')
+    await page.getByText(/pendência\(s\) com efeito de caixa ambíguo/).waitFor()
+    record('convergence-vi:home-registered-balance-warning',true)
+    await go('/analysis')
+    const states=page.getByRole('region',{name:'Estados financeiros do período'})
+    await states.waitFor()
+    await states.getByText(/Pendências vencidas: 1/).waitFor()
+    const stateText=await states.innerText()
+    assert.match(stateText,/Realizado[^]*1\.200,00[^]*760,00[^]*Pendente[^]*101,00/)
+    assert.match(stateText,/Pendências vencidas: 1/)
+    record('convergence-vi:analysis-overdue-not-realized',true)
+    await page.screenshot({path:path.join(out,'convergence-vi-analysis.jpg'),type:'jpeg',quality:75})
+    await go('/assistant/chat')
+    await field.waitFor()
+    const viCases=[
+      ['fullname-exclusions',`qual maior categoria de despesas em ${period} exceto Compras da Empresa e Serviços de Maio?`,/Maior categoria[^]*Manutenção \/ Oficina[^]*100,00/,/Estoque anual|Mensalidade/],
+      ['correct-fullname-exclusions','na verdade, a menor categoria de despesas',/Menor categoria[^]*Manutenção \/ Oficina[^]*100,00/,/Estoque anual|Mensalidade/],
+      ['description',`quanto gastei em ${period} com descrição "Reparo motor"?`,/71,00[^]*Descrição contém/,/Reparo pneu|Estoque anual/],
+      ['description-and-account',`quanto gastei na conta Caixa Praça em ${period} com descrição "Reparo" pendentes?`,/101,00/,/Estoque anual|Mensalidade/],
+      ['comparison-and-origin',`compare receitas e despesas realizadas em ${period} e mostre a origem das receitas por conta`,/1\.200,00[^]*760,00[^]*Banco Aurora[^]*950,00[^]*Caixa Praça[^]*250,00/,/9\.999,00/],
+      ['balance-evidence','qual meu saldo?',/2\.000,00[^]*efeito de saldo ambíguo/,/saldo confirmado/i]
+    ]
+    for(const [name,q,expected,forbidden] of viCases){
+      const before=await replies.count()
+      await field.fill(q);await field.press('Enter');await replies.nth(before).waitFor()
+      const answer=await replies.nth(before).innerText()
+      assert.match(answer,expected,name);assert.doesNotMatch(answer,forbidden,name)
+      record('convergence-vi:chat:'+name,true)
+    }
     assert.equal(cloud,0)
     await page.screenshot({path:path.join(out,'convergence-v-chat.jpg'),type:'jpeg',quality:75})
     await go('/transactions/new')

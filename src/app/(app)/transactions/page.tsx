@@ -1,6 +1,7 @@
 // src/app/(app)/transactions/page.tsx
 'use client'
 
+import { getFinancialTransactionState } from '@/lib/financialMetrics'
 import { groupLedgerMovements } from '@/lib/ledgerMovementView'
 
 import { normalizeFinancialSearch } from '@/lib/financialSearchNormalization'
@@ -336,7 +337,7 @@ function PendingCard({
 function TransactionItem({ transaction, index, totalItems, hideValues=false }: { transaction: any; index: number; totalItems: number; hideValues?:boolean }) {
   const router = useRouter()
 
-  const isPending = transaction.status === 'pending'
+  const isPending = transaction.financialState?.pending ?? transaction.status === 'pending'
   const amount = safeNum(transaction.amount)
   const IconComp =
     transaction.type === 'transfer'
@@ -352,7 +353,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
   const isTransfer = transaction.type === 'transfer'
   const isVirtualReserve = Boolean(transaction.goal_id)
   const pendingLabel = isPending
-    ? getPendingLabel(transaction)
+    ? transaction.financialState?.overdue ? 'Pendente vencido' : getPendingLabel(transaction)
     : ''
 
   let amountColorClass = 'text-gray-900 dark:text-gray-100'
@@ -481,7 +482,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
             )}
           </div>
 
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-gray-400 dark:text-gray-500">
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] text-gray-400 dark:text-gray-500">
             {isVirtualReserve ? (
               <span className="truncate font-medium text-teal-700/85 dark:text-teal-300/85">
                 Reserva virtual · Sem movimentação de caixa
@@ -498,14 +499,14 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
                       ·
                     </span>
                     <span className="shrink-0 font-medium text-amber-600 dark:text-amber-400">
-                      Pendente
-                    </span>
+                      {transaction.financialState?.overdue ? 'Pendente vencido' : 'Pendente'}
+                    </span>{transaction.financialState?.ambiguousCash && <span className="font-medium text-amber-700 dark:text-amber-300">Revisar saldo</span>}
                   </>
                 )}
               </>
             ) : (
               <span className={isPending ? 'text-amber-600 dark:text-amber-400' : ''}>
-                {isPending ? pendingLabel : typeLabel}
+                {isPending ? pendingLabel : transaction.financialState?.settled && transaction.credit_card_id ? 'Fatura liquidada' : typeLabel}{transaction.financialState?.ambiguousCash && ' · Revisar saldo'}
               </span>
             )}
           </div>
@@ -651,6 +652,9 @@ export default function TransactionsPage() {
     filters: { context: effectiveContext },
   })
 
+  const {data:localInvoices}=useLocalData({table:'credit_invoices' as any,filters:{context:effectiveContext}})
+  const paidInvoiceIds=useMemo(()=>new Set<string>((localInvoices||[]).filter((i:any)=>i.status==='paid').map((i:any)=>String(i.id))),[localInvoices])
+
   // ✅ useMemo para consolidar dados
   const filterCategoryType =
     quickFilter === 'income'
@@ -787,6 +791,7 @@ export default function TransactionsPage() {
 
       return {
         ...tx,
+        financialState:getFinancialTransactionState(tx,{today:todayIso,paidInvoiceIds}),
         categories: category
           ? {
               name: category.name,
@@ -805,7 +810,7 @@ export default function TransactionsPage() {
   }, [
     transactions,
     categoryById,
-    accountById,
+    accountById, paidInvoiceIds, todayIso,
   ])
 
   const debtPaymentsById = useMemo(
@@ -884,7 +889,7 @@ export default function TransactionsPage() {
     if (quickFilter === 'transfer' && t.type !== 'transfer') return false
     if (
       quickFilter === 'pending' &&
-      t.status !== 'pending'
+      !(t.financialState?.pending ?? t.status === 'pending')
     ) {
       return false
     }
@@ -914,7 +919,7 @@ export default function TransactionsPage() {
       }
     }
 
-    if (advFilters.status !== 'all' && t.status !== advFilters.status) return false
+    if (advFilters.status !== 'all' && (t.financialState?.pending ? 'pending' : t.financialState?.settled ? 'done' : t.status) !== advFilters.status) return false
     if (advFilters.accountId && t.account_id !== advFilters.accountId) return false
     if (effectiveCategoryFilter && t.category_id !== effectiveCategoryFilter) return false
     if (advFilters.minAmount && safeNum(t.amount) < safeNum(advFilters.minAmount)) return false
@@ -977,7 +982,7 @@ export default function TransactionsPage() {
         tx.date < startMonth ||
         tx.date > endMonth ||
         tx.date > todayIso ||
-        tx.status !== 'pending'
+        !(tx.financialState?.pending ?? tx.status === 'pending')
       ) {
         return false
       }
@@ -1065,7 +1070,7 @@ export default function TransactionsPage() {
   )
   const pendingTxs = useMemo(
     () => filtered.filter(
-      (tx: any) => tx.status === 'pending'
+      (tx: any) => tx.financialState?.pending ?? tx.status === 'pending'
     ),
     [filtered]
   )

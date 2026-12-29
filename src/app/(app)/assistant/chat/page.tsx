@@ -612,7 +612,7 @@ function AssistantChatContent() {
       if (activeScope.current !== sendScope) return
       const priorRows = await db.chat_history.where('[user_id+session_id]').equals([user.id,currentSessionId]).toArray()
       const priorTurns = priorRows.filter(message => message.role === 'user' && message.user_id === user.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content)
-      const query = replayCertimContinuation(userMessage, priorTurns)
+      const query = replayCertimContinuation(userMessage, priorTurns, new Date(), [...(categories.data||[]),...(accounts.data||[])])
       const intentGuard = detectLocalFinancialIntentGuard(query, (categories.data || []) as any[])
       const localQuestion = intentGuard.isCompound || intentGuard.wantsProjection
         ? null
