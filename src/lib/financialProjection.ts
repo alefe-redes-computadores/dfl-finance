@@ -37,7 +37,7 @@ export function buildMonthlyCashProjection(input: BuildFinancialIntelligenceInpu
   let balance = accounts.reduce((sum, a) => sum + Math.round((Number(a.balance) || 0) * 100), 0) / 100
   const incomeFactor = scenario === 'optimistic' ? 1.1 : scenario === 'pessimistic' ? .9 : 1
   const expenseFactor = scenario === 'optimistic' ? .9 : scenario === 'pessimistic' ? 1.1 : 1
-  const points = [{month: today, label: 'Hoje', income: 0, expense: 0, balance, knownIncome: 0, knownExpense: 0}]
+  const points = [{month: today, label: 'Hoje', openingBalance: balance, income: 0, expense: 0, balance, knownIncome: 0, knownExpense: 0, estimatedIncome: 0, estimatedExpense: 0}]
   for (let offset = 0; offset <= Math.max(0, Math.min(12, months)); offset++) {
     const start = offset === 0 ? now : new Date(now.getFullYear(), now.getMonth() + offset, 1, 12)
     const end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 12)
@@ -47,13 +47,26 @@ export function buildMonthlyCashProjection(input: BuildFinancialIntelligenceInpu
     // Today is already represented in the saved account balances; estimate only its remaining days.
     const share = offset === 0 ? (days - 1) / days : 1
     const result = projectKnownAndEstimatedCash(balance, entries, basis.dailyIncome * incomeFactor * share, basis.dailyExpense * expenseFactor * share, days, start)
-    balance = result.points[result.points.length - 1].balance
+    const openingCents = Math.round(balance * 100)
+    const knownIncomeCents = Math.round(result.knownIncome * 100)
+    const knownExpenseCents = Math.round(result.knownExpense * 100)
+    const estIncomeCents = Math.round(result.estimatedIncome * 100)
+    const estExpenseCents = Math.round(result.estimatedExpense * 100)
+    const incomeCents = knownIncomeCents + estIncomeCents
+    const expenseCents = knownExpenseCents + estExpenseCents
+    const closingCents = openingCents + incomeCents - expenseCents
+    balance = closingCents / 100
     points.push({
       month: endIso.slice(0, 7),
       label: offset === 0 ? 'Fim do mês' : end.toLocaleDateString('pt-BR', {month:'short', year:'2-digit'}),
-      income: Math.round((result.knownIncome + result.estimatedIncome) * 100) / 100,
-      expense: Math.round((result.knownExpense + result.estimatedExpense) * 100) / 100,
-      balance, knownIncome: result.knownIncome, knownExpense: result.knownExpense,
+      openingBalance: openingCents / 100,
+      income: incomeCents / 100,
+      expense: expenseCents / 100,
+      balance,
+      knownIncome: knownIncomeCents / 100,
+      knownExpense: knownExpenseCents / 100,
+      estimatedIncome: estIncomeCents / 100,
+      estimatedExpense: estExpenseCents / 100,
     })
   }
   return {points, confidence: basis.confidence, sampleSize: basis.sampleSize, accountCount: accounts.length, scenarioHasResidual: basis.dailyIncome > 0 || basis.dailyExpense > 0, warnings: commitments.warnings}

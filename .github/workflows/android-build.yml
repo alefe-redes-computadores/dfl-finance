@@ -2,6 +2,20 @@ name: DFL Finance Android
 
 on:
   workflow_dispatch:
+    inputs:
+      target_env:
+        description: 'Destino da compilacao Android (hml isolado ou production para instalacao real autorizada)'
+        required: false
+        default: 'hml'
+        type: choice
+        options:
+          - hml
+          - production
+      confirm_real_install:
+        description: 'Para target_env=production fora da main, digite exatamente: SIM_ATUALIZAR_APP_REAL'
+        required: false
+        default: ''
+        type: string
   push:
     branches:
       - main
@@ -12,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dfl-finance-android-${{ github.ref }}
+  group: dfl-finance-android-${{ github.ref }}-${{ inputs.target_env || 'default' }}
   cancel-in-progress: true
 
 jobs:
@@ -27,25 +41,42 @@ jobs:
     timeout-minutes: 30
 
     env:
-      NEXT_PUBLIC_DFL_SERVER_ORIGIN: ${{ github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && 'https://dfl-finance-hml.vercel.app' || 'https://dfl-finance.vercel.app' }}
-      NEXT_PUBLIC_APP_ENV: ${{ github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && 'hml' || 'production' }}
+      NEXT_PUBLIC_DFL_SERVER_ORIGIN: ${{ (github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && !(inputs.target_env == 'production' && inputs.confirm_real_install == 'SIM_ATUALIZAR_APP_REAL')) && 'https://dfl-finance-hml.vercel.app' || 'https://dfl-finance.vercel.app' }}
+      NEXT_PUBLIC_APP_ENV: ${{ (github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && !(inputs.target_env == 'production' && inputs.confirm_real_install == 'SIM_ATUALIZAR_APP_REAL')) && 'hml' || 'production' }}
       NEXT_PUBLIC_COMMIT_SHA: ${{ github.sha }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Guard explicit real-install dispatch target
+        if: github.event_name == 'workflow_dispatch' && inputs.target_env == 'production' && github.ref != 'refs/heads/main'
+        run: |
+          set -Eeuo pipefail
+          test "${{ inputs.confirm_real_install }}" = "SIM_ATUALIZAR_APP_REAL" || {
+            echo "Confirmacao explicita ausente para build production fora da main."
+            exit 1
+          }
+          test "$NEXT_PUBLIC_APP_ENV" = "production"
+          test "$NEXT_PUBLIC_DFL_SERVER_ORIGIN" = "https://dfl-finance.vercel.app"
+          echo "PROD_REAL_INSTALL_GUARD: PASS (nenhuma release publica sera criada fora da main)"
+
       - name: Configure existing production-target builds
-        if: github.ref != 'refs/heads/finance/gold-360-evolution-20261224'
+        if: env.NEXT_PUBLIC_APP_ENV != 'hml'
         env:
           CONFIGURED_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           CONFIGURED_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
         run: |
           set -Eeuo pipefail
+          test -n "$CONFIGURED_URL" || { echo 'Production Supabase URL missing'; exit 1; }
+          test -n "$CONFIGURED_ANON_KEY" || { echo 'Production Supabase anon key missing'; exit 1; }
+          test "$CONFIGURED_URL" != 'https://lsjlbssmasghzrbfnlkl.supabase.co' || {
+            echo 'HML Supabase URL forbidden in production build'; exit 1;
+          }
           printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$CONFIGURED_URL" "$CONFIGURED_ANON_KEY" >> "$GITHUB_ENV"
 
       - name: Isolate HML Android target before any build
-        if: github.ref == 'refs/heads/finance/gold-360-evolution-20261224'
+        if: env.NEXT_PUBLIC_APP_ENV == 'hml'
         env:
           HML_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_HML_URL }}
           HML_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_HML_ANON_KEY }}
@@ -827,6 +858,15 @@ jobs:
                       seen.update(origin for origin in expected_origins if origin in data)
               require(seen == set(expected_origins), "HML origin absent in compiled APK payload")
               print("HML signed APK payload isolation: PASS", flush=True)
+          else:
+              forbidden_hml = (b"lsjlbssmasghzrbfnlkl.supabase.co", b"https://dfl-finance-hml.vercel.app")
+              with zipfile.ZipFile(apk) as archive:
+                  for name in archive.namelist():
+                      if not name.startswith("assets/public/") or not name.endswith((".js", ".html", ".json")):
+                          continue
+                      data = archive.read(name)
+                      require(not any(origin in data for origin in forbidden_hml), "HML origin in production APK payload")
+              print("Production signed APK payload isolation (no HML origins): PASS", flush=True)
           require(code is not None and code.isdecimal() and code == os.environ["GITHUB_RUN_NUMBER"],
                   "VersionCode differs from CI run number")
           resources = invoke("aapt2 compiled resource table", [
@@ -860,7 +900,7 @@ jobs:
       - name: Upload signed APK evidence
         uses: actions/upload-artifact@v4
         with:
-          name: DFL-Finance-APK-Evidence
+          name: ${{ env.NEXT_PUBLIC_APP_ENV == 'hml' && 'DFL-Finance-APK-Evidence-HML' || (github.ref == 'refs/heads/main' && 'DFL-Finance-APK-Evidence' || 'DFL-Finance-APK-Evidence-PROD-REAL') }}
           path: apk-evidence/manifest.json
           if-no-files-found: error
           retention-days: 14
@@ -868,7 +908,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DFL-Finance-App
+          name: ${{ env.NEXT_PUBLIC_APP_ENV == 'hml' && 'DFL-Finance-App-HML' || (github.ref == 'refs/heads/main' && 'DFL-Finance-App' || 'DFL-Finance-App-PROD-REAL') }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -876,7 +916,7 @@ jobs:
       - name: Upload mobile web bundle
         uses: actions/upload-artifact@v4
         with:
-          name: dfl-finance-mobile-web
+          name: ${{ env.NEXT_PUBLIC_APP_ENV == 'hml' && 'dfl-finance-mobile-web-hml' || 'dfl-finance-mobile-web' }}
           path: out/
           if-no-files-found: error
           retention-days: 1

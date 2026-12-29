@@ -655,9 +655,71 @@ function HomeContent() {
     }
   }, [localTransactions, cards, debtsList, todayIso])
 
+  const knownCommitments = useMemo(
+    () =>
+      resolveKnownCommitments(
+        effectiveContext,
+        localTransactions,
+        {
+          creditCards: localCards,
+          creditInvoices: localCreditInvoices,
+          debts: localDebts,
+          loans: localLoans,
+          financings: localFinancings,
+          subscriptions: localSubscriptions,
+        },
+        currentDate
+      ),
+    [
+      effectiveContext,
+      localTransactions,
+      localCards,
+      localCreditInvoices,
+      localDebts,
+      localLoans,
+      localFinancings,
+      localSubscriptions,
+      currentDate,
+    ]
+  )
+
+  const canonicalOverdueCount = useMemo(
+    () =>
+      Math.max(
+        pendings.overdueCount,
+        knownCommitments.entries.filter((e) => e.direction === 'expense' && e.overdue).length
+      ),
+    [pendings.overdueCount, knownCommitments]
+  )
+
+  const futureObligationsTotal = useMemo(
+    () =>
+      knownCommitments.entries
+        .filter((e) => e.direction === 'expense' && e.date > todayIso)
+        .reduce((sum, e) => sum + e.amount, 0),
+    [knownCommitments, todayIso]
+  )
+
   const inboxSummary = useMemo(
-    () => homeInboxSummary(pendings.actionableCount, pendings.reviewCount, typeof pendingCount === 'number' ? pendingCount : 0),
-    [pendings.actionableCount, pendings.reviewCount, pendingCount]
+    () =>
+      homeInboxSummary(
+        pendings.actionableCount,
+        pendings.reviewCount,
+        typeof pendingCount === 'number' ? pendingCount : 0,
+        {
+          overdueCount: canonicalOverdueCount,
+          openInvoiceTotal: pendings.faturas,
+          upcomingObligationsTotal: futureObligationsTotal,
+        }
+      ),
+    [
+      pendings.actionableCount,
+      pendings.reviewCount,
+      pendings.faturas,
+      pendingCount,
+      canonicalOverdueCount,
+      futureObligationsTotal,
+    ]
   )
 
   const homePriorityAlerts = useMemo(() => {
@@ -1129,8 +1191,6 @@ function HomeContent() {
       ),
     [accounts]
   )
-
-  const knownCommitments = useMemo(() => resolveKnownCommitments(effectiveContext, localTransactions, {creditCards:localCards, creditInvoices:localCreditInvoices, debts:localDebts, loans:localLoans, financings:localFinancings, subscriptions:localSubscriptions}, currentDate), [effectiveContext,localTransactions,localCards,localCreditInvoices,localDebts,localLoans,localFinancings,localSubscriptions,currentDate])
 
   const operationalCommitted = useMemo(() => knownCommitments.entries.filter(e => e.direction === 'expense' && e.date <= todayIso).reduce((sum,e) => sum + e.amount,0), [knownCommitments,todayIso])
 
@@ -1640,14 +1700,18 @@ function HomeContent() {
                     {hasPriorities ? 'O que precisa de você' : 'Seu financeiro agora'}
                   </h3>
 
-                  {pendings.actionableCount > 0 && (
-                    <p className="mt-1 text-[10.5px] font-medium text-gray-400 dark:text-gray-500">
-                      {pendings.overdueCount > 0
-                        ? `${pendings.overdueCount} atrasada${pendings.overdueCount === 1 ? '' : 's'}`
-                        : 'Nada atrasado'}
+                  {(pendings.actionableCount > 0 || canonicalOverdueCount > 0 || futureObligationsTotal > 0) && (
+                    <p className="mt-1 text-[10.5px] font-medium text-gray-500 dark:text-gray-400">
+                      {canonicalOverdueCount > 0
+                        ? `${canonicalOverdueCount} vencida${canonicalOverdueCount === 1 ? '' : 's'}`
+                        : 'Sem atrasos hoje'}
 
                       {pendings.dueTodayCount > 0
                         ? ` • ${pendings.dueTodayCount} para hoje`
+                        : ''}
+
+                      {canonicalOverdueCount === 0 && pendings.dueTodayCount === 0 && futureObligationsTotal > 0
+                        ? ' • Compromissos futuros em aberto'
                         : ''}
                     </p>
                   )}
@@ -1657,7 +1721,7 @@ function HomeContent() {
                   <div role="status" aria-label={`${homePriorityAlerts.length} prioridades identificadas`} className="flex h-8 min-w-8 items-center justify-center rounded-full bg-orange-50 px-2 text-[11px] font-bold text-orange-500 dark:bg-orange-500/10 dark:text-orange-400">
                     {homePriorityAlerts.length}
                   </div>
-                ) : hasPendingItems ? (
+                ) : hasPendingItems || canonicalOverdueCount > 0 || futureObligationsTotal > 0 ? (
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-50 text-amber-500 dark:bg-amber-500/10 dark:text-amber-400">
                     <Clock size={15} />
                   </div>
@@ -1674,11 +1738,11 @@ function HomeContent() {
                   onClick={() => router.push('/accounts')}
                   aria-label={hideBalance
                     ? 'Ver contas. Valor operacional oculto'
-                    : `Ver contas. Disponível operacional: ${formatCurrency(operationalAvailable)}`}
+                    : `Ver contas. Disponível hoje: ${formatCurrency(operationalAvailable)}`}
                   className="min-w-0 rounded-[17px] bg-teal-50/70 p-3 text-left transition active:scale-[0.985] dark:bg-teal-500/10"
                 >
                   <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-teal-700/70 dark:text-teal-400/70">
-                    Disponível operacional
+                    Disponível hoje
                   </p>
                   <p className={`mt-1 break-words text-[clamp(0.82rem,3.5vw,0.94rem)] font-bold leading-tight tabular-nums ${
                     operationalAvailable < 0
@@ -1689,8 +1753,8 @@ function HomeContent() {
                   </p>
                   <p className="mt-1 text-[9.5px] leading-4 text-teal-700/60 dark:text-teal-400/60">
                     {operationalAvailable < 0
-                      ? 'Compromissos imediatos superam o saldo disponível'
-                      : 'Saldo menos compromissos imediatos'}
+                      ? 'Vencidos e de hoje superam o saldo'
+                      : 'Saldo menos vencidos e de hoje'}
                   </p>
                 </button>
 
@@ -1703,7 +1767,7 @@ function HomeContent() {
                   <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-violet-700/70 dark:text-violet-400/70">
                     Inbox financeira
                   </p>
-                  <p className="mt-1 truncate text-[15px] font-bold text-violet-800 dark:text-violet-300">
+                  <p className="mt-1 break-words text-[13.5px] font-bold leading-tight text-violet-800 dark:text-violet-300">
                     {inboxSummary.title}
                   </p>
                   <p className="mt-1 text-[9.5px] leading-4 text-violet-700/60 dark:text-violet-400/60">
@@ -1734,26 +1798,33 @@ function HomeContent() {
                     className="space-y-2 rounded-xl bg-gray-50 px-3 py-3 text-xs dark:bg-slate-800/70"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-gray-500 dark:text-gray-400">Saldo das contas</span>
+                      <span className="text-gray-500 dark:text-gray-400">Saldo das contas (caixa)</span>
                       <strong className="tabular-nums text-gray-800 dark:text-gray-100">
                         {hideBalance ? '••••' : formatCurrency(totalAccountsBalance)}
                       </strong>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-gray-500 dark:text-gray-400">Compromissos imediatos</span>
+                      <span className="text-gray-500 dark:text-gray-400">Compromissos vencidos e de hoje</span>
                       <strong className="tabular-nums text-gray-800 dark:text-gray-100">
                         {hideBalance ? '••••' : formatCurrency(operationalCommitted)}
                       </strong>
                     </div>
                     <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-2 dark:border-slate-700">
-                      <span className="font-bold text-gray-700 dark:text-gray-200">Disponível operacional</span>
+                      <span className="font-bold text-gray-700 dark:text-gray-200">Disponível operacional hoje</span>
                       <strong className="tabular-nums text-teal-700 dark:text-teal-300">
                         {hideBalance ? '••••' : formatCurrency(operationalAvailable)}
                       </strong>
                     </div>
+                    {futureObligationsTotal > 0 && (
+                      <div className="flex items-center justify-between gap-3 border-t border-dashed border-gray-200 pt-2 dark:border-slate-700">
+                        <span className="text-gray-500 dark:text-gray-400">Faturas e obrigações futuras</span>
+                        <strong className="tabular-nums text-amber-700 dark:text-amber-300">
+                          {hideBalance ? '••••' : formatCurrency(futureObligationsTotal)}
+                        </strong>
+                      </div>
+                    )}
                     <p className="leading-relaxed text-gray-500 dark:text-gray-400">
-                      Considera o saldo das contas e os compromissos imediatos identificados.
-                      Receitas previstas não aumentam o disponível antes de serem recebidas.
+                      Caixa vs. competência: compras no cartão entram na fatura do ciclo e só saem do disponível quando a fatura vence ou é paga. Receitas previstas não aumentam o disponível antes do recebimento.
                     </p>
                     <p
                       role="status"
@@ -1989,12 +2060,34 @@ function HomeContent() {
 
               {!hasPriorities && !hasPendingItems && (
                 <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-700/60">
-                  <div className="flex items-center gap-2 rounded-[16px] bg-emerald-50/60 px-3 py-3 dark:bg-emerald-500/5">
-                    <Check size={15} className="shrink-0 text-emerald-500" />
-                    <p className="text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                      {typeof pendingCount === 'number' && pendingCount > 0
-                        ? `Sem prioridades vencendo. Há ${pendingCount} ${pendingCount === 1 ? 'registro local aguardando revisão ou confirmação' : 'registros locais aguardando revisão ou confirmação'}.`
-                        : 'Tudo em dia. Nenhuma prioridade financeira aberta.'}
+                  <div className={`flex items-center gap-2 rounded-[16px] px-3 py-3 ${
+                    canonicalOverdueCount > 0
+                      ? 'bg-orange-50/70 dark:bg-orange-500/10'
+                      : futureObligationsTotal > 0
+                        ? 'bg-amber-50/60 dark:bg-amber-500/10'
+                        : 'bg-emerald-50/60 dark:bg-emerald-500/5'
+                  }`}>
+                    {canonicalOverdueCount > 0 || futureObligationsTotal > 0 ? (
+                      <Clock size={15} className={`shrink-0 ${canonicalOverdueCount > 0 ? 'text-orange-500' : 'text-amber-500'}`} />
+                    ) : (
+                      <Check size={15} className="shrink-0 text-emerald-500" />
+                    )}
+                    <p className={`text-[12px] font-medium ${
+                      canonicalOverdueCount > 0
+                        ? 'text-orange-800 dark:text-orange-300'
+                        : futureObligationsTotal > 0
+                          ? 'text-amber-800 dark:text-amber-300'
+                          : 'text-emerald-700 dark:text-emerald-400'
+                    }`}>
+                      {canonicalOverdueCount > 0
+                        ? canonicalOverdueCount === 1
+                          ? 'Há 1 obrigação vencida neste contexto. Revise suas contas e faturas.'
+                          : `Há ${canonicalOverdueCount} obrigações vencidas neste contexto. Revise suas contas e faturas.`
+                        : typeof pendingCount === 'number' && pendingCount > 0
+                          ? `Sem prioridades vencendo. Há ${pendingCount} ${pendingCount === 1 ? 'registro local aguardando revisão ou confirmação' : 'registros locais aguardando revisão ou confirmação'}.`
+                          : futureObligationsTotal > 0
+                            ? 'Sem atrasos hoje, mas há faturas ou compromissos futuros em aberto.'
+                            : 'Tudo em dia. Nenhuma prioridade financeira aberta.'}
                     </p>
                   </div>
                 </div>
