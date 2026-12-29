@@ -859,14 +859,18 @@ jobs:
               require(seen == set(expected_origins), "HML origin absent in compiled APK payload")
               print("HML signed APK payload isolation: PASS", flush=True)
           else:
-              forbidden_hml = (b"lsjlbssmasghzrbfnlkl.supabase.co", b"https://dfl-finance-hml.vercel.app")
+              require("DFL Finance HML" not in badging, "HML launcher label found in production APK")
+              expected_prod = (b"https://bwggczkzsqcdeayyysmx.supabase.co", b"https://dfl-finance.vercel.app")
+              seen_prod = set()
               with zipfile.ZipFile(apk) as archive:
                   for name in archive.namelist():
                       if not name.startswith("assets/public/") or not name.endswith((".js", ".html", ".json")):
                           continue
                       data = archive.read(name)
-                      require(not any(origin in data for origin in forbidden_hml), "HML origin in production APK payload")
-              print("Production signed APK payload isolation (no HML origins): PASS", flush=True)
+                      require(b'"NEXT_PUBLIC_APP_ENV":"hml"' not in data and b'data-hml-badge' not in data, "HML runtime flag in production APK payload")
+                      seen_prod.update(origin for origin in expected_prod if origin in data)
+              require(seen_prod == set(expected_prod), "Production origin absent in compiled APK payload")
+              print("Production signed APK payload isolation: PASS", flush=True)
           require(code is not None and code.isdecimal() and code == os.environ["GITHUB_RUN_NUMBER"],
                   "VersionCode differs from CI run number")
           resources = invoke("aapt2 compiled resource table", [
