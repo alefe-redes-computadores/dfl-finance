@@ -39,3 +39,22 @@ describe('HML password preview isolation', () => {
     expect(resolveAuthRedirect({hml: true, native: false, origin: preview, supabaseUrl})).toBeNull()
   })
 })
+
+describe('R19 controlled Google certification origin', () => {
+  const preview = 'https://dfl-finance-cert-team.vercel.app'
+  const resolve = (requestOrigin: string, certOrigin?: string, backend = supabaseUrl) =>
+    resolveAuthRedirect({ hml:true, native:false, origin:requestOrigin, supabaseUrl:backend, certificationOrigin:certOrigin })
+  it('returns exclusively to its own authorized certification deployment', () => {
+    expect(resolve(preview, preview)).toBe(preview)
+    expect(resolve(origin, preview)).toBe(origin)
+  })
+  it('rejects all other hosts, invalid URLs and other backends', () => {
+    expect(resolve(preview, '')).toBeNull()
+    expect(resolve(preview + '.example.com', preview)).toBeNull()
+    expect(resolve('https://other-vercel.vercel.app', preview)).toBeNull()
+    expect(resolve(preview, preview, 'https://production.supabase.co')).toBeNull()
+    expect(resolve('http://dfl-finance-cert-team.vercel.app', 'http://dfl-finance-cert-team.vercel.app')).toBeNull()
+    expect(resolve('https://attacker.example.com', 'https://attacker.example.com')).toBeNull()
+    expect(resolve(preview + '/evil', preview + '/evil')).toBeNull()
+  })
+})

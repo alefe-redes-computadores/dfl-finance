@@ -21,8 +21,17 @@ export function resolveAuthRedirect(input: {
   native: boolean
   origin: string
   supabaseUrl?: string
+  certificationOrigin?: string
 }): string | null {
   if (!input.hml) return input.native ? 'dfl://callback' : input.origin
-  if (!isHmlAuthTarget(input.supabaseUrl, input.native, input.origin)) return null
-  return input.native ? 'dfl-hml://callback' : HML_WEB_ORIGIN
+  if (isHmlAuthTarget(input.supabaseUrl, input.native, input.origin)) {
+    return input.native ? 'dfl-hml://callback' : HML_WEB_ORIGIN
+  }
+  // The build stamps this origin only for the isolated certification environment.
+  // Supabase must independently allowlist this exact URL; no wildcard or alias.
+  const certOrigin = input.certificationOrigin ?? process.env.NEXT_PUBLIC_DFL_HML_CERT_ORIGIN
+  if (!input.native && input.supabaseUrl === HML_SUPABASE_ORIGIN &&
+      certOrigin && /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(certOrigin) &&
+      input.origin === certOrigin) return certOrigin
+  return null
 }

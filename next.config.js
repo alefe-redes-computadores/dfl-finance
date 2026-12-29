@@ -165,10 +165,18 @@ const isMobileBuild =
 const nextConfig = {
   reactStrictMode: true,
   // A preview trusts precisely its own Vercel-generated URL, only for the
-  // isolated HML backend. No wildcard hosts, custom aliases, or OAuth changes.
+  // isolated HML backend. No wildcard hosts or custom aliases.
   env: {
     NEXT_PUBLIC_DFL_HML_PREVIEW_ORIGIN:
       process.env.VERCEL_ENV === 'preview' &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://lsjlbssmasghzrbfnlkl.supabase.co' &&
+      /^[a-z0-9-]+\.vercel\.app$/.test(process.env.VERCEL_URL || '')
+        ? `https://${process.env.VERCEL_URL}` : '',
+    // OAuth is opt-in only for the temporary R19 custom environment, never
+    // a generic preview. The unique generated URL must also be allowed in HML Auth.
+    NEXT_PUBLIC_DFL_HML_CERT_ORIGIN:
+      process.env.VERCEL_ENV === 'preview' &&
+      process.env.VERCEL_TARGET_ENV === 'certificacao-r19' &&
       process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://lsjlbssmasghzrbfnlkl.supabase.co' &&
       /^[a-z0-9-]+\.vercel\.app$/.test(process.env.VERCEL_URL || '')
         ? `https://${process.env.VERCEL_URL}` : '',
