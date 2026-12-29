@@ -207,6 +207,8 @@ export async function auditR15Terminal(browser, port, record, out) {
     assert.match(await states.innerText(),/123,45/)
     assert.match(await states.innerText(),/80,00/)
     await page.getByLabel('Valores finais dos cenários').waitFor()
+    await page.getByText('Compromissos conhecidos',{exact:true}).waitFor()
+    await page.getByText('Saídas estimadas adicionais',{exact:true}).waitFor()
     await page.getByText('Distribuição de gastos por competência',{exact:true}).waitFor()
     record('r16:F02/F04:states-and-competence-chart',true)
     assert.equal(await page.getByText('Comparativo PF vs PJ',{exact:true}).count(),0)
@@ -290,6 +292,8 @@ async function auditCertimV(browser, origin, record, out) {
     await field.waitFor()
     const cases=[
       ['r19-postposed-exclusion',`qual categoria teve maior despesa em ${period}, deixando Mercadorias de fora?`,/Maior categoria[^]*Combustível frota[^]*120,00/,/Compra estoque|9\.999,00/],
+      ['r19-shared-exclusion',`quanto gastei em ${period}, deixando Mercadorias de fora, e qual categoria teve maior despesa realizada?`,/200,00[^]*Combustível frota[^]*120,00/,/Compra estoque|300,00|9\.999,00/],
+      ['r19-leading-exclusion',`Deixando Mercadorias de fora, quanto gastei em ${period} e qual categoria teve maior despesa realizada?`,/200,00[^]*Combustível frota[^]*120,00/,/Compra estoque|300,00|9\.999,00/],
       ['r19-compound-filter',`quanto gastei com Mercadorias e quanto gastei com Combustível em ${period}?`,/300,00[^]*120,00/,/Hospedagem|9\.999,00/],
       ['r19-prefix',`quanto gastei com descrição começando com Compra em ${period}?`,/300,00/,/Hospedagem|Abastecimento/],
       ['rank-exclusion',`qual categoria teve maior despesa em ${period} excluindo Mercadorias?`,/Maior categoria[^]*Combustível frota[^]*120,00/,/Compra estoque|9\.999,00/],

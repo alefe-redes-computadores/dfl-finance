@@ -81,6 +81,10 @@ export function buildAnalysisCashSeries(input: BuildFinancialIntelligenceInput, 
   return {
     projections: realistic.points.map((point, index) => ({
       name: point.label,
+      knownIncome: point.knownIncome,
+      knownExpense: point.knownExpense,
+      estimatedIncome: point.estimatedIncome,
+      estimatedExpense: point.estimatedExpense,
       realista: point.balance,
       otimista: optimistic.points[index].balance,
       pessimista: pessimistic.points[index].balance,

@@ -22,6 +22,10 @@ interface ProjectionData {
   otimista: number
   realista: number
   pessimista: number
+  knownIncome: number
+  knownExpense: number
+  estimatedIncome: number
+  estimatedExpense: number
 }
 
 interface ProjectionChartProps {
@@ -35,8 +39,8 @@ function formatCurrency(val: number) {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(val)
 }
 
@@ -72,7 +76,12 @@ function ProjectionChartComponent({
 
   const initial = safeData[0].realista
   const final = safeData[safeData.length - 1].realista
-  const projectedFlow = final - initial
+  const bridge = safeData.reduce((total, point) => ({
+    knownIncome: total.knownIncome + Math.round(point.knownIncome * 100),
+    knownExpense: total.knownExpense + Math.round(point.knownExpense * 100),
+    estimatedIncome: total.estimatedIncome + Math.round(point.estimatedIncome * 100),
+    estimatedExpense: total.estimatedExpense + Math.round(point.estimatedExpense * 100),
+  }), { knownIncome: 0, knownExpense: 0, estimatedIncome: 0, estimatedExpense: 0 })
   const identical = safeData.every(point => Math.round(point.otimista * 100) === Math.round(point.realista * 100) && Math.round(point.pessimista * 100) === Math.round(point.realista * 100))
 
   const CustomTooltip = ({ active, payload, label }: TooltipProps<number, string>) => {
@@ -114,7 +123,17 @@ function ProjectionChartComponent({
         </p>
         <dl className="mt-4 grid gap-2 rounded-2xl bg-[#F7F6F2] p-3 dark:bg-[#0E151B]">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2"><dt className="text-xs text-gray-500 dark:text-gray-400">Saldo atual</dt><dd className="text-sm font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(initial)}</dd></div>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-2"><dt className="text-xs text-gray-500 dark:text-gray-400">Fluxo líquido estimado</dt><dd className={`text-sm font-semibold ${projectedFlow >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>{projectedFlow > 0 ? '+' : ''}{formatCurrency(projectedFlow)}</dd></div>
+          {([
+            ['Recebíveis conhecidos', bridge.knownIncome],
+            ['Compromissos conhecidos', -bridge.knownExpense],
+            ['Entradas estimadas adicionais', bridge.estimatedIncome],
+            ['Saídas estimadas adicionais', -bridge.estimatedExpense],
+          ] as const).map(([label, cents]) => (
+            <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <dt className="text-xs text-gray-500 dark:text-gray-400">{label}</dt>
+              <dd className="text-sm font-semibold tabular-nums">{cents > 0 ? '+' : ''}{formatCurrency(cents / 100)}</dd>
+            </div>
+          ))}
           <div className="flex flex-wrap items-baseline justify-between gap-x-2 border-t border-gray-200 pt-2 dark:border-white/10"><dt className="text-xs font-medium text-gray-600 dark:text-gray-300">Saldo final · cenário realista</dt><dd className="text-sm font-semibold text-blue-600 dark:text-blue-300">{formatCurrency(final)}</dd></div>
         </dl>
       </div>

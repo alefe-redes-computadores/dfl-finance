@@ -39,3 +39,28 @@ test('um identificador pago fora do cartão/contexto não liquida a compra',()=>
  const foreign={id:'wrong',context:'dfl',credit_card_id:'company-card',status:'paid',due_date:'2026-12-17'}
  expect(getFinancialTransactionState(tx,{today:'2026-12-29',invoices:[foreign],paidInvoiceIds:new Set(['wrong'])})).toMatchObject({settled:false,pending:true,overdue:true})
 })
+
+// Independent browser reproduction on authenticated 805e78d: two paid expenses
+// in December (100 Insumos and 60 Serviços); a global exclusion must constrain
+// both the aggregate and the rank, regardless of the clause position.
+describe('R19 – exclusão composta observada no HML real',()=>{
+ const categories=[{id:'i',name:'Insumos',type:'expense',context:'dfl'},{id:'s',name:'Serviços',type:'expense',context:'dfl'}]
+ const transactions=[{id:'i1',category_id:'i',description:'R19-HML Insumos lote A',amount:100},{id:'s1',category_id:'s',description:'R19-HML Serviços lote B',amount:60}].map(t=>({...t,context:'dfl',type:'expense',date:'2026-12-29',status:'done',affects_balance:true}))
+ const data={context:'dfl' as const,categories,transactions,reference}
+ test.each([
+  'Quanto gastei em dezembro, deixando Insumos de fora, e qual categoria teve a maior despesa realizada?',
+  'Deixando Insumos de fora, quanto gastei em dezembro e qual categoria teve a maior despesa realizada?',
+  'Quanto gastei em dezembro sem Insumos e qual a maior categoria de despesas?',
+ ])('não reinclui a entidade em outra operação: %s',q=>{
+  const r=solveCertimLocalFallback(q,data)!
+  expect(r.title).toContain('múltiplos temas')
+  expect(r.sourceItems?.map(x=>x.id)).toEqual(['s1','s1'])
+  expect(r.lines.join(' ')).toContain('Serviços · R$ 60,00')
+  expect(r.lines.join(' ')).not.toContain('R$ 100,00')
+ })
+ test('exclusão desconhecida não libera a segunda operação',()=>{
+  const r=solveCertimLocalFallback('Deixando Categoria inexistente de fora, quanto gastei em dezembro e qual categoria teve maior despesa?',data)!
+  expect(r.sourceItems||[]).toHaveLength(0)
+  expect(r.lines.join(' ')).not.toContain('R$ 100,00')
+ })
+})

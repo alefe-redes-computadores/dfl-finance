@@ -68,6 +68,10 @@ export interface DashboardMetrics {
     otimista: number
     realista: number
     pessimista: number
+    knownIncome: number
+    knownExpense: number
+    estimatedIncome: number
+    estimatedExpense: number
   }[]
   dailyProjection: {
     projection_date: string
