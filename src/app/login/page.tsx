@@ -10,7 +10,7 @@ import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { useNativeAuth } from '@/contexts/NativeAuthContext'
 import { HmlEnvironmentBadge, isHmlRuntime } from '@/components/HmlEnvironmentBadge'
-import { isHmlAuthTarget, resolveAuthRedirect } from '@/lib/hmlAuthRedirect'
+import { isHmlPasswordAuthTarget, resolveAuthRedirect } from '@/lib/hmlAuthRedirect'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -29,7 +29,7 @@ export default function LoginPage() {
     setError('')
 
     try {
-      if (hml && !isHmlAuthTarget(process.env.NEXT_PUBLIC_SUPABASE_URL, Capacitor.isNativePlatform(), window.location.origin)) {
+      if (hml && !isHmlPasswordAuthTarget(process.env.NEXT_PUBLIC_SUPABASE_URL, Capacitor.isNativePlatform(), window.location.origin)) {
         setError('Ambiente de autenticação HML inválido.')
         return
       }

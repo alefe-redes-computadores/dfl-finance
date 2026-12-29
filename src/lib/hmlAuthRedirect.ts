@@ -5,6 +5,17 @@ export function isHmlAuthTarget(supabaseUrl: string | undefined, native: boolean
   return supabaseUrl === HML_SUPABASE_ORIGIN && (native || origin === HML_WEB_ORIGIN)
 }
 
+// Password sign-in needs no redirect. A protected Vercel preview may use only
+// its own build-time origin; OAuth remains restricted to the official callback.
+export function isHmlPasswordAuthTarget(
+  supabaseUrl: string | undefined, native: boolean, origin: string,
+  previewOrigin = process.env.NEXT_PUBLIC_DFL_HML_PREVIEW_ORIGIN,
+): boolean {
+  if (isHmlAuthTarget(supabaseUrl, native, origin)) return true
+  return supabaseUrl === HML_SUPABASE_ORIGIN && !native &&
+    Boolean(previewOrigin && /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(previewOrigin) && origin === previewOrigin)
+}
+
 export function resolveAuthRedirect(input: {
   hml: boolean
   native: boolean
