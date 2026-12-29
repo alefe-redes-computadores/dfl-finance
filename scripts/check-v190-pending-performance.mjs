@@ -58,7 +58,8 @@ test('Valores considerados',()=>{
   assert.ok(region.includes('advFilters.maxAmount,'))
 })
 test('Pendencias continuam limitadas ao dia',()=>{
-  assert.ok(region.includes('tx.date > todayIso'))
+  assert.ok(region.includes('(tx.financialState?.dueDate || tx.date) > todayIso'))
+  assert.ok(region.includes('!isInboxCandidate(tx)'))
 })
 test('Transferencias preservadas',()=>{
   assert.ok(checksLedgerMovementView(source))
