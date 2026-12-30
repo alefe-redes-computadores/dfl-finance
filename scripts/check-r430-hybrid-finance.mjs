@@ -53,6 +53,8 @@ const engine = transpile(path, name => {
   if (name === '@/lib/financialMetrics') { checks++; return metrics }
   if (name === '@/lib/cardOperations') { checks++; return { getCardLimitSnapshot: () => ({ currentInvoiceAmount: 0, committedLimit: 0, availableLimit: 0, futureExposure: 0 }) } }
   if (name === '@/lib/financialProjection') return loadReal('src/lib/financialProjection')
+  if (name === '@/lib/financialCommitments') return loadReal('src/lib/financialCommitments')
+  if (name === '@/lib/financialForecast') return loadReal('src/lib/financialForecast')
   if (name === '@/lib/transactionCategoryOperations') return loadReal('src/lib/transactionCategoryOperations')
   if (name === '@/lib/financialScopedQuestions') return loadReal('src/lib/financialScopedQuestions')
   if (name === '@/lib/financialQuestion360') return loadReal('src/lib/financialQuestion360')
