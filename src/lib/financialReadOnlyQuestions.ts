@@ -529,9 +529,11 @@ function scanCertimPeriods(input:string,ref:Date) {
 /** Bind demonstrative months to the preceding explicit clause, not today's calendar.
  * Protected entity names and descriptions have already been removed/masked;
  * a standalone demonstrative still means the current month. */
+const COMPOUND_CLAUSE_HEAD = String.raw`(?:qual|quanto|quais|onde|mostre|me diga|compare|calcule|gastei|recebi|ganhei|(?:a )?origem|(?:(?:a|o) )?(?:maior|menor)(?=\s+(?:categoria|despesa|gasto|lancamento|receita)s?\b))\b`
+const COMPOUND_CLAUSE_SEPARATOR = new RegExp(`\\s+(?:e|tambem|alem disso|bem como)\\s+(?=${COMPOUND_CLAUSE_HEAD})|[;?]\\s*`, 'g')
+
 function resolveCompoundMonthReferences(input:string, ref:Date) {
-  const separator = /\s+(?:e|tambem|alem disso|bem como)\s+(?=(?:qual|quanto|quais|mostre|me diga|compare|calcule|gastei|recebi|ganhei|(?:a )?origem)\b)|[;?]\s*/g
-  const clauses=input.split(new RegExp('('+separator.source+')','g'))
+  const clauses=input.split(new RegExp('('+COMPOUND_CLAUSE_SEPARATOR.source+')','g'))
   let antecedent:string|undefined
   return clauses.map((clause,index)=>{
     if(index%2)return clause
@@ -585,7 +587,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
     // do not accidentally attach one operand's filter to another operand.
     const parts=fullNames.masked.split(/(".*?"|“.*?”|'.*?')/g)
     const safe=parts.map((part,i)=>i%2?'certimquote'+i+'token':part).join('')
-    const clauses=safe.split(/\s+(?:e|tambem|alem disso|bem como)\s+(?=(?:qual|quanto|quais|mostre|me diga|compare|calcule|gastei|recebi|ganhei|(?:a )?origem)\b)|[;?]\s*/).filter(Boolean)
+    const clauses=safe.split(COMPOUND_CLAUSE_SEPARATOR).filter(Boolean)
     if(clauses.length>1){
       const periods=scanCertimPeriods(extractDescription(safe).input,ref)
       const shared=periods.length===1?periods[0].token:''
@@ -608,7 +610,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   const guarded=/\b(?:saldo|faturas?|cart(?:ao|oes)|projec\w*|previs\w*|a receber)\b/.test(input)
   // Split only before a new financial question, never inside a category name,
   // date range or comparison operand.
-  const clauses=input.split(/\s+(?:e|tambem|alem disso|bem como)\s+(?=(?:(?:qual|quanto|quais|mostre|me diga|compare|calcule|gastei|recebi|ganhei|(?:a )?origem)\b))|[;?]\s*/).filter(Boolean)
+  const clauses=input.split(COMPOUND_CLAUSE_SEPARATOR).filter(Boolean)
   if(clauses.length>1 && clauses.every(x=>detectLocalFinancialIntentGuard(restore(x),categories).topics.length>0 || /\bcompar\w*\b/.test(x))) {
     const shared=range?'entre '+periods[0].token+' e '+periods[1].token:periods.length===1?periods[0].token:''
     const sharedAccounts=categoryMentions(restore(input),accounts)
