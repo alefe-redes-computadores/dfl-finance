@@ -4,6 +4,10 @@ const sandbox = { process: { env: { NODE_ENV: 'production' } }, module: { export
   assert.equal(name, 'next-pwa')
   return options => { pwa = options; return config => config }
 }, self: { location: { origin: 'https://dfl-finance.vercel.app' } } }
+sandbox.require.resolve = name => {
+  assert.equal(name, 'next-pwa/register.js')
+  return '/lab/next-pwa/register.js'
+}
 vm.runInNewContext(fs.readFileSync('next.config.js', 'utf8'), sandbox)
 const rule = pwa.runtimeCaching.find(r => r.options.cacheName === 'others')
 assert.ok(rule, 'HTML navigation must read the frontend navigation cache')
@@ -20,4 +24,14 @@ assert.equal(rule.handler, 'NetworkFirst')
 assert.equal(pwa.cacheOnFrontEndNav, true)
 assert.equal(pwa.reloadOnOnline, false)
 assert.ok(fs.readFileSync('src/app/page.tsx', 'utf8').includes("window.location.replace('/home')"))
-console.log('OFFLINE: HTML cache conectado; API/Auth/RSC isolados; abertura raiz preservada.')
+async function verifyAppRouterRegistration() {
+  const original = { 'main.js': [], 'main-app': ['next/app-next.js'] }
+  const configured = sandbox.module.exports.webpack({resolve:{},entry:async()=>original},{isServer:false})
+  const entries=await configured.entry()
+  assert.equal(entries['main-app'][0], '/lab/next-pwa/register.js', 'The served App Router bundle must register its worker')
+  assert.equal(entries['main-app'].filter(x=>x==='/lab/next-pwa/register.js').length,1)
+  await configured.entry()
+  assert.equal(entries['main-app'].filter(x=>x==='/lab/next-pwa/register.js').length,1)
+  console.log('OFFLINE: HTML cache conectado; API/Auth/RSC isolados; App Router registra worker exatamente uma vez.')
+}
+verifyAppRouterRegistration().catch(error=>{console.error(error);process.exitCode=1})

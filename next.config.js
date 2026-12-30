@@ -242,6 +242,21 @@ const nextConfig = {
     }
   ) => {
     if (!isServer) {
+      // next-pwa 5 injects its register.js into entries['main.js'] only.
+      // Next 15 App Router loads main-app, so the actual Web shell otherwise
+      // generates sw.js but never registers it. Reuse the plugin's own runtime,
+      // including its navigation cache policy, rather than creating another SW.
+      // The Capacitor binary keeps its existing native/offline lifecycle.
+      if (process.env.NODE_ENV !== 'development' && !isMobileBuild) {
+        const originalEntry = config.entry
+        const registerJs = require.resolve('next-pwa/register.js')
+        config.entry = async () => {
+          const entries = await originalEntry()
+          const main = entries['main-app']
+          if (Array.isArray(main) && !main.includes(registerJs)) main.unshift(registerJs)
+          return entries
+        }
+      }
       config.resolve.fallback = {
         ...config.resolve.fallback,
         fs: false,
