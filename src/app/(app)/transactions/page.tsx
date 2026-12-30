@@ -2,7 +2,7 @@
 'use client'
 
 import { isInboxCandidate } from '@/lib/inboxPolicy'
-import { getFinancialTransactionState } from '@/lib/financialMetrics'
+import { getFinancialTransactionState, classifyTemporalStatus, formatCivilDateBR } from '@/lib/financialMetrics'
 import { groupLedgerMovements } from '@/lib/ledgerMovementView'
 
 import { normalizeFinancialSearch } from '@/lib/financialSearchNormalization'
@@ -353,9 +353,27 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
     transaction.type === 'sangria'
   const isTransfer = transaction.type === 'transfer'
   const isVirtualReserve = Boolean(transaction.goal_id)
-  const pendingLabel = isPending
-    ? transaction.financialState?.obligationComponent ? 'Na fatura'+(transaction.financialState.dueDate?' · vence '+transaction.financialState.dueDate.split('-').reverse().join('/'):' · vencimento a conferir') : transaction.financialState?.overdue ? 'Pendente vencido' : getPendingLabel(transaction)
-    : ''
+  const pendingLabel = (() => {
+    if (!isPending) return ''
+    const dueIso = transaction.financialState?.dueDate || transaction.due_date || ''
+    const dueBr = formatCivilDateBR(dueIso)
+    const status = transaction.financialState?.temporalStatus || classifyTemporalStatus({
+      dueDate: dueIso,
+      settled: false,
+      pending: true,
+      today: format(new Date(), 'yyyy-MM-dd'),
+    })
+    if (transaction.financialState?.obligationComponent) {
+      if (!dueBr) return 'Na fatura · vencimento a conferir'
+      if (status === 'overdue') return `Na fatura · vencida em ${dueBr}`
+      if (status === 'due_today') return `Na fatura · vence hoje (${dueBr})`
+      return `Na fatura · vence ${dueBr}`
+    }
+    if (status === 'overdue') return dueBr ? `Vencida (${dueBr})` : 'Pendente vencido'
+    if (status === 'due_today') return dueBr ? `Vence hoje (${dueBr})` : 'Vence hoje'
+    const base = getPendingLabel(transaction)
+    return dueBr ? `${base} · vence ${dueBr}` : base
+  })()
 
   let amountColorClass = 'text-gray-900 dark:text-gray-100'
   let amountPrefix = ''
