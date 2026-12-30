@@ -157,7 +157,7 @@ export function detectLocalFinancialIntentGuard(
   const normalized = stripCertimContext(input)
   const metricText = normalized.replace(new RegExp(MONTH_PERIOD_PATTERN, "g"), "").replace(/\b(?:(?:os|as) )?(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)\b/g, "").replace(/\s+(?:em|no|do|de|neste|nesse)\s*$/, '').trim()
   const wantsReceivables = /\b(?:a receber|para receber|pra receber|quem me deve)\b/.test(normalized)
-  const wantsOverdue = /\b(?:vencid[oa]s?|atrasad[oa]s?|em atraso|vence(?:m)? hoje|vencimentos? de hoje)\b/.test(normalized)
+  const wantsOverdue = /\b(?:vencid[oa]s?|atrasad[oa]s?|em atraso|ja venceu|ja venceram|passou do vencimento|passaram do vencimento|vence(?:m)? hoje|vencimentos? de hoje|compromissos? de hoje|proximos? vencimentos?|ainda vai vencer|ainda vao vencer|obrigacoes? futuras?)\b/.test(normalized)
   const balanceText = normalized.replace(/\bquanto (?:eu )?(?:tenho|falta) (?:para|pra|a) receber\b/g,'').replace(/\b(?:projec(?:ao|oes)|previs(?:ao|oes)|estimativa)(?: de| do| para o)? saldo\b/g,'projecao').replace(/\bsaldo (?:projetado|previsto|estimado|futuro)\b/g,'projecao')
   const wantsBalance = /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(balanceText)
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
@@ -392,16 +392,30 @@ type CertimSpan = ReturnType<typeof monthAt>
 type CertimMetric = 'income' | 'expense'
 type CertimBasis = 'competence' | 'realized' | 'pending'
 type CertimExclusions = { excludedCategoryIds: readonly string[]; excludedAccountIds: readonly string[]; excludedDescriptionTerms?: readonly string[] }
-type CertimSlice = { metric: CertimMetric; span: CertimSpan; category?: LocalNamedCategory; account?: LocalNamedCategory; excludedCategoryIds?: readonly string[]; excludedAccountIds?: readonly string[]; excludedDescriptionTerms?: readonly string[]; description?: DescriptionPredicate }
+type CertimSlice = { metric: CertimMetric; span: CertimSpan; category?: LocalNamedCategory; categories?: readonly LocalNamedCategory[]; account?: LocalNamedCategory; excludedCategoryIds?: readonly string[]; excludedAccountIds?: readonly string[]; excludedDescriptionTerms?: readonly string[]; description?: DescriptionPredicate }
 type DescriptionPredicate = { value: string; mode: "prefix" | "contains" | "exact" }
 type CertimAnalyticsPlan =
   | { operation: 'compare'; basis: CertimBasis; slices: [CertimSlice, CertimSlice]; group?: 'account' | 'category' }
   | { operation: 'percentage'; basis: CertimBasis; slice: CertimSlice }
   | { operation: 'category'; basis: CertimBasis; slice: CertimSlice }
   | { operation: 'origin'; basis: CertimBasis; slice: CertimSlice; group: 'account' | 'category' }
-  | { operation: 'rank'; basis: CertimBasis; slice: CertimSlice; direction: 'min' | 'max'; group: 'category' | 'transaction' }
+  | { operation: 'rank'; basis: CertimBasis; slice: CertimSlice; direction: 'min' | 'max'; group: 'category' | 'transaction'; position?: number }
   | { operation: 'compound'; clauses: { text: string; inherited: CertimExclusions }[] }
   | { operation: 'clarify'; reason: string }
+
+function parseOrdinalPosition(input: string): number {
+  const numeric = input.match(/\b(\d{1,2})\s*(?:[ªº°]|[ao])\s*(?:maior|menor|mais alt[oa]|mais baix[oa])\b/)
+  if (numeric) {
+    const n = Number(numeric[1])
+    if (n >= 1 && n <= 20) return n
+  }
+  const wordsMap: Record<string, number> = {
+    primeir: 1, segund: 2, terceir: 3, quart: 4, quint: 5,
+    sext: 6, setim: 7, oitav: 8, non: 9, decim: 10,
+  }
+  const match = input.match(/\b(primeir|segund|terceir|quart|quint|sext|setim|oitav|non|decim)[oa]\s+(?:maior|menor|mais alt[oa]|mais baix[oa])\b/)
+  return match ? (wordsMap[match[1]] || 1) : 1
+}
 
 const words = (value:string) => fold(value).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()
 /** Preserve registered names as lexical atoms while parsing dates, scope and operators.
@@ -500,7 +514,7 @@ function splitExclusions(input:string) {
     // entity resolver, and retain the following operation for composition.
     const nextQuestion=tail.search(/(?:[,;?]\s*|\s+(?:e|tambem|alem disso|bem como)\s+)(?:(?:e|tambem)\s+)?(?=(?:qual|quanto|quais|mostre|me diga|compare|calcule|gastei|recebi|ganhei|(?:a )?origem)\b)/)
     const cut=Math.min(periodStart??tail.length,boundary<0?tail.length:boundary,nextQuestion<0?tail.length:nextQuestion)
-    const chunk=tail.slice(0,cut).replace(/\s+(?:em|de|no|do|neste|nesse)\s*$/,'').replace(/[,;.]+\s*$/,'').trim()
+    const chunk=tail.slice(0,cut).replace(/\s+(?:em|de|no|do|neste|nesse)\s*$/,'').replace(/[,;.]+\s*$/,'').replace(/\s+(?:e|ou|nem)\s*$/,'').trim()
     if(chunk)negative.push(chunk)
     positive+=' '+tail.slice(cut)
   }
@@ -830,11 +844,19 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   if(rank&&metric&&(!/\b(?:e|ou)\s+(?:quanto|qual|receitas?|despesas?|saldo)\b/.test(positive))) {
     const group=/\bcategorias?\b|\bonde\b/.test(positive)?'category':'transaction'
     const isMin=/\b(?:menor|menos|mais baix[oa])\b/.test(positive)
-    return {operation:'rank',basis,slice:slice(metric),direction:isMin?'min':'max',group}
+    const position=parseOrdinalPosition(positive)
+    return {operation:'rank',basis,slice:slice(metric),direction:isMin?'min':'max',group,position}
   }
   if(percentage)return {operation:'clarify',reason:'Informe a categoria ou conta que compõe o numerador e o total de referência.'}
   if(origin&&metric)
     return {operation:'origin',basis:/\b(?:pendentes?|em aberto)\b/.test(positive)?'pending':'realized',slice:slice(metric),group:/\bpor categoria\b/.test(positive)?'category':'account'}
+  // R24-05: Explicit inclusion of 2+ distinct categories sums eligible rows by identity (zero double counting).
+  if(metric&&!comparison&&!rank&&!origin&&!percentage&&mentions.matches.length>=2&&!secondAccount){
+    const distinct=mentions.matches.map(m=>m.category).filter((c,i,arr)=>arr.findIndex(o=>o.id===c.id)===i)
+    if(distinct.length>=2){
+      return {operation:'category',basis,slice:{...slice(metric,span,undefined,firstAccount),categories:distinct}}
+    }
+  }
   if(metric&&(activeDescription||range||hasExclusions(exclusions)||firstAccount||first)&&!second&&!secondAccount)return {operation:'category',basis,slice:slice(metric)}
   if(hasExclusions(exclusions)||activeDescription)return {operation:'clarify',reason:'Não consegui aplicar a exclusão a todos os critérios pedidos. Indique a métrica correspondente.'}
   return null
@@ -854,11 +876,15 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
     return {title:incomplete?'Consulta composta incompleta':'Consultas com múltiplos temas ('+ctx+')',lines:results.flatMap((r,i)=>r?['**'+r.title+'**',...r.lines,'']:['Não consegui interpretar: '+plan.clauses[i].text,'']),sourceItems:results.flatMap(r=>(r?.sourceItems||[]).map(item=>({...item,scope:r?.title})))}
   }
   const basisLabel=plan.basis==='competence'?'competência reconhecida':plan.basis==='pending'?'pendente':'realizado'
-  const getStates=(slice:CertimSlice)=>getFinancialStateBreakdown(params.transactions.filter(tx=>{
-    const descFolded = words((tx as any).description||'')
-    const excludedByDesc = Boolean(slice.excludedDescriptionTerms?.some(term => descFolded.includes(term)))
-    return (slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx))&&(!slice.account||tx.account_id===slice.account.id)&&!slice.excludedCategoryIds?.includes(tx.category_id||'')&&!slice.excludedAccountIds?.includes(tx.account_id||'')&&!excludedByDesc&&(!slice.description||matchesDescription(descFolded,slice.description))
-  }),{context:params.context,start:slice.span.start,end:slice.span.end,categoryId:slice.category?.id,invoices:params.creditInvoices,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})
+  const getStates=(slice:CertimSlice)=>{
+    const includedIds=slice.categories?.length?new Set(slice.categories.map(c=>c.id)):null
+    return getFinancialStateBreakdown(params.transactions.filter(tx=>{
+      const descFolded = words((tx as any).description||'')
+      const excludedByDesc = Boolean(slice.excludedDescriptionTerms?.some(term => descFolded.includes(term)))
+      const matchesIncluded = !includedIds || includedIds.has(tx.category_id || '')
+      return matchesIncluded&&(slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx))&&(!slice.account||tx.account_id===slice.account.id)&&!slice.excludedCategoryIds?.includes(tx.category_id||'')&&!slice.excludedAccountIds?.includes(tx.account_id||'')&&!excludedByDesc&&(!slice.description||matchesDescription(descFolded,slice.description))
+    }),{context:params.context,start:slice.span.start,end:slice.span.end,categoryId:includedIds?undefined:slice.category?.id,invoices:params.creditInvoices,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})
+  }
   const values=(slice:CertimSlice)=>{const states=getStates(slice);const cents=(row:typeof states.competence)=>Math.round((slice.metric==='income'?row.income:row.expense)*100);return {states,cents:cents(states[plan.basis]),realized:cents(states.realized),pending:cents(states.pending)}}
   const proof=(slice:CertimSlice,selected=false)=>{const states=getStates(slice);const rows=selected?states[plan.basis].rows:states.rows;return rows.map(tx=>({id:tx.id,date:tx.date||undefined,description:(tx as any).description,amount:Number(tx.amount)||0,status:states.realized.rows.includes(tx)?'done':'pending',metric:slice.metric,account:params.accounts?.find(a=>a.id===tx.account_id&&a.context===params.context)?.name}))}
   const descriptionLabel=(slice:CertimSlice)=>slice.description?'Descrição '+(slice.description.mode==='prefix'?'começa com':slice.description.mode==='exact'?'igual a':'contém')+': “'+slice.description.value+'”. ':''
@@ -897,7 +923,27 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
     const total=values({...slice,category:undefined,account:slice.category?slice.account:undefined}).cents
     return {title:'Participação percentual'+titleSuffix,lines:[(slice.category?.name||slice.account?.name)+': **'+brl(v.cents)+'** de **'+brl(total)+'** ('+basisLabel+').',total>0?'Participação: **'+pct(v.cents/total*100)+'**.':'Percentual indisponível: base total zero.',statesLine,footer],sourceItems:proof(slice,plan.basis!=='competence')}
   }
-  if(plan.operation==='category')return {title:(slice.metric==='income'?'Receitas':'Despesas')+(slice.category?' em '+slice.category.name:' do período')+(slice.account?' · '+slice.account.name:'')+titleSuffix,lines:[...(slice.account?['Conta: '+slice.account.name+'.']:[]),statesLine,(plan.basis==='competence'?'Total por competência: ':'Filtro '+basisLabel+': ')+'**'+brl(v.cents)+'**.',footer],sourceItems:proof(slice,plan.basis!=='competence')}
+  if(plan.operation==='category'){
+    if(slice.categories && slice.categories.length>=2){
+      const subtotals=slice.categories.map(cat=>{
+        const catVal=values({...slice,categories:undefined,category:cat})
+        return `- ${cat.name}: **${brl(catVal.cents)}** (${catVal.states[plan.basis].count} lançamento(s))`
+      })
+      const names=slice.categories.map(c=>c.name).join(' + ')
+      return {
+        title:(slice.metric==='income'?'Receitas':'Despesas')+' em '+names+(slice.account?' · '+slice.account.name:'')+titleSuffix,
+        lines:[
+          ...(slice.account?['Conta: '+slice.account.name+'.']:[]),
+          ...subtotals,
+          statesLine,
+          (plan.basis==='competence'?'Total combinado por competência (sem dupla contagem): ':'Total combinado ('+basisLabel+', sem dupla contagem): ')+'**'+brl(v.cents)+'**.',
+          footer,
+        ],
+        sourceItems:proof(slice,plan.basis!=='competence'),
+      }
+    }
+    return {title:(slice.metric==='income'?'Receitas':'Despesas')+(slice.category?' em '+slice.category.name:' do período')+(slice.account?' · '+slice.account.name:'')+titleSuffix,lines:[...(slice.account?['Conta: '+slice.account.name+'.']:[]),statesLine,(plan.basis==='competence'?'Total por competência: ':'Filtro '+basisLabel+': ')+'**'+brl(v.cents)+'**.',footer],sourceItems:proof(slice,plan.basis!=='competence')}
+  }
   if(plan.operation==='origin'){
     const grouped=new Map<string,number>()
     for(const row of v.states[plan.basis].rows){
@@ -914,11 +960,34 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
     const group=groups.get(key)||{name,cents:0,rows:[] as FinancialTransactionLike[]};group.cents+=Math.round(Number(row.amount||0)*100);group.rows.push(row);groups.set(key,group)
   }
   const ranked=Array.from(groups.values()).sort((a,b)=>(plan.direction==='min'?1:-1)*(a.cents-b.cents))
-  const leader=ranked[0], label=(plan.direction==='min'?'Menor':'Maior')+(plan.group==='category'?' categoria':' lançamento')
+  const position=Math.max(1,plan.position||1)
+  const dirLabel=plan.direction==='min'?'menor':'maior'
+  const noun=plan.group==='category'?'categoria':'lançamento'
+  const label=position===1?(plan.direction==='min'?'Menor ':'Maior ')+noun:`${position}ª ${dirLabel} ${noun}`
   const rankTitle=plan.group==='category'?(slice.metric==='income'?'Receitas por categoria':'Gastos por categoria'):'Lançamento de destaque'
+  const legacyRows=params.transactions.filter(tx=>{
+    if(tx.context!==params.context||tx.transfer_group_id||tx.goal_id)return false
+    const matchesMetric=slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx)
+    if(!matchesMetric)return false
+    const d=String(tx.date||'').slice(0,10)
+    if(d<slice.span.start||d>slice.span.end)return false
+    const st=String(tx.status||'')
+    return Boolean(st && st!=='done' && st!=='pending')
+  })
+  const legacyNote=legacyRows.length>0
+    ? `Atenção: ${legacyRows.length} registro(s) com status legado fora da base canônica (${Array.from(new Set(legacyRows.map(r=>String(r.status)))).join(', ')}): **${brl(legacyRows.reduce((s,r)=>s+Math.round((Number(r.amount)||0)*100),0))}** (fora dos totais acima; não alterado automaticamente).`
+    : ''
+  const target=ranked[position-1]
+  const leaderLine=!ranked.length
+    ? 'Não há lançamento compatível com o estado e período.'
+    : !target
+      ? `Não há ${position}ª ${dirLabel} ${noun} neste período (apenas ${ranked.length} elegível(is) na base ${basisLabel}).`
+      : `${label} · ${basisLabel}: **${ranked.filter(x=>x.cents===target.cents).map(x=>x.name+' · '+brl(x.cents)).join(' e ')}**.`
+  const orderedLines=ranked.slice(0,6).map((item,idx)=>`- ${idx+1}º ${item.name}: **${brl(item.cents)}** (${item.rows.length})`)
   return {title:rankTitle+titleSuffix,lines:[
-    ...(leader?[label+' · '+basisLabel+': **'+ranked.filter(x=>x.cents===leader.cents).map(x=>x.name+' · '+brl(x.cents)).join(' e ')+'**.']:['Não há lançamento compatível com o estado e período.']),
-    statesLine,'Total na base '+basisLabel+': **'+brl(v.cents)+'**.',footer],sourceItems:proof(slice,plan.basis!=='competence')}
+    leaderLine,
+    ...orderedLines,
+    statesLine,'Total na base '+basisLabel+': **'+brl(v.cents)+'**.',...(legacyNote?[legacyNote]:[]),footer],sourceItems:proof(slice,plan.basis!=='competence')}
 }
 
 /** GF13: autoridade local determinística para perguntas naturais que fogem do regex estrito R430.
@@ -1633,14 +1702,16 @@ export function expandCertimContinuation(input: string, previous: string | undef
   }
   const isSuperlativeFollowUp = /\b(?:maior|menor|mais alt[oa]|mais baix[oa]|mais gastei|menos gastei|ranking|top)\b/.test(normalized) &&
     !/\b(?:saldo|faturas?|cart(?:ao|oes)|limite)\b/.test(normalized)
-  // Carry active metric + exclusions + period into subsequent superlative/ranking queries even without leading "e".
+  // Carry active group + metric + exclusions + period into subsequent superlative/ordinal queries.
   if (isSuperlativeFollowUp && (priorExclusions.length > 0 || priorDescription || priorMonth) && !findCertimMonth(normalized, reference) && !newExclusions.length) {
     const suffix = formatPeriodSuffix()
     const baseQuery = normalized.replace(/^(?:e|agora)\s+/, '').trim()
-    const priorMetric = analyticsMetric(splitExclusions(fold(previous)).positive)
+    const priorPos = splitExclusions(fold(previous)).positive
+    const priorMetric = analyticsMetric(priorPos)
     const currentMetric = analyticsMetric(baseQuery)
-    const metricClause = !currentMetric && priorMetric === 'income' ? ' de receitas' : ''
-    return (suffix ? `${baseQuery}${metricClause} em ${suffix}` : `${baseQuery}${metricClause}`) + exclusionSuffix
+    const groupClause = !/\bcategorias?\b|\blancamentos?\b|\bdespesas?\b|\bgastos?\b|\breceitas?\b/.test(baseQuery) && /\bcategorias?\b/.test(priorPos) ? ' categoria' : ''
+    const metricClause = !currentMetric && priorMetric === 'income' ? ' de receitas' : !currentMetric && priorMetric === 'expense' && groupClause ? ' de despesas' : ''
+    return (suffix ? `${baseQuery}${groupClause}${metricClause} em ${suffix}` : `${baseQuery}${groupClause}${metricClause}`) + exclusionSuffix
   }
   if (/^(?:(?:e|so|somente|apenas) )?(?:os |as )?(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)$/.test(candidate)) {
     return previous.replace(/\b(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)\b/gi,'').trim()+' '+candidate
