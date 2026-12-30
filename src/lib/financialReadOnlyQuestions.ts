@@ -1977,4 +1977,3 @@ export function resolveCertimSemanticTurn(
     localFallback,
   }
 }
-
