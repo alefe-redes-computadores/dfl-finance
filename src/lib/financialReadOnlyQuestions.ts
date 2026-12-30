@@ -13,7 +13,8 @@ import {
 import { scopeFinancialCategories } from '@/lib/transactionCategoryOperations'
 import { getCardLimitSnapshot, getCardCycleFinancialSnapshot } from '@/lib/cardOperations'
 import { buildMonthlyCashProjection } from '@/lib/financialProjection'
-import type { CommitmentSources } from '@/lib/financialCommitments'
+import { resolveKnownCommitments, type CommitmentSources } from '@/lib/financialCommitments'
+import { civilISO } from '@/lib/financialForecast'
 import { interpretScopedFinancialQuestion, answerScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
 import { interpretFinancialQuestion360, answerFinancialQuestion360 } from '@/lib/financialQuestion360'
 
@@ -130,6 +131,7 @@ export function stripCertimContext(input: string) {
 
 export type LocalFinancialIntentGuard = {
   wantsBalance: boolean
+  wantsAvailable: boolean
   wantsReceivables: boolean
   wantsCards: boolean
   wantsProjection: boolean
@@ -155,6 +157,9 @@ export function detectLocalFinancialIntentGuard(
   const balanceText = normalized.replace(/\bquanto (?:eu )?(?:tenho|falta) (?:para|pra|a) receber\b/g,'').replace(/\b(?:projec(?:ao|oes)|previs(?:ao|oes)|estimativa)(?: de| do| para o)? saldo\b/g,'projecao').replace(/\bsaldo (?:projetado|previsto|estimado|futuro)\b/g,'projecao')
   const wantsBalance = /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(balanceText)
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
+  const wantsAvailable = !wantsCards && /\b(?:quanto (?:esta|tenho|fica|ha) disponivel|esta disponivel|disponivel(?: hoje| agora| operacional| livre)?|valor livre|livre(?: hoje| agora)?)\b/.test(
+    normalized.replace(/\bdisponivel em contas?\b/g, 'saldo')
+  )
   const wantsProjection = /\b(?:projec(?:ao|oes)|projetad[oa]s?|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
   const wantsIncome = /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
   const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos)|categoria (?:que )?mais (?:consome|pesa)|categoria (?:com |de )?(?:maior|mais alto) (?:gasto|despesa)|maior despesa|maior gasto|qual categoria (?:mais|teve mais|teve menos)|(?:maior|menor) categoria(?: de (?:despesas|gastos))?|categoria (?:com |de )?(?:menor|menos) (?:gasto|gastos|despesa|despesas)|onde (?:eu )?menos gastei)\b/.test(normalized)
@@ -170,6 +175,7 @@ export function detectLocalFinancialIntentGuard(
   const wantsExpense = !wantsTopCategory && !wantsCategory && /\b(?:gastei|gastos?|despesas?|saidas?)\b/.test(normalized)
   const topics: string[] = []
   if (wantsBalance) topics.push('saldo em contas')
+  if (wantsAvailable) topics.push('disponível operacional')
   if (wantsReceivables) topics.push('valores a receber')
   if (wantsCards) topics.push('cartões/faturas')
   if (wantsProjection) topics.push('projeção de fechamento')
@@ -180,6 +186,7 @@ export function detectLocalFinancialIntentGuard(
 
   return {
     wantsBalance,
+    wantsAvailable,
     wantsReceivables,
     wantsCards,
     wantsProjection,
@@ -378,8 +385,8 @@ export type CertimLocalFallbackResult = {
 type CertimSpan = ReturnType<typeof monthAt>
 type CertimMetric = 'income' | 'expense'
 type CertimBasis = 'competence' | 'realized' | 'pending'
-type CertimExclusions = { excludedCategoryIds: readonly string[]; excludedAccountIds: readonly string[] }
-type CertimSlice = { metric: CertimMetric; span: CertimSpan; category?: LocalNamedCategory; account?: LocalNamedCategory; excludedCategoryIds?: readonly string[]; excludedAccountIds?: readonly string[]; description?: DescriptionPredicate }
+type CertimExclusions = { excludedCategoryIds: readonly string[]; excludedAccountIds: readonly string[]; excludedDescriptionTerms?: readonly string[] }
+type CertimSlice = { metric: CertimMetric; span: CertimSpan; category?: LocalNamedCategory; account?: LocalNamedCategory; excludedCategoryIds?: readonly string[]; excludedAccountIds?: readonly string[]; excludedDescriptionTerms?: readonly string[]; description?: DescriptionPredicate }
 type DescriptionPredicate = { value: string; mode: "prefix" | "contains" | "exact" }
 type CertimAnalyticsPlan =
   | { operation: 'compare'; basis: CertimBasis; slices: [CertimSlice, CertimSlice]; group?: 'account' | 'category' }
@@ -454,12 +461,13 @@ function canonicalizePolarity(input:string) {
   return input.replace(/\b(?:deixe|deixar|deixando|mantenha|mantendo|coloque|colocando)\s+(.+?)\s+de fora\b/g,'exceto $1')
 }
 const descriptionSuffixOf=(d?:DescriptionPredicate)=>d?' com descrição '+(d.mode==='prefix'?'começando com ':d.mode==='exact'?'igual a ':'contém ')+'"'+d.value+'"':''
-const exclusionMarker = /\b(?:exceto|excluindo|exclua|tirando|retirando|retire|menos(?!\s+(?:gastei|gastos?|despesas?|receitas?|recebi|consome|consumiu|gastou|teve|gerou|rendeu))|sem|fora de|desconsiderando|desconsidere|ignore|nao inclua|nao considere)\b/g
-const emptyExclusions: CertimExclusions = { excludedCategoryIds: [], excludedAccountIds: [] }
-const hasExclusions = (value: CertimExclusions) => value.excludedCategoryIds.length > 0 || value.excludedAccountIds.length > 0
+const exclusionMarker = /\b(?:exceto|excluindo|exclua|tirando|retirando|retire|menos(?!\s+(?:gastei|gastos?|despesas?|receitas?|recebi|consome|consumiu|gastou|teve|gerou|rendeu))|sem contar|sem|fora de|desconsiderando|desconsidere|ignore|nao inclua|nao considere)\b/g
+const emptyExclusions: CertimExclusions = { excludedCategoryIds: [], excludedAccountIds: [], excludedDescriptionTerms: [] }
+const hasExclusions = (value: CertimExclusions) => value.excludedCategoryIds.length > 0 || value.excludedAccountIds.length > 0 || (value.excludedDescriptionTerms?.length || 0) > 0
 const unionExclusions = (a: CertimExclusions, b: CertimExclusions): CertimExclusions => ({
   excludedCategoryIds: Array.from(new Set([...a.excludedCategoryIds, ...b.excludedCategoryIds])),
   excludedAccountIds: Array.from(new Set([...a.excludedAccountIds, ...b.excludedAccountIds])),
+  excludedDescriptionTerms: Array.from(new Set([...(a.excludedDescriptionTerms || []), ...(b.excludedDescriptionTerms || [])])),
 })
 function splitExclusions(input:string) {
   input=canonicalizePolarity(input)
@@ -485,8 +493,14 @@ function splitExclusions(input:string) {
   }
   return {positive:positive.trim(),negative}
 }
-function negativeEntities(parts:string[], categories:readonly LocalNamedCategory[], accounts:readonly LocalNamedCategory[]) {
-  const excludedCategoryIds:string[]=[],excludedAccountIds:string[]=[]
+function negativeEntities(
+  parts:string[],
+  categories:readonly LocalNamedCategory[],
+  accounts:readonly LocalNamedCategory[],
+  transactions:readonly FinancialTransactionLike[] = [],
+  context?: 'dfl' | 'personal'
+) {
+  const excludedCategoryIds:string[]=[],excludedAccountIds:string[]=[],excludedDescriptionTerms:string[]=[]
   const resolve=(phrase:string, entities:readonly LocalNamedCategory[])=>{
     const name=words(phrase)
     const exact=entities.filter(e=>words(e.name)===name)
@@ -494,6 +508,7 @@ function negativeEntities(parts:string[], categories:readonly LocalNamedCategory
     return entities.filter(e=>words(e.name).split(' ').filter(w=>w.length>=4&&!categoryStop.has(w))
       .some(token=>[token,...(categoryEquivalents[token]||[])].includes(name)))
   }
+  const scopedTxs = context ? transactions.filter(t => t.context === context) : transactions
   for(const part of parts){
     const protectedNames=protectEntityNames(part,[...categories,...accounts])
     const segments=protectedNames.masked.split(/\s+(?:e|ou)\s+|,\s*/).map(v=>v.trim()).filter(Boolean)
@@ -505,12 +520,26 @@ function negativeEntities(parts:string[], categories:readonly LocalNamedCategory
       if(qualifier){scope=qualifier[1].startsWith('conta')?'account':'category';segment=segment.slice(qualifier[0].length)}
       const phrase=protectedNames.restore(segment.replace(/\s+(?:do ranking|da lista|por favor)$/,'').trim())
       const c=scope==='account'?[]:resolve(phrase,categories),a=scope==='category'?[]:resolve(phrase,accounts)
-      if(c.length+a.length!==1)return null
-      if(c.length)excludedCategoryIds.push(c[0].id)
-      if(a.length)excludedAccountIds.push(a[0].id)
+      if(c.length+a.length===1){
+        if(c.length)excludedCategoryIds.push(c[0].id)
+        if(a.length)excludedAccountIds.push(a[0].id)
+        continue
+      }
+      if(!scope && c.length===0 && a.length===0){
+        const needle = words(phrase)
+        if(needle && needle.length >= 3 && scopedTxs.some(tx => words(String((tx as any).description || '')).includes(needle))){
+          excludedDescriptionTerms.push(needle)
+          continue
+        }
+      }
+      return null
     }
   }
-  return {excludedCategoryIds:Array.from(new Set(excludedCategoryIds)),excludedAccountIds:Array.from(new Set(excludedAccountIds))}
+  return {
+    excludedCategoryIds:Array.from(new Set(excludedCategoryIds)),
+    excludedAccountIds:Array.from(new Set(excludedAccountIds)),
+    excludedDescriptionTerms:Array.from(new Set(excludedDescriptionTerms)),
+  }
 }
 function analyticsMetric(input:string):CertimMetric|undefined {
   const income=/\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(input)
@@ -563,7 +592,7 @@ function rangeBetween(input:string, periods:ReturnType<typeof scanCertimPeriods>
  * An unqualified follow-up retains the established exclusion, even on another
  * aggregate. Unresolved criteria block the whole composition, rather than
  * allowing a later operand to expose an unfiltered result. */
-function compileCompoundExclusions(clauses:string[], categories:readonly LocalNamedCategory[], accounts:readonly LocalNamedCategory[], inherited:CertimExclusions): CertimAnalyticsPlan {
+function compileCompoundExclusions(clauses:string[], categories:readonly LocalNamedCategory[], accounts:readonly LocalNamedCategory[], inherited:CertimExclusions, transactions:readonly FinancialTransactionLike[]=[], context?:'dfl'|'personal'): CertimAnalyticsPlan {
   let active=inherited
   const operands: {text:string; inherited:CertimExclusions}[]=[]
   for(const text of clauses){
@@ -571,16 +600,40 @@ function compileCompoundExclusions(clauses:string[], categories:readonly LocalNa
     if(description.error)return {operation:'clarify',reason:'Informe uma descrição inequívoca para cada operação da consulta.'}
     const names=protectEntityNames(description.input,[...categories,...accounts])
     const parts=splitExclusions(names.masked)
-    const local=negativeEntities(parts.negative.map(names.restore),scopeFinancialCategories(categories,undefined,analyticsMetric(parts.positive)),accounts)
+    const local=negativeEntities(parts.negative.map(names.restore),scopeFinancialCategories(categories,undefined,analyticsMetric(parts.positive)),accounts,transactions,context)
     if(!local)return {operation:'clarify',reason:'Não identifiquei todas as entidades excluídas. Informe os nomes completos antes de executar a consulta composta.'}
     operands.push({text,inherited:active})
     active=unionExclusions(active,local)
   }
   return {operation:'compound',clauses:operands}
 }
+const positiveQueryStop = new Set(['qual','quais','foi','foram','maior','menor','mais','menos','despesa','despesas','gasto','gastos','receita','receitas','entrada','entradas','saida','saidas','valor','valores','total','totais','categoria','categorias','conta','contas','este','esse','neste','nesse','mes','ano','passado','anterior','atual','hoje','agora','de','da','do','das','dos','em','no','na','nos','nas','com','por','para','pra','meu','minha','meus','minhas','o','a','os','as','e','ou','que','teve','tiveram','realizada','realizado','realizadas','realizados','pendente','pendentes','pago','paga','pagos','pagas','quitada','quitado','empresa','pessoal','dfl','pj','pf','sobre','quanto','quanto','ao','aos','um','uma','ate','entre','comparar','compare','diferenca','participacao','origem','lista','ranking','top'])
+/** Infer a non-entity marker token (e.g. batch/project code) only when it is unambiguous
+ * and narrows the active context's transactions. Zero hardcode. */
+function inferPositiveMarkerDescription(
+  positive: string,
+  span: CertimSpan,
+  transactions: readonly FinancialTransactionLike[],
+  context: 'dfl' | 'personal' | undefined,
+  entityNames: readonly string[]
+): DescriptionPredicate | undefined {
+  const withoutPeriod = positive.replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), ' ')
+  const entityWords = new Set(entityNames.flatMap(n => words(n).split(' ')).filter(Boolean))
+  const tokens = words(withoutPeriod).split(' ').filter(t => t.length >= 3 && !positiveQueryStop.has(t) && !entityWords.has(t))
+  if (!tokens.length) return undefined
+  const scoped = transactions.filter(tx => (!context || tx.context === context) && String(tx.date || '').slice(0,10) >= span.start && String(tx.date || '').slice(0,10) <= span.end)
+  if (!scoped.length) return undefined
+  const matched = tokens.filter(token => scoped.some(tx => words(String((tx as any).description || '')).includes(token)))
+  if (!matched.length) return undefined
+  const needle = matched.join(' ')
+  if (scoped.some(tx => words(String((tx as any).description || '')).includes(needle))) {
+    return { value: needle, mode: 'contains' }
+  }
+  return { value: matched[0], mode: 'contains' }
+}
 /** Compile independent, explicit operands before performing financial operations.
  * This representation cannot invoke a write or calculate using returned prose. */
-function compileCertimAnalytics(input:string, categories:readonly LocalNamedCategory[], accounts:readonly LocalNamedCategory[], ref:Date, inherited:CertimExclusions=emptyExclusions):CertimAnalyticsPlan|null {
+function compileCertimAnalytics(input:string, categories:readonly LocalNamedCategory[], accounts:readonly LocalNamedCategory[], ref:Date, inherited:CertimExclusions=emptyExclusions, transactions:readonly FinancialTransactionLike[]=[], context?:'dfl'|'personal'):CertimAnalyticsPlan|null {
   if(/\bdescricao\b/.test(input)){
     const fullNames=protectEntityNames(input,[...categories,...accounts])
     // Split outside quoted strings only. Each operation owns its description;
@@ -594,7 +647,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
       return compileCompoundExclusions(clauses.map(clause=>{
         const restored=fullNames.restore(clause.replace(/certimquote(\d+)token/g,(_,i)=>parts[Number(i)]||''))
         return shared&&!findCertimMonth(extractDescription(clause).input,ref)&&!detectLocalFinancialIntentGuard(clause).wantsBalance?restored+' em '+shared:restored
-      }),categories,accounts,inherited)
+      }),categories,accounts,inherited,transactions,context)
     }
   }
   const desc=extractDescription(input)
@@ -607,7 +660,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   const percentage=/\b(?:percentual|porcentagem|percentagem|participacao|representa)\b|%/.test(input)
   const periods=scanCertimPeriods(input,ref), range=rangeBetween(input,periods)
   const basis=analyticsBasis(input)
-  const guarded=/\b(?:saldo|faturas?|cart(?:ao|oes)|projec\w*|previs\w*|a receber)\b/.test(input)
+  const guarded=/\b(?:saldo|disponivel|faturas?|cart(?:ao|oes)|projec\w*|previs\w*|a receber)\b/.test(input)
   // Split only before a new financial question, never inside a category name,
   // date range or comparison operand.
   const clauses=input.split(COMPOUND_CLAUSE_SEPARATOR).filter(Boolean)
@@ -617,29 +670,58 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
     const commonAccount=sharedAccounts.matches.length===1&&!sharedAccounts.ambiguous&&/\b(?:na|pela|da|em) conta\b/.test(input)&&categoryMentions(restore(clauses[clauses.length-1]),accounts).matches.length===1?sharedAccounts.matches[0].category:undefined
     return compileCompoundExclusions(clauses.map(x=>{
       const g=detectLocalFinancialIntentGuard(restore(x))
-      const withPeriod=shared&&!findCertimMonth(x,ref)&&!g.wantsBalance?x+' em '+shared:x
+      const withPeriod=shared&&!findCertimMonth(x,ref)&&!g.wantsBalance&&!g.wantsAvailable?x+' em '+shared:x
       return restore(commonAccount&&analyticsMetric(x)&&!categoryMentions(restore(x),accounts).matches.length?withPeriod+' na conta '+commonAccount.name:withPeriod)+descriptionSuffixOf(desc.description)
-    }),categories,accounts,inherited)
+    }),categories,accounts,inherited,transactions,context)
   }
   const {positive,negative}=splitExclusions(input)
   const metric=analyticsMetric(positive)
   const rank=/\b(?:maior|menor)\b/.test(positive)||(/\b(?:qual|quais|onde)\b/.test(positive)&&/\b(?:mais|menos)\b/.test(positive))
   const candidates=scopeFinancialCategories(categories,undefined,metric)
-  const localExclusions=negativeEntities(negative.map(restore),candidates,accounts)
+  const localExclusions=negativeEntities(negative.map(restore),candidates,accounts,transactions,context)
   // An exclusion must not fall through to a legacy query that ignores it.
   if(!localExclusions)return {operation:'clarify',reason:'Não identifiquei todas as entidades excluídas. Informe os nomes completos.'}
   const exclusions=unionExclusions(inherited,localExclusions)
   if(guarded)return hasExclusions(exclusions)||desc.description?{operation:'clarify',reason:'Não consigo aplicar essa exclusão com segurança a saldo, fatura ou previsão.'}:null
-  const mentions=categoryMentions(restore(positive),candidates)
-  const accountMentions=categoryMentions(restore(positive),accounts)
-  if(/\b(?:na|pela|da|em) conta\b/.test(positive)&&!accountMentions.matches.length)return {operation:'clarify',reason:'Não identifiquei a conta solicitada. Informe o nome completo.'}
+  const explicitAccountPhrase = /\b(?:na|pela|da|em|no|do) conta\b/.test(positive)
+  const rawMentions=categoryMentions(restore(positive),candidates)
+  const rawAccountMentions=categoryMentions(restore(positive),accounts)
+  // R21-04: exact full-name category match supersedes partial account token collision
+  // when the user did NOT explicitly qualify "conta" (and vice versa).
+  const fullCategorySpans = rawMentions.matches.filter(m => m.full)
+  const fullAccountSpans = rawAccountMentions.matches.filter(m => m.full)
+  const filteredAccountMatches = !explicitAccountPhrase && fullCategorySpans.length > 0
+    ? rawAccountMentions.matches.filter(a => a.full || !fullCategorySpans.some(c => a.index >= c.index && a.index + a.length <= c.index + c.length))
+    : rawAccountMentions.matches
+  const filteredCategoryMatches = explicitAccountPhrase && fullAccountSpans.length > 0
+    ? rawMentions.matches.filter(c => c.full || !fullAccountSpans.some(a => c.index >= a.index && c.index + c.length <= a.index + a.length))
+    : rawMentions.matches
+  const mentions = {
+    matches: filteredCategoryMatches,
+    ambiguous: filteredCategoryMatches.some((a,i)=>filteredCategoryMatches.some((b,j)=>i!==j&&a.index===b.index)),
+  }
+  const accountMentions = {
+    matches: filteredAccountMatches,
+    ambiguous: filteredAccountMatches.some((a,i)=>filteredAccountMatches.some((b,j)=>i!==j&&a.index===b.index)),
+  }
+  if(explicitAccountPhrase&&!accountMentions.matches.length)return {operation:'clarify',reason:'Não identifiquei a conta solicitada. Informe o nome completo.'}
   if(accountMentions.ambiguous)return {operation:'clarify',reason:'Há contas com nomes compatíveis. Indique o nome completo.'}
   if(mentions.ambiguous && (comparison||percentage||/\b(?:com|categoria|da|do)\b/.test(input)))return {operation:'clarify',reason:'Há categorias com nomes compatíveis. Indique o nome completo para evitar misturar registros.'}
   const span=range||periods[0]?.span||monthAt(ref.getFullYear(),ref.getMonth()+1)
   const [first,second]=mentions.matches.map(x=>x.category)
   const [firstAccount,secondAccount]=accountMentions.matches.map(x=>x.category)
   if(mentions.matches.some(x=>exclusions.excludedCategoryIds.includes(x.category.id))||accountMentions.matches.some(x=>exclusions.excludedAccountIds.includes(x.category.id)))return {operation:'clarify',reason:'A consulta inclui uma entidade que também foi excluída. Confirme se deseja retirar essa exclusão.'}
-  const base={...exclusions,description:desc.description}
+  const inferredDescription = !desc.description && metric && !comparison && !percentage
+    ? inferPositiveMarkerDescription(
+        restore(positive),
+        span,
+        transactions,
+        context,
+        [...mentions.matches.map(m => m.category.name), ...accountMentions.matches.map(a => a.category.name)]
+      )
+    : undefined
+  const activeDescription = desc.description || inferredDescription
+  const base={...exclusions,description:activeDescription}
   const slice=(m:CertimMetric, period=span, category=first, account=firstAccount):CertimSlice=>({metric:m,span:period,category,account,...base})
   const origin=/\b(?:origem|por conta|por banco|por categoria|de onde)\b/.test(positive)
   const participation=percentage&&(/\b(?:participacao|do total|no total|sobre o total|das despesas|das receitas|representa)\b/.test(positive)||(!comparison&&Boolean(first||firstAccount)))
@@ -669,8 +751,8 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   if(percentage)return {operation:'clarify',reason:'Informe a categoria ou conta que compõe o numerador e o total de referência.'}
   if(origin&&metric)
     return {operation:'origin',basis:/\b(?:pendentes?|em aberto)\b/.test(positive)?'pending':'realized',slice:slice(metric),group:/\bpor categoria\b/.test(positive)?'category':'account'}
-  if(metric&&(desc.description||range||hasExclusions(exclusions)||firstAccount||first&&!mentions.matches[0].full)&&!second&&!secondAccount)return {operation:'category',basis,slice:slice(metric)}
-  if(hasExclusions(exclusions)||desc.description)return {operation:'clarify',reason:'Não consegui aplicar a exclusão a todos os critérios pedidos. Indique a métrica correspondente.'}
+  if(metric&&(activeDescription||range||hasExclusions(exclusions)||firstAccount||first&&!mentions.matches[0].full)&&!second&&!secondAccount)return {operation:'category',basis,slice:slice(metric)}
+  if(hasExclusions(exclusions)||activeDescription)return {operation:'clarify',reason:'Não consegui aplicar a exclusão a todos os critérios pedidos. Indique a métrica correspondente.'}
   return null
 }
 
@@ -688,12 +770,16 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
     return {title:incomplete?'Consulta composta incompleta':'Consultas com múltiplos temas ('+ctx+')',lines:results.flatMap((r,i)=>r?['**'+r.title+'**',...r.lines,'']:['Não consegui interpretar: '+plan.clauses[i].text,'']),sourceItems:results.flatMap(r=>(r?.sourceItems||[]).map(item=>({...item,scope:r?.title})))}
   }
   const basisLabel=plan.basis==='competence'?'competência reconhecida':plan.basis==='pending'?'pendente':'realizado'
-  const getStates=(slice:CertimSlice)=>getFinancialStateBreakdown(params.transactions.filter(tx=>(slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx))&&(!slice.account||tx.account_id===slice.account.id)&&!slice.excludedCategoryIds?.includes(tx.category_id||'')&&!slice.excludedAccountIds?.includes(tx.account_id||'')&&(!slice.description||matchesDescription(words((tx as any).description||''),slice.description))),{context:params.context,start:slice.span.start,end:slice.span.end,categoryId:slice.category?.id,invoices:params.creditInvoices,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})
+  const getStates=(slice:CertimSlice)=>getFinancialStateBreakdown(params.transactions.filter(tx=>{
+    const descFolded = words((tx as any).description||'')
+    const excludedByDesc = Boolean(slice.excludedDescriptionTerms?.some(term => descFolded.includes(term)))
+    return (slice.metric==='income'?tx.type==='income':isExpenseTransaction(tx))&&(!slice.account||tx.account_id===slice.account.id)&&!slice.excludedCategoryIds?.includes(tx.category_id||'')&&!slice.excludedAccountIds?.includes(tx.account_id||'')&&!excludedByDesc&&(!slice.description||matchesDescription(descFolded,slice.description))
+  }),{context:params.context,start:slice.span.start,end:slice.span.end,categoryId:slice.category?.id,invoices:params.creditInvoices,paidInvoiceIds:new Set((params.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))})
   const values=(slice:CertimSlice)=>{const states=getStates(slice);const cents=(row:typeof states.competence)=>Math.round((slice.metric==='income'?row.income:row.expense)*100);return {states,cents:cents(states[plan.basis]),realized:cents(states.realized),pending:cents(states.pending)}}
   const proof=(slice:CertimSlice,selected=false)=>{const states=getStates(slice);const rows=selected?states[plan.basis].rows:states.rows;return rows.map(tx=>({id:tx.id,date:tx.date||undefined,description:(tx as any).description,amount:Number(tx.amount)||0,status:states.realized.rows.includes(tx)?'done':'pending',metric:slice.metric,account:params.accounts?.find(a=>a.id===tx.account_id&&a.context===params.context)?.name}))}
   const descriptionLabel=(slice:CertimSlice)=>slice.description?'Descrição '+(slice.description.mode==='prefix'?'começa com':slice.description.mode==='exact'?'igual a':'contém')+': “'+slice.description.value+'”. ':''
   const filterLabel=(slice:CertimSlice)=>{
-    const labels=[...params.categories.filter(c=>slice.excludedCategoryIds?.includes(c.id)),...(params.accounts||[]).filter(a=>slice.excludedAccountIds?.includes(a.id))].map(x=>x.name)
+    const labels=[...params.categories.filter(c=>slice.excludedCategoryIds?.includes(c.id)),...(params.accounts||[]).filter(a=>slice.excludedAccountIds?.includes(a.id))].map(x=>x.name).concat((slice.excludedDescriptionTerms||[]).map(term=>`descrição “${term}”`))
     return labels.length?'Exclusões aplicadas: '+labels.join(', ')+'. ':''
   }
   const footer=(plan.operation==='compare'?plan.slices.map(s=>descriptionLabel(s)+filterLabel(s)).filter(Boolean).join(' '):descriptionLabel(plan.slice)+filterLabel(plan.slice))+'Fonte: Extrato local · '+basisLabel+'. Ausência de registros locais não confirma ausência no servidor.'
@@ -815,16 +901,63 @@ export function solveCertimLocalFallback(
   if (explicitContext && (/^(empresa|dfl|pj)$/.test(explicitContext) ? 'dfl' : 'personal') !== params.context) {
     return { title: 'Contexto diferente', lines: ['Alterne para o contexto solicitado antes de consultar seus dados. Nenhum valor do outro contexto foi usado.'] }
   }
-  const plan=compileCertimAnalytics(normalized,params.categories,(params.accounts||[]).filter(a=>a.context===params.context&&!a.is_archived),ref,inheritedExclusions)
+  const plan=compileCertimAnalytics(normalized,params.categories,(params.accounts||[]).filter(a=>a.context===params.context&&!a.is_archived),ref,inheritedExclusions,params.transactions,params.context)
   if(plan) return executeCertimAnalytics(plan,params)
   const intent = detectLocalFinancialIntentGuard(input, params.categories)
-  const { wantsBalance, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
+  const { wantsBalance, wantsAvailable, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
 
   // Unsupported comparison criteria never fall into a single-metric answer.
   if (/\b(?:compar\w*|versus|vs|diferenca|variacao|cresceu|caiu|aumentou|diminuiu)\b/.test(normalized))
     return {title:'Comparação precisa de critérios',lines:['Informe dois critérios comparáveis, com período, métrica e contexto claros. Nenhum valor foi presumido.']}
   const namedCategories=categoryMentions(normalized,params.categories).matches.map(x=>x.category)
   if(namedCategories.length>1&&wantsCategory)return {title:'Categorias solicitadas',lines:['Identifiquei '+namedCategories.map(x=>x.name).join(' e ')+'. Indique se deseja comparar as categorias ou consultar cada uma.']}
+  // R21-01: fast canonical composition when asking balance + operational available together
+  if (wantsBalance && wantsAvailable && intent.topics.length === 2 && !wantsCards && !wantsProjection) {
+    const activeAccounts = (params.accounts || []).filter((a: any) => a && a.context === params.context && !a.is_archived)
+    if (!activeAccounts.length) {
+      return {
+        title: `Saldo e disponível (${ctxLabel})`,
+        lines: [`Nenhuma conta ativa encontrada no contexto ${ctxLabel} neste dispositivo.`],
+      }
+    }
+    if (findCertimMonth(normalized, ref)) {
+      return { title: 'Saldo atual registrado', lines: ['Não há garantia de saldo histórico por data. Retire a data para obter saldo total e disponível hoje.'] }
+    }
+    const todayIso = civilISO(ref)
+    const evidence = getAccountBalanceEvidence(activeAccounts, params.transactions, params.context)
+    const totalCents = Math.round(evidence.recorded * 100)
+    const known = resolveKnownCommitments(
+      params.context,
+      params.transactions as any[],
+      {
+        creditCards: (params.creditCards || []) as any[],
+        creditInvoices: (params.creditInvoices || []) as any[],
+        debts: params.commitments?.debts as any[],
+        loans: params.commitments?.loans as any[],
+        financings: params.commitments?.financings as any[],
+        subscriptions: params.commitments?.subscriptions as any[],
+      },
+      ref
+    )
+    const committedCents = known.entries
+      .filter((e) => e.direction === 'expense' && e.date <= todayIso)
+      .reduce((sum, e) => sum + Math.round(e.amount * 100), 0)
+    const availableCents = totalCents - committedCents
+    const futureCents = known.entries
+      .filter((e) => e.direction === 'expense' && e.date > todayIso)
+      .reduce((sum, e) => sum + Math.round(e.amount * 100), 0)
+    return {
+      title: `Saldo e disponível (${ctxLabel})`,
+      lines: [
+        `- Saldo total registrado (contas ativas): **${brl(totalCents / 100)}** (${activeAccounts.length} conta${activeAccounts.length === 1 ? '' : 's'}).`,
+        `- Compromissos vencidos e de hoje: **${brl(committedCents / 100)}**.`,
+        `- Disponível operacional hoje: **${brl(availableCents / 100)}**.`,
+        ...(futureCents > 0 ? [`- Faturas e obrigações futuras (não subtraídas do disponível hoje): **${brl(futureCents / 100)}**.`] : []),
+        ...(!evidence.reconciled ? [`Atenção: ${evidence.ambiguous.length} pendência(s) com efeito de saldo ambíguo; não presumi liquidação nem apliquei ajustes.`] : []),
+        ...activeAccounts.slice(0, 6).map((a: any) => `- ${a.name || 'Conta'}: **${brl(Number(a.balance) || 0)}**`),
+      ],
+    }
+  }
   // Preserve the individual periods in explicit clauses. Never collapse different metrics
   // into one number or silently assign an ambiguous period to another clause.
   if (intent.isCompound) {
@@ -834,7 +967,7 @@ export function solveCertimLocalFallback(
     // Break at semantic separators, not at commas used by numbers.
     const protectedClauses=protectEntityNames(normalized,[...params.categories,...availableAccounts])
     const clauses = protectedClauses.masked.split(/\s+(?:e tambem|alem disso|alem de|junto com|bem como|tambem|e)\s+|[;?]\s*|,(?=\s*[a-z])\s*/).filter(Boolean).map(protectedClauses.restore)
-    let results = clauses.length > 1 ? clauses.map(clause => solveCertimLocalFallback(sharedPeriod && !findCertimMonth(clause, ref) && !detectLocalFinancialIntentGuard(clause).wantsBalance ? `${clause} em ${sharedPeriod}` : clause, params)) : []
+    let results = clauses.length > 1 ? clauses.map(clause => solveCertimLocalFallback(sharedPeriod && !findCertimMonth(clause, ref) && !detectLocalFinancialIntentGuard(clause).wantsBalance && !detectLocalFinancialIntentGuard(clause).wantsAvailable ? `${clause} em ${sharedPeriod}` : clause, params)) : []
     // Some natural queries share one verb ("saldo, receitas e despesas"). A
     // structured intent plan covers each metric once, rather than choosing the first.
     const clauseTopics = new Set(clauses.flatMap(clause=>detectLocalFinancialIntentGuard(clause,params.categories).topics))
@@ -843,6 +976,7 @@ export function solveCertimLocalFallback(
       const suffix = sharedPeriod ? ` em ${sharedPeriod}` : ''
       const plan = [
         intent.wantsBalance && 'qual meu saldo',
+        intent.wantsAvailable && 'quanto esta disponivel',
         intent.wantsReceivables && 'valores a receber',
         intent.wantsCards && `faturas${suffix}`,
         intent.wantsIncome && `quanto recebi${suffix}`,
@@ -867,7 +1001,7 @@ export function solveCertimLocalFallback(
     }
   }
 
-  if (periods.length > 1 && !range) return {title:'Períodos múltiplos',lines:['Informe qual métrica pertence a cada período. Não reduzi duas datas a um único mês.']}
+  if (periods.length > 1 && !range && !wantsCards) return {title:'Períodos múltiplos',lines:['Informe qual métrica pertence a cada período. Não reduzi duas datas a um único mês.']}
   // Receivables are not cash. Reuse the existing named control of debtors,
   // including partial settlements; do not substitute the balance of accounts.
   if (intent.wantsReceivables) {
@@ -896,6 +1030,48 @@ export function solveCertimLocalFallback(
   if (/\b(?:na|pela|da) conta\b/.test(normalized) && (intent.wantsExpense || intent.wantsIncome || intent.wantsCategory)) {
     return {title:'Consulta por conta',lines:['Não identifiquei com segurança o nome da conta e o período. Informe a conta e um período válido; não somei outras contas.']}
   }
+  // 1a. Disponível operacional hoje (R21-01: mesma autoridade resolveKnownCommitments da Home)
+  if (wantsAvailable && !wantsBalance && !wantsCards && !wantsProjection) {
+    const activeAccounts = (params.accounts || []).filter(
+      (a: any) => a && a.context === params.context && !a.is_archived
+    )
+    if (!activeAccounts.length) {
+      return {
+        title: `Disponível operacional (${ctxLabel})`,
+        lines: [`Nenhuma conta ativa encontrada no contexto ${ctxLabel} neste dispositivo.`],
+      }
+    }
+    const todayIso = civilISO(ref)
+    const evidence = getAccountBalanceEvidence(activeAccounts, params.transactions, params.context)
+    const totalCents = Math.round(evidence.recorded * 100)
+    const known = resolveKnownCommitments(
+      params.context,
+      params.transactions as any[],
+      {
+        creditCards: (params.creditCards || []) as any[],
+        creditInvoices: (params.creditInvoices || []) as any[],
+        debts: params.commitments?.debts as any[],
+        loans: params.commitments?.loans as any[],
+        financings: params.commitments?.financings as any[],
+        subscriptions: params.commitments?.subscriptions as any[],
+      },
+      ref
+    )
+    const committedCents = known.entries
+      .filter((e) => e.direction === 'expense' && e.date <= todayIso)
+      .reduce((sum, e) => sum + Math.round(e.amount * 100), 0)
+    const availableCents = totalCents - committedCents
+    const futureCents = known.entries
+      .filter((e) => e.direction === 'expense' && e.date > todayIso)
+      .reduce((sum, e) => sum + Math.round(e.amount * 100), 0)
+    return {
+      title: `Disponível operacional (${ctxLabel})`,
+      lines: [
+        `Disponível operacional hoje: **${brl(availableCents / 100)}** (saldo ${brl(totalCents / 100)} − compromissos vencidos/hoje ${brl(committedCents / 100)}).`,
+        ...(futureCents > 0 ? [`Faturas e obrigações futuras (não subtraídas do disponível hoje): **${brl(futureCents / 100)}**.`] : []),
+      ],
+    }
+  }
   // 1. Saldo / Caixa local
   if (wantsBalance) {
     const activeAccounts = (params.accounts || []).filter(
@@ -923,7 +1099,7 @@ export function solveCertimLocalFallback(
     }
   }
 
-  // 2. Cartões / Faturas / Limites locais (GP-F01: reutiliza getCardLimitSnapshot — zero motor paralelo!)
+  // 2. Cartões / Faturas / Limites locais (GP-F01 + R21-02 multi-período com entidade compartilhada)
   if (wantsCards) {
     if (params.creditInvoices === undefined) {
       return {
@@ -934,15 +1110,46 @@ export function solveCertimLocalFallback(
         ],
       }
     }
-    const cards = (params.creditCards || []).filter((c: any) => c && c.context === params.context)
-    if (!cards.length) {
+    const allCards = (params.creditCards || []).filter((c: any) => c && c.context === params.context)
+    if (!allCards.length) {
       return {
         title: `Cartões e faturas (${ctxLabel})`,
         lines: [`Nenhum cartão cadastrado no contexto ${ctxLabel} neste dispositivo.`],
       }
     }
-    const span = resolveExplicitSpan()
-    if (span.start !== `${span.month}-01` || span.end !== monthAt(Number(span.month.slice(0,4)),Number(span.month.slice(5))).end) return {title:'Faturas por mês',lines:['Selecione um mês completo para consultar o ciclo de faturas.']}
+    // Filter to specifically named card(s) when present in query (exact match > partial match)
+    const queryWords = ` ${words(normalized)} `
+    const exactCards = allCards.filter((c: any) => {
+      const name = words(c.name || '')
+      return name.length >= 2 && queryWords.includes(` ${name} `)
+    })
+    const cards = exactCards.length > 0 ? exactCards : allCards
+    const targetSpans = periods.length > 1 && !range
+      ? periods
+      : [resolveExplicitSpan()]
+    if (targetSpans.some((sp) => sp.start !== `${sp.month}-01` || sp.end !== monthAt(Number(sp.month.slice(0,4)),Number(sp.month.slice(5))).end)) {
+      return {title:'Faturas por mês',lines:['Selecione um mês completo para consultar o ciclo de faturas.']}
+    }
+    // R21-02: execute each requested month independently preserving the shared card entity (zero duplication)
+    if (targetSpans.length > 1) {
+      const uniqueSpans = targetSpans.filter((sp, idx, arr) => arr.findIndex((other) => other.month === sp.month) === idx)
+      const lines: string[] = []
+      for (const sp of uniqueSpans) {
+        const [sy, sm] = sp.month.split('-').map(Number)
+        const spanRef = new Date(sy, sm - 1, 15, 12)
+        lines.push(`**${sp.periodLabel}**`)
+        for (const card of cards) {
+          const cycle = getCardCycleFinancialSnapshot(card, params.transactions as any[], params.creditInvoices as any[], spanRef, ref)
+          const snap = getCardLimitSnapshot(card, params.transactions as any[], params.creditInvoices as any[], spanRef, ref)
+          lines.push(`- ${card.name || 'Cartão'}: fatura total **${brl(cycle.displayAmount)}** · em aberto **${brl(cycle.openAmount)}** · comprometido **${brl(snap.committedLimit)}** · disponível **${brl(snap.availableLimit)}**`)
+        }
+      }
+      return {
+        title: `Cartões e faturas (${ctxLabel} · ${uniqueSpans.map((s) => s.periodLabel).join(' e ')})`,
+        lines,
+      }
+    }
+    const span = targetSpans[0]
     const [sy, sm] = span.month.split('-').map(Number)
     const spanRef = new Date(sy, sm - 1, 15, 12)
     const snapshots = cards.map((card: any) => ({
