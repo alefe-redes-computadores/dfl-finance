@@ -78,10 +78,10 @@ const current=read('src/lib/financialScopedQuestions.ts')
 const chat=read('src/app/(app)/assistant/chat/page.tsx')
 const gate=[
  ['R429 preservado',screen.includes('resolveExtendedFinancialCommands(trimmedQuery)')],
- ['R430 preservado',screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)')],
+ ['R430 preservado',screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery, queryRef)') || screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)')],
  ['R431 preservado',screen.includes('resolveFinancialHelp(trimmedQuery)')],
- ['R432 preservado',screen.includes('interpretFinancialQuestion360(effectiveQuery)')],
- ['R433 preservado',screen.includes('interpretScopedFinancialQuestion(effectiveQuery)')],
+ ['R432 preservado',screen.includes('interpretFinancialQuestion360(effectiveQuery, queryRef)') || screen.includes('interpretFinancialQuestion360(effectiveQuery)')],
+ ['R433 preservado',screen.includes('interpretScopedFinancialQuestion(effectiveQuery, queryRef)') || screen.includes('interpretScopedFinancialQuestion(effectiveQuery)')],
  ['R434 integra fallback conservador',screen.includes('resolveFinancialDemoIntent(trimmedQuery)')],
  ['Fallback nao compete com motores de consulta',screen.includes('smartDraft || navigationIntent || scopedIntent || readOnlyIntent || question360 || localCompoundIntent || !trimmedQuery')],
  ['Nao mostra vazio para comando',screen.includes('|| !!demoIntent')],
