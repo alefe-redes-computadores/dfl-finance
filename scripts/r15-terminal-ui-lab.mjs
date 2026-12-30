@@ -444,6 +444,21 @@ async function auditCertimV(browser, origin, record, out) {
     assert.match(await page.getByText('Projetado',{exact:true}).locator('..').innerText(),/R\$\s*-640,00/)
     await page.getByText('Não aplicável',{exact:true}).waitFor()
     record('r19:card-only-projection-bridge-analysis-and-projections',true)
+    await go('/assistant/chat')
+    const futureMonth=await page.evaluate(()=>{const now=new Date();return new Date(now.getFullYear(),now.getMonth()+1,17).toLocaleDateString('pt-BR',{month:'long',year:'numeric'})})
+    const futureReplies=page.locator('[data-message-role="assistant"]')
+    const replyIndex=await futureReplies.count()
+    await field.fill('Qual o total de faturas pendentes em '+futureMonth+' e qual a projeção de saldo para esse mês?')
+    await field.press('Enter')
+    await futureReplies.nth(replyIndex).waitFor()
+    const compoundInvoice=await futureReplies.nth(replyIndex).innerText()
+    assert.ok(compoundInvoice.includes('Cartões e faturas (Empresa · '+futureMonth+')'))
+    assert.ok(compoundInvoice.includes('Projeção de caixa (Empresa · '+futureMonth+' · período futuro)'))
+    assert.ok(compoundInvoice.includes('Saldo de caixa projetado ao fim de '+futureMonth+':'))
+    assert.match(compoundInvoice,/R\$\s*-640,00/)
+    assert.doesNotMatch(compoundInvoice,/Saldo \(Empresa\)/)
+    record('r19:card-only-invoice-compound-demonstrative-month',true)
+
 
 
   }catch(err){

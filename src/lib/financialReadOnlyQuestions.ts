@@ -152,8 +152,8 @@ export function detectLocalFinancialIntentGuard(
   const normalized = stripCertimContext(input)
   const metricText = normalized.replace(new RegExp(MONTH_PERIOD_PATTERN, "g"), "").replace(/\b(?:(?:os|as) )?(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)\b/g, "").replace(/\s+(?:em|no|do|de|neste|nesse)\s*$/, '').trim()
   const wantsReceivables = /\b(?:a receber|para receber|pra receber|quem me deve)\b/.test(normalized)
-  const balanceText = normalized.replace(/\bquanto (?:eu )?(?:tenho|falta) (?:para|pra|a) receber\b/g,'')
-  const wantsBalance = !/\bsaldo (?:projetado|previsto|estimado|futuro)\b/.test(normalized) && /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(balanceText)
+  const balanceText = normalized.replace(/\bquanto (?:eu )?(?:tenho|falta) (?:para|pra|a) receber\b/g,'').replace(/\b(?:projec(?:ao|oes)|previs(?:ao|oes)|estimativa)(?: de| do| para o)? saldo\b/g,'projecao').replace(/\bsaldo (?:projetado|previsto|estimado|futuro)\b/g,'projecao')
+  const wantsBalance = /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(balanceText)
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
   const wantsProjection = /\b(?:projec(?:ao|oes)|projetad[oa]s?|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
   const wantsIncome = /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
@@ -526,6 +526,31 @@ function scanCertimPeriods(input:string,ref:Date) {
   const trailingYear=matches.length===2&&matches[1][0].match(/\b20\d{2}\b/)?.[0]
   return matches.map(m=>({token:m[0],index:m.index!,end:m.index!+m[0].length,span:findCertimMonth(trailingYear&&new RegExp('^(?:'+MONTH_WORDS+')$').test(m[0])?m[0]+' de '+trailingYear:m[0],ref)}))
 }
+/** Bind demonstrative months to the preceding explicit clause, not today's calendar.
+ * Protected entity names and descriptions have already been removed/masked;
+ * a standalone demonstrative still means the current month. */
+function resolveCompoundMonthReferences(input:string, ref:Date) {
+  const separator = /\s+(?:e|tambem|alem disso|bem como)\s+(?=(?:qual|quanto|quais|mostre|me diga|compare|calcule|gastei|recebi|ganhei|(?:a )?origem)\b)|[;?]\s*/g
+  const clauses=input.split(new RegExp('('+separator.source+')','g'))
+  let antecedent:string|undefined
+  return clauses.map((clause,index)=>{
+    if(index%2)return clause
+    const tokens=scanCertimPeriods(clause,ref)
+    const explicit=tokens.filter(t=>! /^(?:esse|nesse) mes$/.test(t.token))
+    if(explicit.length===0 && antecedent && tokens.length===1 && /^(?:esse|nesse) mes$/.test(tokens[0].token)){
+      const token=tokens[0]
+      return clause.slice(0,token.index)+antecedent+clause.slice(token.end)
+    }
+    if(explicit.length===1 && explicit[0].span){
+      const span=explicit[0].span
+      // Do not infer a month from a requested day or a date range.
+      if(span.start===span.month+'-01' && span.end===monthAt(Number(span.month.slice(0,4)),Number(span.month.slice(5))).end)antecedent=span.month
+      else antecedent=undefined
+    }else if(explicit.length>1)antecedent=undefined
+    return clause
+  }).join('')
+}
+
 function rangeBetween(input:string, periods:ReturnType<typeof scanCertimPeriods>) {
   if(periods.length!==2 || !periods[0].span || !periods[1].span)return null
   const gap=input.slice(periods[0].end,periods[1].index).trim()
@@ -742,11 +767,12 @@ export function solveCertimLocalFallback(
   params={...params,categories:scopeFinancialCategories(params.categories,params.context)}
   const availableAccounts=(params.accounts||[]).filter(a=>a.context===params.context&&!a.is_archived)
   const names=protectEntityNames(input,[...params.categories,...availableAccounts])
-  const semantic=stripCertimContext(names.masked)
+  const ref = params.reference || new Date()
+  const semanticRaw=stripCertimContext(names.masked)
+  const semantic=extractDescription(semanticRaw).description ? semanticRaw : resolveCompoundMonthReferences(semanticRaw,ref)
   const normalized=names.restore(semantic)
   const temporal=extractDescription(semantic).input
   if (!normalized || normalized.length > 500) return null
-  const ref = params.reference || new Date()
   const ctxLabel = params.context === 'dfl' ? 'Empresa' : 'Pessoal'
   const brl = (v: number) =>
     `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -974,7 +1000,7 @@ export function solveCertimLocalFallback(
     )
     const [sy, sm] = span.month.split('-').map(Number)
     const offset = sy * 12 + sm - (ref.getFullYear() * 12 + ref.getMonth() + 1)
-    if (offset >= 0 && offset <= 12 && activeAccounts.length > 0) {
+    if (offset >= 0 && offset <= 12) {
       const model = buildMonthlyCashProjection({
         ...params.commitments,
         context: params.context, now: ref,
@@ -983,7 +1009,7 @@ export function solveCertimLocalFallback(
         creditInvoices: [...(params.creditInvoices || [])], ...params.commitments,
       }, offset)
       const target = model.points.find(point => point.month === span.month)
-      if (target) {
+      if (target && model.hasFinancialBasis) {
         const openingBalance = typeof (target as any).openingBalance === 'number'
           ? (target as any).openingBalance
           : (offset > 0 ? model.points[offset]?.balance ?? currentBalance : currentBalance)
@@ -1004,6 +1030,7 @@ export function solveCertimLocalFallback(
           title: `Projeção de caixa (${ctxLabel} · ${span.periodLabel}${offset > 0 ? ' · período futuro' : ''})`,
           lines: [
             `- Saldo atual (hoje): **${brl(currentBalance)}**`,
+            ...(activeAccounts.length===0 ? ['Nenhuma conta cadastrada neste contexto: a base é o saldo registrado zero, não saldo bancário verificado.'] : []),
             ...(offset > 0
               ? [`- Saldo projetado ao início de ${span.periodLabel}: **${brl(openingBalance)}**`, `Ponte desde hoje: recebíveis conhecidos ${brl(bridge.knownIncome/100)} − compromissos ${brl(bridge.knownExpense/100)} + entradas estimadas ${brl(bridge.estimatedIncome/100)} − saídas estimadas ${brl(bridge.estimatedExpense/100)}.`]
               : []),
@@ -1164,6 +1191,13 @@ export function expandCertimContinuation(input: string, previous: string | undef
     return findCertimMonth(selected,reference)||!previous?selected:expandCertimContinuation('na verdade '+selected,previous,reference)
   }
   if(!previous)return input
+  if(!extractDescription(fold(previous)).description) previous=resolveCompoundMonthReferences(fold(previous),reference)
+  const precedingPeriods=scanCertimPeriods(extractDescription(fold(previous)).input,reference)
+  const precedingSpans=new Set(precedingPeriods.map(p=>p.span?p.span.start+':'+p.span.end:p.token))
+  const antecedent=precedingPeriods[0]?.span
+  if(/^(?:e |na verdade|corrigindo)/.test(normalized)&&precedingSpans.size===1&&antecedent&&antecedent.start===antecedent.month+'-01'&&antecedent.end===monthAt(Number(antecedent.month.slice(0,4)),Number(antecedent.month.slice(5))).end&&!extractDescription(normalized).description&&/\b(?:esse|nesse) mes\b/.test(normalized)&&scanCertimPeriods(normalized,reference).length===1) {
+    return expandCertimContinuation(normalized.replace(/\b(?:esse|nesse) mes\b/,antecedent.month),previous,reference)
+  }
   const clearsExclusions = /\b(?:sem exclus(?:ao|oes)|incluindo tudo|com tudo|remover exclus(?:ao|oes)|limpar exclus(?:ao|oes)|tudo incluido)\b/.test(normalized)
   const priorExclusions = clearsExclusions ? [] : splitExclusions(fold(previous)).negative
   const newExclusions = splitExclusions(normalized).negative
@@ -1173,7 +1207,7 @@ export function expandCertimContinuation(input: string, previous: string | undef
   if(newExclusions.length && /^(?:e |na verdade[, ]*|corrigindo[, ]*)?(?:exceto|sem|excluindo|exclua|tirando|retire|desconsidere|ignore)\b/.test(normalized))
     return fold(previous)+' '+normalized.replace(/^(?:e |na verdade[, ]*|corrigindo[, ]*)/,'')
   const priorMonth = findCertimMonth(previous, reference)
-  const priorPeriods = fold(previous).match(new RegExp(MONTH_PERIOD_PATTERN,'g')) || []
+  const priorPeriods = Array.from(new Map(precedingPeriods.map(p=>[p.span?p.span.start+':'+p.span.end:p.token,p.token])).values())
   const formatPeriodSuffix = () =>
     priorPeriods.length > 1 && /\bcompar\w*\b/.test(fold(previous))
       ? ''
