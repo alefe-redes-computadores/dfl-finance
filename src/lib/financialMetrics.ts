@@ -64,6 +64,31 @@ function financialRecognition(tx: FinancialTransactionLike) {
   return {economic, cardPurchase, cashEffect, recognized}
 }
 
+/** R22 — Autoridade temporal canônica compartilhada (datas civis ISO yyyy-MM-dd). */
+export type TemporalObligationStatus = 'paid' | 'overdue' | 'due_today' | 'forming' | 'future' | 'pending' | 'no_date'
+
+export function formatCivilDateBR(value: unknown): string {
+  const iso = String(value || '').slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : ''
+}
+
+export function classifyTemporalStatus(params: {
+  dueDate?: unknown
+  settled?: boolean
+  pending?: boolean
+  today: string
+  forming?: boolean
+}): TemporalObligationStatus {
+  if (params.settled) return 'paid'
+  const iso = String(params.dueDate || '').slice(0, 10)
+  const validDue = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+  if (!params.pending && !validDue) return 'no_date'
+  if (!validDue) return params.forming ? 'forming' : 'pending'
+  if (iso < params.today) return 'overdue'
+  if (iso === params.today) return 'due_today'
+  return params.forming ? 'forming' : 'future'
+}
+
 /** Financial state is explicit: a due date is not a settlement event. */
 export function getFinancialTransactionState(tx: FinancialTransactionLike, options: { today?: string; paidInvoiceIds?: Set<string>; invoices?: readonly {id?: string; context?: string|null; credit_card_id?: string|null; due_date?: string|null; status?: string|null}[] } = {}) {
   const today = options.today || (tx.status === 'pending' || tx.credit_card_id ? format(new Date(), 'yyyy-MM-dd') : '')
@@ -72,9 +97,13 @@ export function getFinancialTransactionState(tx: FinancialTransactionLike, optio
   const { economic, cardPurchase, cashEffect, recognized } = financialRecognition(tx)
   const settled = cardPurchase ? invoice?.status==='paid' || isCardExpenseSettled(tx, options.invoices === undefined ? options.paidInvoiceIds : undefined) : tx.status === 'done' && tx.affects_balance !== false
   const pending = !settled && (tx.status === 'pending' || (cardPurchase && tx.status === 'done'))
+  const temporalStatus = classifyTemporalStatus({ dueDate: date, settled, pending, today })
   return { economic, cardPurchase, cashEffect, settled, pending, recognized, dueDate:date, obligationComponent: cardPurchase || Boolean(invoice),
-    overdue: pending && Boolean(date) && date < today,
+    overdue: temporalStatus === 'overdue',
+    dueToday: temporalStatus === 'due_today',
+    future: temporalStatus === 'future' || temporalStatus === 'forming',
     scheduled: pending && Boolean(date) && date >= today,
+    temporalStatus,
     // Contradictory legacy flags are visible for review, not an instruction to change funds.
     ambiguousCash: tx.status === 'pending' && tx.affects_balance === true && !cardPurchase }
 }

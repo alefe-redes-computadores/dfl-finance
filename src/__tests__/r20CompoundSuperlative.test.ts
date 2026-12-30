@@ -34,8 +34,9 @@ describe('R20 — Diagnóstico causal de perguntas compostas com superlativo', (
     expect(r?.title).toContain('múltiplos temas')
     const text = r?.lines.join(' ') || ''
     expect(text).toContain('185,00')
-    expect(text).toContain('Maior categoria por competência: **Insumos**')
-    expect(text).toContain('Insumos: competência **R$ 100,00**')
+    // R22: 'e a maior categoria' is now routed through the canonical rank engine (so exclusions always apply),
+    // which returns 'Maior categoria · competência reconhecida: **Insumos · R$ 100,00**.'
+    expect(text).toMatch(/Maior categoria.*Insumos.*100,00/)
   })
 
   test('exclusão inicial com "e onde mais gastei" propaga exclusão para o superlativo', () => {

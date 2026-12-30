@@ -1,6 +1,7 @@
 import { isCardExpenseSettled } from '@/lib/cardSettlementState'
 import { resolveCardBillingCycle } from '@/lib/cardOperations'
 import { civilDate, civilISO, centsMoney } from '@/lib/financialForecast'
+import { classifyTemporalStatus, type TemporalObligationStatus } from '@/lib/financialMetrics'
 import type { BuildFinancialIntelligenceInput, IntelligenceTransactionLike } from '@/lib/financial-intelligence/types'
 
 export interface KnownCashCommitment {
@@ -11,6 +12,7 @@ export interface KnownCashCommitment {
   direction: 'income' | 'expense'
   economic: boolean
   overdue: boolean
+  temporalStatus?: TemporalObligationStatus
 }
 export type CommitmentSources = Pick<BuildFinancialIntelligenceInput,'creditCards'|'creditInvoices'|'debts'|'loans'|'financings'|'subscriptions'>
 export interface KnownCommitmentSet { entries: KnownCashCommitment[]; warnings: string[] }
@@ -26,7 +28,8 @@ export function resolveKnownCommitments(context:string, transactions:Intelligenc
     const date=civilDate(due)
     if(!date){if(amount>0)warnings.add('Há compromisso sem data válida; ele não entrou na linha do tempo.');return}
     if(amount<=0||seen.has(id))return
-    seen.add(id);entries.push({id,source,date,amount:centsMoney(amount),direction,economic,overdue:date<today})
+    const temporalStatus = classifyTemporalStatus({ dueDate: date, settled: false, pending: true, today })
+    seen.add(id);entries.push({id,source,date,amount:centsMoney(amount),direction,economic,overdue:temporalStatus==='overdue',temporalStatus})
   }
   for(const [txIndex,tx] of Array.from(scoped.entries())){
     if(tx.status!=='pending'||tx.type==='transfer'||tx.transfer_group_id||tx.goal_id||tx.credit_card_id)continue

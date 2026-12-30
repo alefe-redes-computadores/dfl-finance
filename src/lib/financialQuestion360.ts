@@ -186,7 +186,10 @@ export function answerFinancialQuestion360(q:Financial360Question,input:Financia
     if(!invoices.length)return no('Nenhuma fatura com saldo restante encontrada neste dispositivo.')
     const total=invoices.reduce((v,x)=>v+Math.max(0,moneyValue(x.total_amount)-moneyValue(x.paid_amount)),0)
     const items=list(invoices.map(x=>({id:x.id,label:cardById.get(x.credit_card_id)||'Cartão',source:'Fatura',date:x.due_date,amount:Math.max(0,moneyValue(x.total_amount)-moneyValue(x.paid_amount)),href:x.credit_card_id?`/cards/details?id=${encodeURIComponent(x.credit_card_id)}`:'/cards'})))
-    return {state:'ready',title:q.title,detail:'Saldo restante das faturas cadastradas, inclusive vencidas. Não representa o limite utilizado total.',count:invoices.length,total,items}
+    const todayIso = iso(new Date())
+    const overdueCount = invoices.filter(x => validDate(x.due_date) && x.due_date < todayIso).length
+    const futureCount = invoices.filter(x => validDate(x.due_date) && x.due_date > todayIso).length
+    return {state:'ready',title:q.title,detail:`Saldo restante das faturas cadastradas (${overdueCount} vencida(s), ${futureCount} futura(s)). Não representa o limite utilizado total.`,count:invoices.length,total,items}
   }
   if(q.kind==='due'&&q.start&&q.end) {
     let items:Financial360Item[]=invoices.filter(x=>within(x.due_date,q.start!,q.end!)).map(x=>({id:`invoice:${x.id}`,label:cardById.get(x.credit_card_id)||'Cartão',source:'Fatura',date:x.due_date,amount:Math.max(0,moneyValue(x.total_amount)-moneyValue(x.paid_amount)),href:x.credit_card_id?`/cards/details?id=${encodeURIComponent(x.credit_card_id)}`:'/cards'}))

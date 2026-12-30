@@ -4,6 +4,8 @@
  * e Observatório. Nunca altera registros nem inventa valores.
  */
 
+import { classifyTemporalStatus, formatCivilDateBR } from '@/lib/financialMetrics'
+
 export type UnifiedSignalSeverity = 'critical' | 'warning' | 'info'
 
 export type UnifiedSignal = {
@@ -86,21 +88,34 @@ export function collectUnifiedSignals(input: UnifiedSignalInput): UnifiedSignal[
     const remainingCents = Math.max(0, toCents(inv.total_amount) - toCents(inv.paid_amount))
     if (remainingCents <= 0) continue
 
+    const dueIso = inv.due_date ? String(inv.due_date).slice(0, 10) : ''
     const isClosedOrOverdue =
-      inv.status === 'closed' || (Boolean(inv.due_date) && String(inv.due_date) <= today)
+      inv.status === 'closed' || (Boolean(dueIso) && dueIso <= today)
     if (!isClosedOrOverdue) continue
 
     const cardLabel = (inv.credit_card_id && cardNames.get(inv.credit_card_id)) || 'Cartão'
-    const dueLabel = inv.due_date
-      ? String(inv.due_date).slice(0, 10).split('-').reverse().join('/')
-      : 'sem data'
+    const dueLabel = formatCivilDateBR(dueIso) || 'sem data'
+    const temporal = classifyTemporalStatus({
+      dueDate: dueIso,
+      settled: false,
+      pending: true,
+      today,
+    })
+    const statusLabel =
+      temporal === 'overdue'
+        ? 'vencida'
+        : temporal === 'due_today'
+          ? 'vence hoje'
+          : inv.status === 'closed'
+            ? 'fechada'
+            : 'aberta (futura)'
 
     signals.push({
       id: `invoice-${inv.id}`,
       category: 'invoice',
-      severity: inv.due_date && String(inv.due_date) < today ? 'critical' : 'warning',
+      severity: temporal === 'overdue' ? 'critical' : 'warning',
       title: `Fatura ${cardLabel} em aberto (${currency.format(remainingCents / 100)})`,
-      evidence: `Status: ${inv.status === 'closed' ? 'fechada' : 'vencida/aberta'} · vencimento ${dueLabel}.`,
+      evidence: `Status: ${statusLabel} · vencimento ${dueLabel}.`,
       actionLabel: 'Ver cartão',
       href: inv.credit_card_id ? `/cards/details?id=${encodeURIComponent(inv.credit_card_id)}` : '/cards',
     })

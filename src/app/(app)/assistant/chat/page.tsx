@@ -612,11 +612,12 @@ function AssistantChatContent() {
       if (activeScope.current !== sendScope) return
       const priorRows = await db.chat_history.where('[user_id+session_id]').equals([user.id,currentSessionId]).toArray()
       const priorTurns = priorRows.filter(message => message.role === 'user' && message.user_id === user.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content)
-      const query = replayCertimContinuation(userMessage, priorTurns, new Date(), [...(categories.data||[]),...(accounts.data||[])])
+      const queryRef = new Date()
+      const query = replayCertimContinuation(userMessage, priorTurns, queryRef, [...(categories.data||[]),...(accounts.data||[])])
       const intentGuard = detectLocalFinancialIntentGuard(query, (categories.data || []) as any[])
       const localQuestion = intentGuard.isCompound || intentGuard.wantsProjection
         ? null
-        : interpretFinancialReadOnlyQuestion(query)
+        : interpretFinancialReadOnlyQuestion(query, queryRef)
       const localFallback = solveCertimLocalFallback(query, {
             context: effectiveContext as 'dfl' | 'personal',
             transactions: (tx.data || []) as any[],
@@ -625,6 +626,7 @@ function AssistantChatContent() {
             creditCards: (creditCards.data || []) as any[],
             creditInvoices: (creditInvoices.data || []) as any[],
             commitments: {debts: debts.data as any[], loans: loans.data as any[], financings: financings.data as any[], subscriptions: subscriptions.data as any[]},
+            reference: queryRef,
           })
 
       setFailedRequest(false)
