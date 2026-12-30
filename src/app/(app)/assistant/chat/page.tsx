@@ -612,7 +612,7 @@ function AssistantChatContent() {
       const currentSessionId = await ensureSession()
       if (activeScope.current !== sendScope) return
       const priorRows = await db.chat_history.where('[user_id+session_id]').equals([user.id,currentSessionId]).toArray()
-      const priorTurns = priorRows.filter(message => message.role === 'user' && message.user_id === user.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content)
+      const priorTurns = priorRows.filter(message => message.role === 'user' && message.user_id === user.id && message.context === effectiveContext).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content)
       const queryRef = new Date()
       const { expandedQuery: query, localQuestion, localFallback } = resolveCertimSemanticTurn(
         userMessage,

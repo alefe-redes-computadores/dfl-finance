@@ -126,9 +126,33 @@ export function findCertimMonth(input: string, reference = new Date()) {
   return { ...monthAt(year, month), token }
 }
 
+/** R29-P0: Canonical detector for explicitly requested financial context.
+ * Ignores quoted literal descriptions. Never silently substitutes one context for another. */
+export function detectExplicitCertimContext(input: string): 'dfl' | 'personal' | 'both' | null {
+  const unquoted = fold(input).replace(/(".*?"|“.*?”|'.*?')/g, ' ')
+  const ctxPrefix = '(?:na|no|da|do|em|para\\s+a?|para\\s+o|pro|pra|de|contexto(?:\\s+(?:da|de|do))?|somente|apenas|so)'
+  const ctxNoun = '(?:(?:a|o)\\s+)?(?:(?:minha|meu)\\s+)?(?:(?:conta|base|area|lado|vida|escopo)\\s+)?'
+  const metricHead = '(?:receitas?|despesas?|gastos?|saldo|faturas?|cart(?:ao|oes)|resumo|projecao|lancamentos?|categorias?|contas?|pendencias?|obrigacoes?|movimentacoes?)'
+  const mentionsDfl = new RegExp(
+    `\\b${ctxPrefix}\\s+${ctxNoun}(?:empresa|dfl|pj|empresarial)\\b|\\b${metricHead}\\s+(?:da\\s+|do\\s+|de\\s+)?(?:empresa|dfl|pj|empresari(?:al|ais))\\b|^(?:empresa|dfl|pj)\\s*[:,—-]`
+  ).test(unquoted)
+  const mentionsPersonal = new RegExp(
+    `\\b${ctxPrefix}\\s+${ctxNoun}(?:pessoal|pf|pessoais|pessoa\\s+fisica)\\b|\\b${metricHead}\\s+(?:da\\s+|do\\s+|de\\s+)?(?:pessoal|pf|pessoais|pessoa\\s+fisica)\\b|^(?:pessoal|pf)\\s*[:,—-]`
+  ).test(unquoted)
+  if (mentionsDfl && mentionsPersonal) return 'both'
+  if (mentionsPersonal) return 'personal'
+  if (mentionsDfl) return 'dfl'
+  return null
+}
+
 /** Context is a scope qualifier, not a category or a new query. */
 export function stripCertimContext(input: string) {
-  return fold(input).replace(/\b(?:na|no|da|do|em|para a?|contexto(?: da| de| do)?|somente|apenas)\s+(?:empresa|pessoal|dfl|pj|pf)\b/g, ' ').replace(/\s+/g,' ').trim()
+  return fold(input)
+    .replace(/\b(?:na|no|da|do|em|para\s+a?|para\s+o|pro|pra|contexto(?:\s+(?:da|de|do))?|somente|apenas|so)\s+(?:(?:a|o)\s+)?(?:(?:minha|meu)\s+)?(?:(?:base|area|lado|vida|escopo)\s+)?(?:empresa|pessoal|dfl|pj|pf|pessoais|empresarial|pessoa\s+fisica)\b/g, ' ')
+    .replace(/^(?:empresa|pessoal|dfl|pj|pf)\s*[:,—-]\s*/g, '')
+    .replace(/\s+(?:pessoal|pessoais|pf|empresarial|empresariais|pj|dfl)(?=\s|$|[?.!,;:])/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 export type LocalFinancialIntentGuard = {
@@ -1107,6 +1131,28 @@ export function solveCertimLocalFallback(
   const temporal=extractDescription(semantic).input
   if (!normalized || normalized.length > 500) return null
   const ctxLabel = params.context === 'dfl' ? 'Empresa' : 'Pessoal'
+  // R29-P0: Never silently answer an explicit request for another context (or both contexts)
+  // with the active context's financial records.
+  const requestedContext = detectExplicitCertimContext(input)
+  if (requestedContext === 'both') {
+    return {
+      title: 'Contextos misturados',
+      lines: [
+        `Você mencionou **Empresa** e **Pessoal** na mesma pergunta. Contexto ativo atual: **${ctxLabel}**.`,
+        'Para não misturar bases financeiras, consulte um contexto por vez. Nenhum valor foi somado ou exibido.',
+      ],
+    }
+  }
+  if (requestedContext && requestedContext !== params.context) {
+    const reqLabel = requestedContext === 'dfl' ? 'Empresa' : 'Pessoal'
+    return {
+      title: 'Contexto diferente',
+      lines: [
+        `Solicitado: **${reqLabel}** · contexto ativo: **${ctxLabel}**.`,
+        `Alterne para **${reqLabel}** no seletor do topo antes de consultar. Nenhum valor de **${ctxLabel}** foi usado.`,
+      ],
+    }
+  }
   const brl = (v: number) =>
     `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -1141,9 +1187,47 @@ export function solveCertimLocalFallback(
       states }
   }
 
-  const explicitContext = names.masked.match(/\b(?:na|no|da|do|em|contexto(?: da| de| do)?)\s+(empresa|pessoal|dfl|pj|pf)\b/)?.[1]
-  if (explicitContext && (/^(empresa|dfl|pj)$/.test(explicitContext) ? 'dfl' : 'personal') !== params.context) {
-    return { title: 'Contexto diferente', lines: ['Alterne para o contexto solicitado antes de consultar seus dados. Nenhum valor do outro contexto foi usado.'] }
+  // R29-P1: Explicit "sem categoria" filter (absence of category != exclusion of a named category != no filter)
+  if (/\bsem\s+categorias?\b/.test(normalized) && !/\b(?:por categoria|ranking|maior|menor)\b/.test(normalized)) {
+    const span = resolveExplicitSpan()
+    const filterIncome = /\b(?:receitas?|entradas?|recebi|ganhei)\b/.test(normalized)
+    const filterExpense = /\b(?:despesas?|gastos?|saidas?|gastei)\b/.test(normalized)
+    const onlyIncome = filterIncome && !filterExpense
+    const onlyExpense = filterExpense && !filterIncome
+    const uncategorized = params.transactions.filter((tx) =>
+      tx.context === params.context && !tx.category_id &&
+      (onlyIncome ? tx.type === 'income' : onlyExpense ? isExpenseTransaction(tx) : (tx.type === 'income' || isExpenseTransaction(tx)))
+    )
+    const states = getFinancialStateBreakdown(uncategorized, {
+      context: params.context,
+      start: span.start,
+      end: span.end,
+      invoices: params.creditInvoices,
+      paidInvoiceIds: new Set((params.creditInvoices || []).filter(i => i.status === 'paid').map(i => String(i.id))),
+    })
+    const activeRows = requestedState ? states[requestedState].rows : states.rows
+    const inc = states.realized.income
+    const exp = states.realized.expense
+    const pendInc = states.pending.income
+    const pendExp = states.pending.expense
+    return {
+      title: `Lançamentos sem categoria (${ctxLabel} · ${span.periodLabel})`,
+      lines: [
+        `Filtro aplicado: **ausência de categoria** (\`category_id\` vazio) · base **${ctxLabel}**.`,
+        ...(onlyIncome
+          ? [`Receitas realizadas sem categoria: **${brl(inc)}** · pendentes: **${brl(pendInc)}**.`]
+          : onlyExpense
+            ? [`Despesas realizadas sem categoria: **${brl(exp)}** · pendentes: **${brl(pendExp)}**.`]
+            : [
+                `Realizado sem categoria: entradas **${brl(inc)}** · despesas **${brl(exp)}**.`,
+                `Pendente sem categoria: entradas **${brl(pendInc)}** · despesas **${brl(pendExp)}**.`,
+              ]),
+        ...(activeRows.length
+          ? activeRows.slice(0, 12).map((tx) => `- ${(tx as any).description || 'Lançamento'} · ${formatCivilDateBR(tx.date) || 'sem data'} · ${states.realized.rows.includes(tx) ? 'Realizado' : 'Pendente'}: **${brl(Number(tx.amount) || 0)}**`)
+          : ['Nenhum lançamento sem categoria encontrado nesse período e contexto.']),
+      ],
+      sourceItems: activeRows.map(tx => ({ id: tx.id, date: tx.date || undefined, description: (tx as any).description, amount: Number(tx.amount) || 0, status: states.realized.rows.includes(tx) ? 'done' : 'pending' })),
+    }
   }
   const plan=compileCertimAnalytics(normalized,params.categories,(params.accounts||[]).filter(a=>a.context===params.context&&!a.is_archived),ref,inheritedExclusions,params.transactions,params.context)
   if(plan) return executeCertimAnalytics(plan,params)
@@ -1959,6 +2043,18 @@ export function resolveCertimSemanticTurn(
   params: Parameters<typeof solveCertimLocalFallback>[1]
 ) {
   const ref = params.reference || new Date()
+  // R29-P0: Check explicit context on the RAW input BEFORE continuation expansion or
+  // strict R430 interpretation can ever strip it and silently query the active context.
+  const requestedContext = detectExplicitCertimContext(input)
+  if (requestedContext === 'both' || (requestedContext && requestedContext !== params.context)) {
+    const blocked = solveCertimLocalFallback(input, params)
+    return {
+      expandedQuery: input,
+      intentGuard: detectLocalFinancialIntentGuard(input, params.categories),
+      localQuestion: null,
+      localFallback: blocked,
+    }
+  }
   const entities = [
     ...(params.categories || []),
     ...((params.accounts || []).filter((a: any) => !a?.is_archived)),
