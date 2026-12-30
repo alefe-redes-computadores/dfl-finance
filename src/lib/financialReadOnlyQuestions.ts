@@ -65,7 +65,7 @@ function monthAt(year: number, month: number): { start: string; end: string; mon
     periodLabel: new Date(year, month - 1, 15, 12).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }),
   }
 }
-const MONTH_WORDS = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)'
+const MONTH_WORDS = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez(?!\\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|despesas?|gastos?|receitas?|entradas?|saidas?|categorias?|lancamentos?|itens?|resultados?|posicoes?|compras?|faturas?|contas?|registros?)\\b))'
 
 /** Civil month parsing: never delegate human dates to Date.parse. */
 const MONTH_PERIOD_PATTERN = String.raw`(?:\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b|\bdia (?:0?[1-9]|[12]\d|3[01])(?: de [a-z]+(?: de 20\d{2})?)?\b(?![/\d])|\b(?:hoje|ontem|esta semana|semana passada|ano passado|ano anterior|este ano|esse ano|neste ano|ultimos (?:7|15|30|60|90) dias)\b|\b(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])/20\d{2}\b|\b(?:mes passado|mes anterior|mes atual|este mes|esse mes|neste mes|nesse mes)\b|\b(?:20\d{2})-(?:0[1-9]|1[0-2])\b|\b(?:em|no ano de) 20\d{2}\b(?![-/])|\b(?:0?[1-9]|1[0-2])/(?:20\d{2}|\d{2})\b|\b${MONTH_WORDS}(?:\s+(?:de\s+)?20\d{2})?\b)`
@@ -134,16 +134,21 @@ export function detectExplicitCertimContext(
 ): 'dfl' | 'personal' | 'both' | null {
   const unquotedRaw = fold(input).replace(/(".*?"|“.*?”|'.*?')/g, ' ')
   const unquoted = entities.length ? protectEntityNames(unquotedRaw, entities).masked : unquotedRaw
-  const ctxPrefix = '(?:na|no|da|do|em|para\\s+a?|para\\s+o|pro|pra|de|contexto(?:\\s+(?:da|de|do))?|somente|apenas|so)'
-  const ctxNoun = '(?:(?:a|o)\\s+)?(?:(?:minha|meu)\\s+)?(?:(?:conta|base|area|lado|vida|escopo)\\s+)?'
+  const ctxPrefix = '(?:na|no|da|do|em|para\\s+a?|para\\s+o|pro|pra|de|entre|tanto|quanto|contexto(?:\\s+(?:da|de|do))?|somente|apenas|so)'
+  const ctxNoun = '(?:(?:a|o)\\s+)?(?:(?:minha|meu)\\s+)?(?:(?:conta|base|area|lado|vida|escopo|negocio)\\s+)?'
   const metricHead = '(?:receitas?|despesas?|gastos?|saldo|faturas?|cart(?:ao|oes)|resumo|projecao|lancamentos?|categorias?|contas?|pendencias?|obrigacoes?|movimentacoes?)'
+  const dflTerm = '(?:empresa|empresas|dfl|pj|empresari(?:al|ais)|pessoa\\s+juridica)'
+  const personalTerm = '(?:pessoal|pessoais|pf|pessoa\\s+fisica)'
   const mentionsDfl = new RegExp(
-    `\\b${ctxPrefix}\\s+${ctxNoun}(?:empresa|dfl|pj|empresarial)\\b|\\b${metricHead}\\s+(?:da\\s+|do\\s+|de\\s+)?(?:empresa|dfl|pj|empresari(?:al|ais))\\b|^(?:empresa|dfl|pj)\\s*[:,—-]`
+    `\\b${ctxPrefix}\\s+${ctxNoun}${dflTerm}\\b|\\b${metricHead}\\s+(?:da\\s+|do\\s+|de\\s+)?${dflTerm}\\b|^(?:empresa|dfl|pj)\\s*[:,—-]`
   ).test(unquoted)
   const mentionsPersonal = new RegExp(
-    `\\b${ctxPrefix}\\s+${ctxNoun}(?:pessoal|pf|pessoais|pessoa\\s+fisica)\\b|\\b${metricHead}\\s+(?:da\\s+|do\\s+|de\\s+)?(?:pessoal|pf|pessoais|pessoa\\s+fisica)\\b|^(?:pessoal|pf)\\s*[:,—-]`
+    `\\b${ctxPrefix}\\s+${ctxNoun}${personalTerm}\\b|\\b${metricHead}\\s+(?:da\\s+|do\\s+|de\\s+)?${personalTerm}\\b|^(?:pessoal|pf)\\s*[:,—-]`
   ).test(unquoted)
-  if (mentionsDfl && mentionsPersonal) return 'both'
+  const mixedPair =
+    new RegExp(`\\b${dflTerm}\\b[\\s,]*(?:e|ou|vs|versus|contra|x|quanto|com|entre)\\b.*\\b${personalTerm}\\b`).test(unquoted) ||
+    new RegExp(`\\b${personalTerm}\\b[\\s,]*(?:e|ou|vs|versus|contra|x|quanto|com|entre)\\b.*\\b${dflTerm}\\b`).test(unquoted)
+  if ((mentionsDfl && mentionsPersonal) || mixedPair) return 'both'
   if (mentionsPersonal) return 'personal'
   if (mentionsDfl) return 'dfl'
   return null
@@ -152,7 +157,7 @@ export function detectExplicitCertimContext(
 /** Context is a scope qualifier, not a category or a new query. */
 export function stripCertimContext(input: string) {
   return fold(input)
-    .replace(/\b(?:na|no|da|do|em|para\s+a?|para\s+o|pro|pra|contexto(?:\s+(?:da|de|do))?|somente|apenas|so)\s+(?:(?:a|o)\s+)?(?:(?:minha|meu)\s+)?(?:(?:base|area|lado|vida|escopo)\s+)?(?:empresa|pessoal|dfl|pj|pf|pessoais|empresarial|pessoa\s+fisica)\b/g, ' ')
+    .replace(/\b(?:na|no|da|do|em|para\s+a?|para\s+o|pro|pra|contexto(?:\s+(?:da|de|do))?|somente|apenas|so)\s+(?:(?:a|o)\s+)?(?:(?:minha|meu)\s+)?(?:(?:base|area|lado|vida|escopo|negocio)\s+)?(?:empresa|empresas|pessoal|dfl|pj|pf|pessoais|empresari(?:al|ais)|pessoa\s+fisica|pessoa\s+juridica)\b/g, ' ')
     .replace(/^(?:empresa|pessoal|dfl|pj|pf)\s*[:,—-]\s*/g, '')
     .replace(/\s+(?:pessoal|pessoais|pf|empresarial|empresariais|pj|dfl)(?=\s|$|[?.!,;:])/g, ' ')
     .replace(/\s+/g, ' ')
@@ -448,20 +453,32 @@ function resolveSortDirection(input: string): 'min' | 'max' | null {
   if (/\b(?:do\s+)?menor\s+(?:para\s+o|pro|ao|ate\s+o)\s+maior\b|\bcrescent\w*\b/.test(input)) return 'min'
   if (/maior\s*[→>-]\s*menor/.test(input)) return 'max'
   if (/menor\s*[→>-]\s*maior/.test(input)) return 'min'
-  if (/\b(?:menor|menores|menos|mais\s+baix[oa]s?|ultim[oa]s?)\b/.test(input)) return 'min'
-  if (/\b(?:maior|maiores|mais|mais\s+alt[oa]s?|primeir[oa]s?|top)\b/.test(input)) return 'max'
+  if (/\b(?:menor|menores|menos|mais\s+baix[oa]s?|mais\s+barat[oa]s?|barat[oa]s?|ultim[oa]s?)\b/.test(input)) return 'min'
+  if (/\b(?:maior|maiores|mais|mais\s+alt[oa]s?|mais\s+car[oa]s?|car[oa]s?|primeir[oa]s?|top)\b/.test(input)) return 'max'
   return null
 }
 
-/** R27: Extract explicit cardinality requested by user ("top 20", "20 maiores", "listar 15", "todos").
+const WRITTEN_PT_NUMBERS: Record<string, string> = {
+  um: '1', uma: '1', dois: '2', duas: '2', tres: '3', quatro: '4', cinco: '5',
+  seis: '6', sete: '7', oito: '8', nove: '9', dez: '10', onze: '11', doze: '12',
+  treze: '13', catorze: '14', quatorze: '14', quinze: '15', dezesseis: '16',
+  dezessete: '17', dezoito: '18', dezenove: '19', vinte: '20', trinta: '30',
+}
+
+function normalizeWrittenNumbers(input: string): string {
+  return input.replace(/\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta)\b/g, (w) => WRITTEN_PT_NUMBERS[w] || w)
+}
+
+/** R27/R31: Extract explicit cardinality requested by user ("top 20", "20 maiores", "quinze despesas", "todos").
  * Keeps requested cardinality distinct from visual defaults. */
 function parseRequestedLimit(input: string): number | 'all' | undefined {
   if (/\b(?:tod[oa]s|complet[oa]|inteir[oa]|sem\s+limite|lista\s+completa|ranking\s+completo)\b/.test(input)) return 'all'
+  const normalizedInput = normalizeWrittenNumbers(input)
   const m =
-    input.match(/\b(?:top|limite(?:\s+de)?|ranking\s+(?:de|com)|primeir[oa]s|ultim[oa]s)\s+(\d{1,3})\b/) ||
-    input.match(/\b(?:apenas|somente|so|com)\s+(\d{1,3})\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|categorias?|lancamentos?|receitas?|despesas?|itens?|resultados?|posicoes?)\b/) ||
-    input.match(/\b(?:os|as|liste|listar|mostre|mostrar|exiba|exibir|traga|trazer|veja|ver)\s+(\d{1,3})\b/) ||
-    input.match(/\b(\d{1,3})\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|categorias?|lancamentos?|receitas?|despesas?|itens?|resultados?|posicoes?)\b/)
+    normalizedInput.match(/\b(?:top|limite(?:\s+de)?|ranking\s+(?:de|com)|primeir[oa]s|ultim[oa]s)\s+(\d{1,3})\b/) ||
+    normalizedInput.match(/\b(?:apenas|somente|so|com)\s+(\d{1,3})\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|categorias?|lancamentos?|receitas?|despesas?|gastos?|itens?|resultados?|posicoes?)\b/) ||
+    normalizedInput.match(/\b(?:os|as|liste|listar|mostre|mostrar|exiba|exibir|traga|trazer|veja|ver)\s+(\d{1,3})\b/) ||
+    normalizedInput.match(/\b(\d{1,3})\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|categorias?|lancamentos?|receitas?|despesas?|gastos?|itens?|resultados?|posicoes?)\b/)
   if (m) {
     const n = Number(m[1])
     if (Number.isInteger(n) && n >= 1 && n <= 200) return n
@@ -764,7 +781,7 @@ function compileCompoundExclusions(clauses:string[], categories:readonly LocalNa
   }
   return {operation:'compound',clauses:operands}
 }
-const positiveQueryStop = new Set(['qual','quais','foi','foram','maior','menor','mais','menos','despesa','despesas','gasto','gastos','receita','receitas','entrada','entradas','saida','saidas','valor','valores','total','totais','categoria','categorias','conta','contas','este','esse','neste','nesse','mes','ano','passado','anterior','atual','hoje','agora','de','da','do','das','dos','em','no','na','nos','nas','com','por','para','pra','meu','minha','meus','minhas','o','a','os','as','e','ou','nem','que','teve','tiveram','realizada','realizado','realizadas','realizados','pendente','pendentes','pago','paga','pagos','pagas','quitada','quitado','empresa','pessoal','dfl','pj','pf','sobre','quanto','ao','aos','um','uma','ate','entre','comparar','compare','diferenca','participacao','origem','lista','ranking','top','tem','possui','marcada','marcado','codigo','identificada','identificado','registro','registros','lancamento','lancamentos','fazer','sendo','esta','estao','esse','essa','aqui','dentre','dentro','onde','aparece','contendo','comecando','iniciando','contar','considerar','excluindo','exceto','tirando','retirando','incluindo','todas','todos','cujo','cuja','algum','alguma','somente','apenas','parte','tipo','grupo','nome','nota','item','itens','forma','meio','antes','depois','durante','contra','pelo','pela','pelos','pelas','nao','sem','mas','como','baix','baixo','baixa','alto','alta','consumiu','consome','pesou','pesa'])
+const positiveQueryStop = new Set(['qual','quais','foi','foram','maior','maiores','menor','menores','mais','menos','despesa','despesas','gasto','gastos','receita','receitas','entrada','entradas','saida','saidas','valor','valores','total','totais','categoria','categorias','conta','contas','este','esse','neste','nesse','mes','meses','ano','anos','dia','dias','semana','semanas','passado','anterior','atual','hoje','agora','de','da','do','das','dos','em','no','na','nos','nas','com','por','para','pra','meu','minha','meus','minhas','me','te','lhe','se','o','a','os','as','e','ou','nem','que','teve','tiveram','realizada','realizado','realizadas','realizados','pendente','pendentes','pago','paga','pagos','pagas','quitada','quitado','quitadas','quitados','empresa','pessoal','dfl','pj','pf','sobre','quanto','ao','aos','um','uma','ate','entre','comparar','compare','diferenca','variacao','participacao','origem','lista','liste','listar','mostre','mostrar','exiba','exibir','traga','trazer','diga','informe','fale','quero','preciso','gostaria','ver','veja','pode','poderia','favor','ranking','top','tem','possui','marcada','marcado','codigo','identificada','identificado','registro','registros','lancamento','lancamentos','lancada','lancado','lancadas','lancados','registrada','registrado','registradas','registrados','feita','feito','feitas','feitos','ocorreu','ocorreram','aconteceu','aconteceram','fazer','sendo','esta','estao','esse','essa','aqui','dentre','dentro','onde','aparece','contendo','comecando','iniciando','contar','considerar','excluindo','exceto','tirando','retirando','incluindo','todas','todos','cujo','cuja','algum','alguma','somente','apenas','parte','tipo','grupo','nome','nota','item','itens','forma','meio','antes','depois','durante','contra','pelo','pela','pelos','pelas','nao','sem','mas','como','baix','baixo','baixa','baixos','baixas','alto','alta','altos','altas','caro','cara','caros','caras','barato','barata','baratos','baratas','consumiu','consome','pesou','pesa','ja','ainda','ordem','decrescente','crescente','limite','primeira','primeiro','primeiras','primeiros','ultima','ultimo','ultimas','ultimos','posicao','posicoes','sao','seria','estiverem','houver','existe','existem','tenho','temos','tinha','tive','gastei','gastou','recebi','recebeu','ganhei','paguei','pagou','entrou','saiu','sobrou','sobrar','ficou','ficar','tudo','nada','algo','quaisquer','cada','numero','numeros','vez','vezes','real','reais','centavos','dinheiro','verba','dois','duas','tres','quatro','cinco','seis','sete','oito','nove','dez','onze','doze','treze','catorze','quatorze','quinze','dezesseis','dezessete','dezoito','dezenove','vinte','trinta'])
 /** Infer a non-entity marker token (e.g. batch/project code) only when it is unambiguous
  * and narrows the active context's transactions. Scores by selectivity, zero hardcode. */
 function inferPositiveMarkerDescription(
@@ -848,7 +865,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   const {positive,negative}=splitExclusions(input)
   const rawMetric=analyticsMetric(positive)
   const hasOrdinalTerm=/\b\d{1,2}\s*[ªº°](?=\s|$|[.,?;:])|\b(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non|decim)[oa]\b/.test(positive)
-  const rank=/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|ranking|top\s+\d+|decrescent\w*|crescent\w*)\b/.test(positive)||hasOrdinalTerm||(/\b(?:qual|quais|onde)\b/.test(positive)&&/\b(?:mais|menos)\b/.test(positive))
+  const rank=/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|ranking|top\s+\d+|decrescent\w*|crescent\w*)\b/.test(positive)||hasOrdinalTerm||(/\b(?:qual|quais|onde)\b/.test(positive)&&/\b(?:mais|menos)\b/.test(positive))
   const isCategoryRank=rank && /\bcategorias?\b|\bonde\b/.test(positive)
   const metric:CertimMetric|undefined=rawMetric || (isCategoryRank ? 'expense' : undefined)
   const candidates=scopeFinancialCategories(categories,undefined,metric)
@@ -1584,9 +1601,32 @@ export function solveCertimLocalFallback(
       return name.length >= 2 && queryWords.includes(` ${name} `)
     })
     const cards = exactCards.length > 0 ? exactCards : allCards
-    const targetSpans = periods.length > 1 && !range
-      ? periods
-      : [resolveExplicitSpan()]
+    const expandMonthRange = (sp: CertimSpan): CertimSpan[] => {
+      const startMonth = sp.start.slice(0, 7)
+      const endMonth = sp.end.slice(0, 7)
+      if (!/^\d{4}-\d{2}$/.test(startMonth) || !/^\d{4}-\d{2}$/.test(endMonth) || startMonth >= endMonth) {
+        return [sp]
+      }
+      const isFullYear = sp.start.endsWith('-01-01') && sp.end === `${sp.start.slice(0, 4)}-12-31`
+      if (isFullYear) return [sp]
+      const out: CertimSpan[] = []
+      let [y, m] = startMonth.split('-').map(Number)
+      const [ey, em] = endMonth.split('-').map(Number)
+      while ((y < ey || (y === ey && m <= em)) && out.length < 24) {
+        out.push(monthAt(y, m))
+        m += 1
+        if (m > 12) {
+          m = 1
+          y += 1
+        }
+      }
+      return out.length ? out : [sp]
+    }
+    const targetSpans = range
+      ? expandMonthRange(range)
+      : periods.length > 1
+        ? periods
+        : [resolveExplicitSpan()]
     const todayIso = civilISO(ref)
     const formatCycleTemporal = (cycle: ReturnType<typeof getCardCycleFinancialSnapshot>) => {
       if (cycle.displayAmount <= 0 && cycle.status === 'empty') return ''
