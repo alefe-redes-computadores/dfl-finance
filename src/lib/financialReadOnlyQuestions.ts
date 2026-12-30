@@ -157,14 +157,16 @@ export function detectLocalFinancialIntentGuard(
   const normalized = stripCertimContext(input)
   const metricText = normalized.replace(new RegExp(MONTH_PERIOD_PATTERN, "g"), "").replace(/\b(?:(?:os|as) )?(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|em aberto)\b/g, "").replace(/\s+(?:em|no|do|de|neste|nesse)\s*$/, '').trim()
   const wantsReceivables = /\b(?:a receber|para receber|pra receber|quem me deve)\b/.test(normalized)
-  const wantsOverdue = /\b(?:vencid[oa]s?|atrasad[oa]s?|em atraso|ja venceu|ja venceram|passou do vencimento|passaram do vencimento|vence(?:m)? hoje|vencimentos? de hoje|compromissos? de hoje|proximos? vencimentos?|ainda vai vencer|ainda vao vencer|obrigacoes? futuras?)\b/.test(normalized)
-  const balanceText = normalized.replace(/\bquanto (?:eu )?(?:tenho|falta) (?:para|pra|a) receber\b/g,'').replace(/\b(?:projec(?:ao|oes)|previs(?:ao|oes)|estimativa)(?: de| do| para o)? saldo\b/g,'projecao').replace(/\bsaldo (?:projetado|previsto|estimado|futuro)\b/g,'projecao')
+  const hasTemporalObligation = /\b(?:vencid[oa]s?|atrasad[oa]s?|em atraso|vence(?:m|r|ra|rao|ndo|u|ram)?|venciment\w*|por vencer|a vencer|pendenc\w*|obrigac(?:ao|oes)\s+futur\w*)\b/.test(normalized)
+  const wantsOverdue = hasTemporalObligation && !/\b(?:faturas?|cart(?:ao|oes)|limite)\b/.test(normalized)
+  const projectionSignal = /\b(?:projec(?:ao|oes)|projetad[oa]s?|previs(?:ao|oes)|previst[oa]s?|projeta(?:r)?|fechamento|fechar o mes|vai fechar|deve fechar|como fecha|como fica(?:ra)?(?: o| meu)? saldo|como (?:termino|vou terminar)|se continuar|estimativa|expectativa|ritmo|quanto (?:vou|devo) (?:gastar|fechar|sobrar|ter)|quanto (?:vai|deve) sobrar|saldo (?:ao final|no fim|final|projetado|previsto|estimado|futuro))\b/.test(normalized)
+  const balanceText = normalized.replace(/\bquanto (?:eu )?(?:tenho|falta) (?:para|pra|a) receber\b/g,'').replace(/\b(?:projec(?:ao|oes)|previs(?:ao|oes)|estimativa)(?: de| do| para o)? saldo\b/g,'projecao').replace(/\bsaldo (?:ao final|no fim|final|projetado|previsto|estimado|futuro)\b/g,'projecao').replace(/\bcomo fica(?:ra)?(?: o| meu)? saldo\b/g,'projecao')
   const wantsBalance = /\b(?:saldo|quanto tenho|quanto tem|em caixa|disponivel em contas?|total nas contas?)\b/.test(balanceText)
   const wantsCards = /\b(?:faturas?|cart(?:ao|oes)|limite(?:s)? (?:do|de)? ?cart(?:ao|oes)?)\b/.test(normalized)
   const wantsAvailable = !wantsCards && /\b(?:quanto (?:esta|tenho|fica|ha) disponivel|esta disponivel|disponivel(?: hoje| agora| operacional| livre)?|valor livre|livre(?: hoje| agora)?)\b/.test(
     normalized.replace(/\bdisponivel em contas?\b/g, 'saldo')
   )
-  const wantsProjection = /\b(?:projec(?:ao|oes)|projetad[oa]s?|previs(?:ao|oes)|projeta(?:r)?|fechamento|fechar o mes|vai fechar|se continuar|estimativa|ritmo|quanto vou (?:gastar|fechar|sobrar))\b/.test(normalized)
+  const wantsProjection = projectionSignal
   const wantsIncome = /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
   const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|onde (?:eu )?mais recebi|onde (?:eu )?menos recebi|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos|receitas|entradas)|categoria (?:que )?mais (?:consome|pesa|gera|gerou|rende|rendeu)|categoria (?:com |de )?(?:maior|mais alto) (?:gasto|despesa|receita)|maior despesa|maior gasto|qual categoria (?:mais|teve mais|teve menos)|(?:maior|menor) categoria(?: de (?:despesas|gastos|receitas|entradas))?|categoria (?:com |de )?(?:menor|menos) (?:gasto|gastos|despesa|despesas|receita|receitas)|onde (?:eu )?menos gastei|receitas? por categoria)\b/.test(normalized)
   const namedCategory = /\b(?:gastei|gasto|gastos|despesa|despesas|recebi|receita|receitas|categoria|categorias|saidas|entradas)\b/.test(normalized) ? [...categories].sort((a,b) => b.name.length - a.name.length).find((c) => c?.name && (` ${normalized.replace(/[^a-z0-9 ]/g, " ")} `).includes(` ${fold(c.name)} `)) || null : null
@@ -959,9 +961,10 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
     const name=plan.group==='category'?categoryName||'Sem categoria':[(row as any).description||'Lançamento',categoryName].filter(Boolean).join(' · ')
     const group=groups.get(key)||{name,cents:0,rows:[] as FinancialTransactionLike[]};group.cents+=Math.round(Number(row.amount||0)*100);group.rows.push(row);groups.set(key,group)
   }
-  const ranked=Array.from(groups.values()).sort((a,b)=>(plan.direction==='min'?1:-1)*(a.cents-b.cents))
+  const ranked=Array.from(groups.values()).sort((a,b)=>((plan.direction==='min'?1:-1)*(a.cents-b.cents))||a.name.localeCompare(b.name,'pt-BR'))
   const position=Math.max(1,plan.position||1)
   const dirLabel=plan.direction==='min'?'menor':'maior'
+  const sortOrderLabel=plan.direction==='min'?'do menor para o maior':'do maior para o menor'
   const noun=plan.group==='category'?'categoria':'lançamento'
   const label=position===1?(plan.direction==='min'?'Menor ':'Maior ')+noun:`${position}ª ${dirLabel} ${noun}`
   const rankTitle=plan.group==='category'?(slice.metric==='income'?'Receitas por categoria':'Gastos por categoria'):'Lançamento de destaque'
@@ -983,9 +986,12 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
     : !target
       ? `Não há ${position}ª ${dirLabel} ${noun} neste período (apenas ${ranked.length} elegível(is) na base ${basisLabel}).`
       : `${label} · ${basisLabel}: **${ranked.filter(x=>x.cents===target.cents).map(x=>x.name+' · '+brl(x.cents)).join(' e ')}**.`
-  const orderedLines=ranked.slice(0,6).map((item,idx)=>`- ${idx+1}º ${item.name}: **${brl(item.cents)}** (${item.rows.length})`)
+  const displayLimit=Math.max(6,position<=ranked.length?position:6)
+  const orderedLines=ranked.slice(0,displayLimit).map((item,idx)=>`- ${idx+1}º ${item.name}: **${brl(item.cents)}** (${item.rows.length})`)
+  const orderSummary=ranked.length>0?`Ordenação: ${sortOrderLabel} · exibindo ${Math.min(displayLimit,ranked.length)} de ${ranked.length} elegível(is).`:''
   return {title:rankTitle+titleSuffix,lines:[
     leaderLine,
+    ...(orderSummary?[orderSummary]:[]),
     ...orderedLines,
     statesLine,'Total na base '+basisLabel+': **'+brl(v.cents)+'**.',...(legacyNote?[legacyNote]:[]),footer],sourceItems:proof(slice,plan.basis!=='competence')}
 }
@@ -1709,7 +1715,7 @@ export function expandCertimContinuation(input: string, previous: string | undef
     const priorPos = splitExclusions(fold(previous)).positive
     const priorMetric = analyticsMetric(priorPos)
     const currentMetric = analyticsMetric(baseQuery)
-    const groupClause = !/\bcategorias?\b|\blancamentos?\b|\bdespesas?\b|\bgastos?\b|\breceitas?\b/.test(baseQuery) && /\bcategorias?\b/.test(priorPos) ? ' categoria' : ''
+    const groupClause = !/\bcategorias?\b|\blancamentos?\b|\btransac(?:ao|oes)\b|\bitens?\b/.test(baseQuery) && /\bcategorias?\b/.test(priorPos) ? ' categoria' : ''
     const metricClause = !currentMetric && priorMetric === 'income' ? ' de receitas' : !currentMetric && priorMetric === 'expense' && groupClause ? ' de despesas' : ''
     return (suffix ? `${baseQuery}${groupClause}${metricClause} em ${suffix}` : `${baseQuery}${groupClause}${metricClause}`) + exclusionSuffix
   }
