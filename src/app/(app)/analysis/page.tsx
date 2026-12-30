@@ -719,8 +719,8 @@ function AnalysisContent() {
     return (
       <div data-r463-analysis="compact" className="space-y-3 animate-in fade-in duration-300">
         <div className="grid grid-cols-2 gap-3">
-          <KPICard title="Burn Rate" value={metrics.kpis.burnRate} icon="fire" prefix="R$ " color="red" />
-          <KPICard title="Runway" value={metrics.kpis.runway} icon="gauge" suffix=" meses" color="teal" />
+          <KPICard title="Gasto mensal médio" subtitle="Por competência" value={metrics.kpis.burnRate} icon="fire" prefix="R$ " color="red" />
+          <KPICard title="Cobertura estimada" subtitle="Saldo registrado ÷ gasto por competência" value={metrics.kpis.runway} icon="gauge" formatter={value => metrics.kpis.burnRate > 0 && metrics.projectionAccountCount > 0 ? value.toLocaleString('pt-BR') + ' meses' : 'Não estimável'} color="teal" />
           <KPICard title="Taxa de Economia" value={metrics.kpis.savingsRate} icon="percent" suffix="%" color="emerald" />
           <KPICard title="Gasto Médio Diário" value={metrics.kpis.averageDailyExpense} icon="clock" prefix="R$ " color="orange" />
         </div>
@@ -754,7 +754,7 @@ function AnalysisContent() {
         {compareContexts && <ComparisonChart data={metrics.comparisonChart} />}
 
         <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <ProjectionChart data={metrics.projections} />
+          <ProjectionChart data={metrics.projections} accountCount={metrics.projectionAccountCount} />
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">

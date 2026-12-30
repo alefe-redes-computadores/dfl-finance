@@ -32,5 +32,20 @@ it('uses the same monthly scenarios and daily cash authority in Analysis', () =>
   expect(analysis.projections.map(p=>p.otimista)).toEqual(buildMonthlyCashProjection(data,2,'optimistic').points.map(p=>p.balance))
   expect(analysis.projections.map(p=>p.pessimista)).toEqual(buildMonthlyCashProjection(data,2,'pessimistic').points.map(p=>p.balance))
   expect(analysis.dailyProjection.map(p=>p.projected_balance)).toEqual(buildUnifiedCashProjection(data).dailyProjection.map(p=>p.balance))
-  expect(buildAnalysisCashSeries({...data, accounts:accounts.filter(a=>a.context==='personal')}).projections).toEqual([])
+  expect(buildAnalysisCashSeries({...data, accounts:accounts.filter(a=>a.context==='personal'), transactions:transactions.filter(t=>t.context==='personal')}).projections).toEqual([])
+})
+
+it('shows a future invoice once even when the context has no registered cash account', () => {
+  const input = {
+    context: 'personal' as const,
+    now, accounts: [], categories: [],
+    transactions: [{id:'purchase',context:'personal',type:'expense',status:'pending',amount:640,date:'2026-12-27',credit_card_id:'card',invoice_id:'invoice',affects_balance:false}],
+    creditCards: [{id:'card',context:'personal',closing_day:10,due_day:17}],
+    creditInvoices: [{id:'invoice',context:'personal',credit_card_id:'card',due_date:'2027-01-17',total_amount:640,paid_amount:0,status:'open'}],
+  }
+  const monthly = buildMonthlyCashProjection(input, 2)
+  expect(monthly.accountCount).toBe(0)
+  expect(monthly.points.map(p=>p.balance)).toEqual([0,0,-640,-640])
+  expect(buildAnalysisCashSeries(input,2).projections.map(p=>p.realista)).toEqual([0,0,-640,-640])
+  expect(buildAnalysisCashSeries(input,2).projections.reduce((sum,p)=>sum+p.knownExpense,0)).toBe(640)
 })

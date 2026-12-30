@@ -250,7 +250,7 @@ export default function ProjectionsPage() {
         </p>}
         {loading || isChangingScenario || !cashProjection ? (
           <ProjectionsSkeleton />
-        ) : cashProjection.accountCount === 0 || projections.length === 0 ? (
+        ) : !cashProjection.hasFinancialBasis || projections.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-center animate-in fade-in duration-300">
             <div className="w-20 h-20 bg-gray-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-6">
               <LineChart size={40} className="text-gray-400 dark:text-gray-500" />
@@ -268,6 +268,7 @@ export default function ProjectionsPage() {
           </div>
         ) : (
           <div className="space-y-4 animate-in fade-in duration-300">
+            {cashProjection.accountCount === 0 && <p className="px-2 text-xs text-slate-600 dark:text-slate-300">Nenhuma conta cadastrada neste contexto. A base de saldo registrado é R$ 0,00; não representa saldo bancário verificado.</p>}
             <div className="grid grid-cols-3 gap-3">
               <div className="bg-white dark:bg-slate-800 rounded-[28px] p-4 shadow-sm border border-gray-50 dark:border-slate-700 text-center">
                 <div className="w-8 h-8 rounded-full bg-teal-50 dark:bg-teal-900/30 flex items-center justify-center mx-auto mb-2">
@@ -297,7 +298,7 @@ export default function ProjectionsPage() {
                 </div>
                 <p className="text-xs text-gray-400 dark:text-gray-500 font-bold mb-1">Variação</p>
                 <p className={`text-[15px] font-bold ${variation >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
-                  {variation >= 0 ? '+' : ''}{variation.toFixed(1)}%
+                  {currentData.balance === 0 ? 'Não aplicável' : `${variation >= 0 ? '+' : ''}${variation.toFixed(1)}%`}
                 </p>
               </div>
             </div>

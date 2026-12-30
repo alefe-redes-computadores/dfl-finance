@@ -31,6 +31,7 @@ interface ProjectionData {
 interface ProjectionChartProps {
   data?: ProjectionData[]
   title?: string
+  accountCount?: number
 }
 
 function formatCurrency(val: number) {
@@ -41,7 +42,7 @@ function formatCurrency(val: number) {
     currency: 'BRL',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(val)
+  }).format(val === 0 ? 0 : val)
 }
 
 function formatAxisCurrency(value: number): string {
@@ -55,6 +56,7 @@ function formatAxisCurrency(value: number): string {
 function ProjectionChartComponent({
   data = [],
   title = 'Projeção de Saldo (12 meses)',
+  accountCount,
 }: ProjectionChartProps) {
   const safeData = useMemo(
     () => data.filter((item) => item && typeof item.name === 'string'),
@@ -121,6 +123,7 @@ function ProjectionChartComponent({
         <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400 mt-1">
           A partir de hoje: compromissos registrados e tendência estimada. O filtro de mês não altera o horizonte futuro. Não é garantia de saldo.
         </p>
+        {accountCount === 0 && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Nenhuma conta cadastrada neste contexto. A base de saldo registrado é R$ 0,00; não representa saldo bancário verificado.</p>}
         <dl className="mt-4 grid gap-2 rounded-2xl bg-[#F7F6F2] p-3 dark:bg-[#0E151B]">
           <div className="flex flex-wrap items-baseline justify-between gap-x-2"><dt className="text-xs text-gray-500 dark:text-gray-400">Saldo atual</dt><dd className="text-sm font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(initial)}</dd></div>
           {([

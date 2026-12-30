@@ -69,16 +69,17 @@ export function buildMonthlyCashProjection(input: BuildFinancialIntelligenceInpu
       estimatedExpense: estExpenseCents / 100,
     })
   }
-  return {points, confidence: basis.confidence, sampleSize: basis.sampleSize, accountCount: accounts.length, scenarioHasResidual: basis.dailyIncome > 0 || basis.dailyExpense > 0, warnings: commitments.warnings}
+  return {points, hasFinancialBasis: accounts.length > 0 || points.some(p => p.knownIncome > 0 || p.knownExpense > 0 || p.estimatedIncome > 0 || p.estimatedExpense > 0), confidence: basis.confidence, sampleSize: basis.sampleSize, accountCount: accounts.length, scenarioHasResidual: basis.dailyIncome > 0 || basis.dailyExpense > 0, warnings: commitments.warnings}
 }
 
 /** Analysis is a presentation of the very same scenarios as Projections. */
 export function buildAnalysisCashSeries(input: BuildFinancialIntelligenceInput, months = 12) {
   const realistic = buildMonthlyCashProjection(input, months, 'realistic')
-  if (!realistic.accountCount) return {projections: [], dailyProjection: []}
+  if (!realistic.hasFinancialBasis) return {projections: [], dailyProjection: [], accountCount: realistic.accountCount}
   const optimistic = buildMonthlyCashProjection(input, months, 'optimistic')
   const pessimistic = buildMonthlyCashProjection(input, months, 'pessimistic')
   return {
+    accountCount: realistic.accountCount,
     projections: realistic.points.map((point, index) => ({
       name: point.label,
       knownIncome: point.knownIncome,

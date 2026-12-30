@@ -422,6 +422,29 @@ async function auditCertimV(browser, origin, record, out) {
     assert.equal(await page.getByText(/lançamento pendente com (data|vencimento) até hoje neste mês/).count(),0)
     record('r19:card-future-invoice-no-false-today-priority',true)
     await page.screenshot({path:path.join(out,'r19-future-invoice-home.jpg'),type:'jpeg',quality:75})
+    // Reproduce the authenticated R19 card-only context without inventing a cash account.
+    // This database belongs solely to the disposable Chromium lab.
+    await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('DFLFinanceDB');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction('accounts','readwrite')
+        tx.objectStore('accounts').clear()
+        tx.oncomplete=resolve;tx.onerror=reject;tx.onabort=reject
+      });db.close()
+    })
+    await go('/analysis')
+    await page.getByText('Projeção de Saldo (12 meses)',{exact:true}).waitFor()
+    await page.getByText(/Nenhuma conta cadastrada neste contexto/).waitFor()
+    const bridge=page.getByText('Compromissos conhecidos',{exact:true}).locator('..')
+    assert.match(await bridge.innerText(),/640,00/)
+    assert.match(await page.getByText('Saldo final · cenário realista',{exact:true}).locator('..').innerText(),/-R\$\s*640,00/)
+    await page.screenshot({path:path.join(out,'r19-card-only-analysis.jpg'),type:'jpeg',quality:75})
+    await go('/projections')
+    await page.getByText(/Nenhuma conta cadastrada neste contexto/).waitFor()
+    assert.match(await page.getByText('Projetado',{exact:true}).locator('..').innerText(),/R\$\s*-640,00/)
+    await page.getByText('Não aplicável',{exact:true}).waitFor()
+    record('r19:card-only-projection-bridge-analysis-and-projections',true)
+
 
   }catch(err){
     record('convergence-v:adversarial-session',false,err.stack||String(err))

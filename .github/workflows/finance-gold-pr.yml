@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'scripts/check-r468-experience-gold.mjs'
+      - 'scripts/r19-pwa-offline-lab.mjs'
       - 'scripts/check-r470-viewport-continuity.mjs'
       - 'scripts/check-r472-bottom-reachability.mjs'
       - 'scripts/check-r423-command-intent-safety.mjs'
@@ -202,6 +203,19 @@ jobs:
           if-no-files-found: warn
       - name: Production-shaped build with dummy lab-only origins
         run: npm run build
+      - name: R19 production-shaped PWA offline Chromium (fake data only)
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+          node scripts/r19-pwa-offline-lab.mjs
+      - name: Preserve R19 PWA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finance-r19-pwa-evidence
+          path: artifacts/r19-pwa/
+          retention-days: 30
+          if-no-files-found: warn
 
   # The existing WhatsApp isolated contract workflow is also required when
   # PR synchronize was not emitted by the GitHub writer. No real provider or DB.

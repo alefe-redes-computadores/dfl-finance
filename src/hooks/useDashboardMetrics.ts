@@ -63,6 +63,7 @@ export interface DashboardMetrics {
       color: string
     }[]
   }
+  projectionAccountCount: number
   projections: {
     name: string
     otimista: number
@@ -240,7 +241,7 @@ export function useDashboardMetrics(
 
       const runway =
         burnRate > 0
-          ? Math.round((totalBalance / burnRate) * 10) / 10
+          ? Math.round((Math.max(0, totalBalance) / burnRate) * 10) / 10
           : 0
 
       const savingsRate =
@@ -328,7 +329,7 @@ export function useDashboardMetrics(
       }
 
       const [accounts, transactions, debts, creditCards, creditInvoices, loans, financings, subscriptions] = projectionRows
-      const { projections, dailyProjection } = buildAnalysisCashSeries({
+      const { projections, dailyProjection, accountCount } = buildAnalysisCashSeries({
         context, now: new Date(), accounts, transactions, debts, creditCards,
         creditInvoices, loans, financings, subscriptions, categories: [],
       })
@@ -352,6 +353,7 @@ export function useDashboardMetrics(
         },
         comparisonChart,
         categoryPie,
+        projectionAccountCount: accountCount,
         projections,
         dailyProjection,
       })
