@@ -461,6 +461,14 @@ export default function Page() {
     [trimmedQuery, context, ownerScope]
   )
   const previousLocalQuery = useRef<{scope:string; query:string}>({scope:ownerScope,query:''})
+  const querySeqRef = useRef<{key:string; seq:number}>({key:'',seq:0})
+  const rawQueryIdentityKey = `${ownerScope}|${trimmedQuery}|${searchAttempt}`
+  if (querySeqRef.current.key !== rawQueryIdentityKey) {
+    querySeqRef.current = { key: rawQueryIdentityKey, seq: querySeqRef.current.seq + 1 }
+  }
+  const queryId = `${ownerScope}:${searchAttempt}:${querySeqRef.current.seq}`
+  const activeQueryIdRef = useRef(queryId)
+  activeQueryIdRef.current = queryId
   const names=useLiveQuery(async()=>{if(!user?.id)return {scope:ownerScope,categories:[] as any[],entities:[] as any[]};const [cats,accounts,cards]=await Promise.all([db.categories.where('[user_id+context]').equals([user.id,context]).toArray(),db.accounts.where('[user_id+context]').equals([user.id,context]).toArray(),db.credit_cards.where('[user_id+context]').equals([user.id,context]).toArray()]);return {scope:ownerScope,categories:cats,entities:[...cats,...accounts.filter(a=>!a.is_archived),...cards]}},[ownerScope])
   const scopedEntities = useMemo(() => (names?.scope===ownerScope ? names.entities : []), [names, ownerScope])
   const scopedCategories = useMemo(() => (names?.scope===ownerScope ? names.categories : []), [names, ownerScope])
@@ -471,7 +479,7 @@ export default function Page() {
   const blockedCrossContext = Boolean(
     explicitRequestedContext === 'both' || (explicitRequestedContext && explicitRequestedContext !== context)
   )
-  const queryRefKey = `${trimmedQuery}|${context}|${searchAttempt}`
+  const queryRefKey = `${queryId}|${trimmedQuery}|${context}|${searchAttempt}`
   const queryRef = useMemo(() => new Date(queryRefKey.length >= 0 ? Date.now() : 0), [queryRefKey])
   const expanded = useMemo(() => blockedCrossContext ? trimmedQuery : replayCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope && previousLocalQuery.current.query ? [previousLocalQuery.current.query] : [], queryRef, scopedEntities), [trimmedQuery,ownerScope,scopedEntities,blockedCrossContext,queryRef])
   const effectiveQuery = blockedCrossContext
@@ -512,19 +520,26 @@ export default function Page() {
     if (certimContextRef.current !== (context as 'dfl' | 'personal')) {
       certimContextRef.current = context as 'dfl' | 'personal'
       certimMemoryRef.current = initialCertimMemory(context as 'dfl' | 'personal')
+      previousLocalQuery.current = { scope: ownerScope, query: '' }
     }
-  }, [context])
+  }, [context, ownerScope])
+
+  const handleLocalQueryResolved = useCallback((resolvedQueryId: string, accepted: boolean) => {
+    if (resolvedQueryId !== activeQueryIdRef.current || !accepted || blockedCrossContext) return
+    if (followUp?.targetContext && followUp.targetContext !== context) return
+    previousLocalQuery.current = { scope: ownerScope, query: effectiveQuery }
+    certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')
+  }, [blockedCrossContext, followUp?.targetContext, context, ownerScope, effectiveQuery])
 
   useEffect(() => {
-    if (blockedCrossContext || !(scopedIntent || readOnlyIntent || question360 || localCompoundIntent) || (followUp?.targetContext && followUp.targetContext !== context)) return
-    // A partial input is not a conversation turn. Commit only a stable query,
-    // and never carry an old owner's memory into the next session.
+    if (blockedCrossContext || !(scopedIntent || question360) || (followUp?.targetContext && followUp.targetContext !== context)) return
     const timer = setTimeout(() => {
+      if (activeQueryIdRef.current !== queryId) return
       previousLocalQuery.current = {scope:ownerScope,query:effectiveQuery}
       certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')
     }, 300)
     return () => clearTimeout(timer)
-  }, [blockedCrossContext, scopedIntent, readOnlyIntent, question360, localCompoundIntent, effectiveQuery, context, ownerScope, followUp?.targetContext])
+  }, [blockedCrossContext, scopedIntent, question360, effectiveQuery, context, ownerScope, followUp?.targetContext, queryId])
 
   const extendedCommands = useMemo(() => navigationIntent || !trimmedQuery
     ? [] : resolveExtendedFinancialCommands(trimmedQuery), [trimmedQuery, navigationIntent])
@@ -1041,14 +1056,14 @@ export default function Page() {
         )}
 
         {readOnlyIntent && !smartDraft && !navigationIntent && !commandOnly && (
-          <FinancialReadOnlyAnswer question={readOnlyIntent} query={effectiveQuery} userId={user?.id ?? null}
-            context={context as 'dfl' | 'personal'} reference={queryRef} onTalk={continueWithGemini}
+          <FinancialReadOnlyAnswer key={queryId} queryId={queryId} question={readOnlyIntent} query={effectiveQuery} userId={user?.id ?? null}
+            context={context as 'dfl' | 'personal'} reference={queryRef} onResolved={handleLocalQueryResolved} onTalk={continueWithGemini}
             onView={() => { vibrate([6]); router.push(`/transactions?month=${readOnlyIntent.month}&filter=${readOnlyIntent.kind === 'income' ? 'income' : readOnlyIntent.kind === 'flow' ? 'all' : 'expense'}`) }} />
         )}
 
         {localCompoundIntent && !smartDraft && !navigationIntent && !commandOnly && (
-          <FinancialReadOnlyAnswer question={null} query={effectiveQuery} userId={user?.id ?? null}
-            context={context as 'dfl' | 'personal'} reference={queryRef} onTalk={continueWithGemini}
+          <FinancialReadOnlyAnswer key={queryId} queryId={queryId} question={null} query={effectiveQuery} userId={user?.id ?? null}
+            context={context as 'dfl' | 'personal'} reference={queryRef} onResolved={handleLocalQueryResolved} onTalk={continueWithGemini}
             onView={() => { vibrate([6]); router.push('/transactions') }} />
         )}
 

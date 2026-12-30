@@ -181,6 +181,9 @@ export type LocalFinancialIntentGuard = {
   isCompound: boolean
 }
 
+const CANONICAL_INCOME_RE = /\b(?:recebi|recebeu|recebemos|ganhei|ganhou|receitas?|entradas?|entrou|entraram|valores?\s+recebidos?|faturamento|faturou)\b/
+const CANONICAL_EXPENSE_RE = /\b(?:gastei|gastou|gastamos|gastos?|despesas?|saidas?|saiu|sairam|paguei|pagou|pagamos|valores?\s+pagos?)\b/
+
 /** GP-F03: autoridade única de detecção de intenção composta antes da escolha do interpretador.
  * Não cria um terceiro motor de resposta — apenas impede captura parcial por regexes estreitos. */
 export function detectLocalFinancialIntentGuard(
@@ -206,8 +209,8 @@ export function detectLocalFinancialIntentGuard(
   const wantsProjection = projectionSignal
   const projectionOnlyExpense = wantsProjection && /\bquanto (?:vou|devo) gastar\b/.test(normalized) && !/\b(?:e|tambem|alem)\b/.test(normalized)
   const projectionOnlyIncome = wantsProjection && /\bquanto (?:vou|devo) receber\b/.test(normalized) && !/\b(?:e|tambem|alem)\b/.test(normalized)
-  const wantsIncome = !projectionOnlyIncome && /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
-  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|onde (?:eu )?mais recebi|onde (?:eu )?menos recebi|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos|receitas|entradas)|categoria (?:que )?mais (?:consome|pesa|gera|gerou|rende|rendeu)|categoria (?:com |de )?(?:maior|mais alto) (?:gasto|despesa|receita)|maior despesa|maior gasto|qual categoria (?:mais|teve mais|teve menos)|(?:maior|menor) categoria(?: de (?:despesas|gastos|receitas|entradas))?|categoria (?:com |de )?(?:menor|menos) (?:gasto|gastos|despesa|despesas|receita|receitas)|onde (?:eu )?menos gastei|receitas? por categoria)\b/.test(normalized)
+  const wantsIncome = !projectionOnlyIncome && CANONICAL_INCOME_RE.test(normalized)
+  const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|onde (?:eu )?mais recebi|onde (?:eu )?menos recebi|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos|receitas|entradas)|categoria (?:que )?mais (?:consome|pesa|gera|gerou|rende|rendeu)|categoria (?:com |de )?(?:maior|mais alto) (?:gasto|despesa|receita)|maior despesa|maior gasto|qual categoria (?:mais|teve mais|teve menos)|(?:maior|menor) categoria(?: de (?:despesas|gastos|receitas|entradas))?|categoria (?:com |de )?(?:menor|menos) (?:gasto|gastos|despesa|despesas|receita|receitas)|onde (?:eu )?menos gastei|receitas? por categoria|podio|primeiras?\s+posicoes?|ultimas?\s+posicoes?)\b/.test(normalized)
   const namedCategory = /\b(?:gastei|gasto|gastos|despesa|despesas|recebi|receita|receitas|categoria|categorias|saidas|entradas|obrigac(?:ao|oes)|contas?|venc\w*|atras\w*)\b/.test(normalized) ? [...categories].sort((a,b) => b.name.length - a.name.length).find((c) => c?.name && (` ${normalized.replace(/[^a-z0-9 ]/g, " ")} `).includes(` ${fold(c.name)} `)) || null : null
   const explicitMissingMatch = !wantsTopCategory
     ? metricText.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
@@ -218,7 +221,7 @@ export function detectLocalFinancialIntentGuard(
   const wantsCategory = Boolean(!wantsTopCategory && (namedCategory || explicitMissingMatch || hasExplicitNamedExpense))
 
   const overdueOnlyExpense = wantsOverdue && !/\b(?:quanto|total|soma|valor total)\b/.test(normalized)
-  const wantsExpense = !wantsTopCategory && !wantsCategory && !projectionOnlyExpense && !overdueOnlyExpense && /\b(?:gastei|gastos?|despesas?|saidas?)\b/.test(normalized)
+  const wantsExpense = !wantsTopCategory && !wantsCategory && !projectionOnlyExpense && !overdueOnlyExpense && CANONICAL_EXPENSE_RE.test(normalized)
   const topics: string[] = []
   if (wantsBalance) topics.push('saldo em contas')
   if (wantsAvailable) topics.push('disponível operacional')
@@ -449,6 +452,7 @@ type CertimSlice = {
   excludedDescriptionTerms?: readonly string[]
   description?: DescriptionPredicate
   amountPredicate?: AmountPredicate
+  amountPredicates?: readonly AmountPredicate[]
 }
 type DescriptionPredicate = { value: string; mode: "prefix" | "contains" | "exact" }
 type CertimAnalyticsPlan =
@@ -583,58 +587,60 @@ function formatAmountPredicate(pred: AmountPredicate): string {
 
 const AMOUNT_NUM_PATTERN = String.raw`(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*reais?)?`
 
-/** R32 F01: Extract structured monetary predicate in integer cents, stripping the matched clause
- * BEFORE sort direction / cardinality / ranking parsing runs. */
-function extractAmountPredicate(input: string): { input: string; predicate?: AmountPredicate; error?: boolean } {
+/** R32/R33 G03: Extract ALL structured monetary predicates in integer cents compositionally.
+ * Never drops a second condition such as "acima de R$ 250 e abaixo de R$ 500". */
+function extractAmountPredicates(input: string): { input: string; predicates: AmountPredicate[]; error?: boolean } {
+  const predicates: AmountPredicate[] = []
+  let working = input
   const rangeRe = new RegExp(`\\b(?:valores?\\s+)?(?:entre|de)\\s+${AMOUNT_NUM_PATTERN}\\s+(?:e|a|ate)\\s+${AMOUNT_NUM_PATTERN}\\b`)
-  const rm = input.match(rangeRe)
-  if (rm) {
+  while (true) {
+    const rm = working.match(rangeRe)
+    if (!rm) break
     const startRaw = rm[1]
     const endRaw = rm[2]
     const hasCurrency = /\br\$|\breais?\b|\bvalores?\b/.test(rm[0])
-    const looksLikeDate = /\bdia\s*$/.test(input.slice(0, rm.index!)) || /\b20\d{2}\b/.test(rm[0])
-    if ((hasCurrency || startRaw.includes(',') || endRaw.includes(',')) && !looksLikeDate) {
-      const c1 = parseAmountToCents(startRaw)
-      const c2 = parseAmountToCents(endRaw)
-      if (c1 === null || c2 === null) return { input, error: true }
-      const lo = Math.min(c1, c2)
-      const hi = Math.max(c1, c2)
-      return {
-        input: (input.slice(0, rm.index!) + ' ' + input.slice(rm.index! + rm[0].length)).replace(/\s+/g, ' ').trim(),
-        predicate: { op: 'between', cents: lo, maxCents: hi },
-      }
-    }
+    const looksLikeDate = /\bdia\s*$/.test(working.slice(0, rm.index!)) || /\b20\d{2}\b/.test(rm[0])
+    if (!((hasCurrency || startRaw.includes(',') || endRaw.includes(',')) && !looksLikeDate)) break
+    const c1 = parseAmountToCents(startRaw)
+    const c2 = parseAmountToCents(endRaw)
+    if (c1 === null || c2 === null) return { input, predicates: [], error: true }
+    predicates.push({ op: 'between', cents: Math.min(c1, c2), maxCents: Math.max(c1, c2) })
+    working = (working.slice(0, rm.index!) + ' ' + working.slice(rm.index! + rm[0].length)).replace(/\s+/g, ' ').trim()
   }
   const ops: { re: RegExp; op: AmountPredicate['op'] }[] = [
     { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:menor(?:es)?\\s+ou\\s+igual\\s+a|<=)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'lte' },
     { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:maior(?:es)?\\s+ou\\s+igual\\s+a|>=)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'gte' },
-    { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:menor(?:es)?\\s+que|abaixo\\s+de|inferior(?:es)?\\s+a|menos\\s+de|<)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'lt' },
+    { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:nao\\s+passa(?:m|ram|r)?\\s+de|nao\\s+ultrapassa(?:m|ram|r)?|menor(?:es)?\\s+que|abaixo\\s+de|inferior(?:es)?\\s+a|menos\\s+de|<)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'lt' },
     { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:no\\s+maximo|ate)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'lte' },
-    { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:maior(?:es)?\\s+que|acima\\s+de|superior(?:es)?\\s+a|mais\\s+de|>)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'gt' },
+    { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:passa(?:m|ram|r)?\\s+de|ultrapassa(?:m|ram|r)?|excede(?:m|ram|r)?|maior(?:es)?\\s+que|acima\\s+de|superior(?:es)?\\s+a|mais\\s+de|>)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'gt' },
     { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:a\\s+partir\\s+de|pelo\\s+menos|no\\s+minimo)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'gte' },
     { re: new RegExp(`\\b(?:com\\s+valor\\s+|de\\s+valor\\s+|valor\\s+)?(?:igual\\s+a|exatamente|=)\\s*${AMOUNT_NUM_PATTERN}\\b`), op: 'eq' },
   ]
-  for (const { re, op } of ops) {
-    const m = input.match(re)
-    if (!m) continue
-    // Ignore "ate 10/01" or "ate dia 10" or "mais de 10 dias"
-    if (/\b(?:dias?|meses?|anos?|semanas?|parcelas?|vezes?)\b/.test(input.slice(m.index! + m[0].length, m.index! + m[0].length + 12))) continue
-    if (/^\/\d/.test(input.slice(m.index! + m[0].length))) continue
-    if (/^(?:ate|a\s+partir\s+de)\s+\d{1,2}$/.test(m[0]) && !/r\$|reais?/.test(m[0])) continue
-    const cents = parseAmountToCents(m[1])
-    if (cents === null) return { input, error: true }
-    return {
-      input: (input.slice(0, m.index!) + ' ' + input.slice(m.index! + m[0].length)).replace(/\s+/g, ' ').trim(),
-      predicate: { op, cents },
+  for (let guard = 0; guard < 6; guard += 1) {
+    let matchedAny = false
+    for (const { re, op } of ops) {
+      const m = working.match(re)
+      if (!m) continue
+      const tail = working.slice(m.index! + m[0].length)
+      if (/\b(?:dias?|meses?|anos?|semanas?|parcelas?|vezes?)\b/.test(tail.slice(0, 14))) continue
+      if (/^\/\d/.test(tail)) continue
+      if (/^(?:ate|a\s+partir\s+de)\s+\d{1,2}$/.test(m[0]) && !/r\$|reais?/.test(m[0])) continue
+      const cents = parseAmountToCents(m[1])
+      if (cents === null) return { input, predicates: [], error: true }
+      predicates.push({ op, cents })
+      working = (working.slice(0, m.index!) + ' ' + working.slice(m.index! + m[0].length)).replace(/\s+/g, ' ').trim()
+      matchedAny = true
+      break
     }
+    if (!matchedAny) break
   }
-  return { input }
+  return { input: working, predicates }
 }
 
 /** A text predicate is explicit: quoted descriptions can include financial words or dates.
  * Unquoted input ends at the next structural qualifier; ambiguous syntax is refused.
- * R32 F05: Distinguishes interrogative attribute projection ("qual a descrição da maior despesa?")
- * from a textual filter ("descrição contendo Alfa"). */
+ * R32/R33 F05/G04: Distinguishes interrogative attribute projection from textual filters,
+ * and consumes operators like "contendo", "que menciona", "mencionando", "que inclui" cleanly. */
 function extractDescription(input:string): { input: string; description?: DescriptionPredicate; error: boolean; requestedAttribute?: 'description' } {
   const projectionRe = /\b(?:qual\s+(?:e\s+|foi\s+)?(?:a\s+)?|quais\s+(?:sao\s+|foram\s+)?(?:as\s+)?|(?:me\s+)?(?:diga|mostre|informe|exiba)\s+(?:a|as)\s+)?descric(?:ao|oes)\s+(?:da|do|das|dos|de)\s+(?=(?:maior(?:es)?|menor(?:es)?|primeir[oa]s?|ultim[oa]s?|\d{1,2}\s*[ªº°]|segund|terceir|quart|quint|sext|setim|oitav|non|decim|despesa|receita|gasto|lancamento|registro|item|compra))/
   const projMatch = input.match(projectionRe)
@@ -642,7 +648,8 @@ function extractDescription(input:string): { input: string; description?: Descri
     const cleaned = (input.slice(0, projMatch.index!) + ' ' + input.slice(projMatch.index! + projMatch[0].length)).replace(/\s+/g, ' ').trim()
     return { input: cleaned, description: undefined, error: false, requestedAttribute: 'description' }
   }
-  const marker=/\b(?:(?:com|pela|por|cuja)\s+)?descricao(?:\s+(?:que\s+)?(?:comecando com|comeca com|comece com|iniciando com|inicia com|contem|contenha|inclui|igual a|e|de))?\s*[:=]?\s*/g
+  const opClause = String.raw`(?:(?:que\s+)?(?:comecando\s+com|comeca\s+com|comece\s+com|iniciando\s+com|inicia\s+com|contendo|contem|contenha|incluindo|inclui|mencionando|menciona|possuindo|possui|citando|cita|trazendo|traz|tem(?:\s+o\s+texto|\s+a\s+palavra)?|igual\s+a|exatamente|e|de))`
+  const marker=new RegExp(`\\b(?:(?:com|pela|por|cuja)\\s+)?descricao(?:\\s+${opClause})?\\s*[:=]?\\s*`,'g')
   const allHits=Array.from(input.matchAll(marker))
   // Negative exclusions (e.g. "exceto descricao Alfa", "sem contar a descricao Alfa")
   // belong to splitExclusions + negativeEntities, never to the positive description predicate.
@@ -655,7 +662,9 @@ function extractDescription(input:string): { input: string; description?: Descri
   const value=quoted?.[1]||bare?.[1]
   const consumed=quoted?.[0]||bare?.[0]
   if(!value||!consumed||!words(value))return {input,description:undefined,error:true}
-  return {input:(input.slice(0,start)+' '+rest.slice(consumed.length)).trim(),description:{value:words(value),mode:/\b(?:comeca|inicia)/.test(hit[0])?"prefix":/igual a/.test(hit[0])?"exact":"contains"} as DescriptionPredicate,error:false}
+  const cleanVal = words(value)
+  const mode: DescriptionPredicate['mode'] = /\b(?:comeca|inicia)/.test(hit[0]) ? 'prefix' : /\b(?:igual a|exatamente)\b/.test(hit[0]) ? 'exact' : 'contains'
+  return {input:(input.slice(0,start)+' '+rest.slice(consumed.length)).trim(),description:{value:cleanVal,mode},error:false}
 }
 const categoryStop = new Set(['categoria','categorias','gastos','despesas','receitas','entradas','saidas','empresa','pessoal','conta','total','pagamento','geral','outros'])
 const categoryEquivalents: Record<string, string[]> = {
@@ -804,8 +813,8 @@ function negativeEntities(
   }
 }
 function analyticsMetric(input:string):CertimMetric|undefined {
-  const income=/\b(?:recebi|ganhei|receitas?|entradas?|entrou|entraram|quanto entrou)\b/.test(input)
-  const expense=/\b(?:gastei|gastos?|despesas?|saidas?|saiu|sairam|paguei|pagos?)\b/.test(input)
+  const income=CANONICAL_INCOME_RE.test(input)
+  const expense=CANONICAL_EXPENSE_RE.test(input)
   return income===expense?undefined:income?'income':'expense'
 }
 function analyticsBasis(input:string):CertimBasis {
@@ -928,7 +937,11 @@ function inferPositiveMarkerDescription(
 ): DescriptionPredicate | undefined {
   const withoutPeriod = positive.replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), ' ')
   const entityWords = new Set(entityNames.flatMap(n => words(n).split(' ')).filter(Boolean))
-  const tokens = words(withoutPeriod).split(' ').filter(t => t.length >= 2 && !positiveQueryStop.has(t) && !entityWords.has(t) && !/^\d+$/.test(t))
+  // R33 G04: Never promote ordinary Portuguese words/articles/verbs into description filters
+  // just because they happen to occur in a transaction description.
+  // Require either an alphanumeric code token (contains a digit) or an explicit marker cue.
+  const cueMatch = withoutPeriod.match(/\b(?:marcad[oa]s?\s+(?:como|com)|cod(?:igo)?|identificad[oa]s?\s+(?:como|por|com)|lote|ref(?:erencia)?)\s+([a-z0-9_-]{2,})\b/)
+  const tokens = words(withoutPeriod).split(' ').filter(t => t.length >= 2 && !positiveQueryStop.has(t) && !entityWords.has(t) && !/^\d+$/.test(t) && (/\d/.test(t) || Boolean(cueMatch && t === words(cueMatch[1]))))
   if (!tokens.length) return undefined
   const scoped = transactions.filter(tx => (!context || tx.context === context) && String(tx.date || '').slice(0,10) >= span.start && String(tx.date || '').slice(0,10) <= span.end)
   if (!scoped.length) return undefined
@@ -940,11 +953,6 @@ function inferPositiveMarkerDescription(
     })
     .filter(item => item.hits > 0 && item.hits < scoped.length || (item.hits > 0 && item.hasDigit === 1))
   if (!scored.length) return undefined
-  const matched = scored.map(s => s.token)
-  const needle = matched.join(' ')
-  if (matched.length > 1 && scoped.some(tx => words(String((tx as any).description || '')).includes(needle))) {
-    return { value: needle, mode: 'contains' }
-  }
   scored.sort((a, b) => b.hasDigit - a.hasDigit || a.hits - b.hits || b.token.length - a.token.length)
   return { value: scored[0].token, mode: 'contains' }
 }
@@ -969,9 +977,10 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   }
   const desc=extractDescription(input)
   if(desc.error)return {operation:'clarify',reason:'Informe uma única descrição, preferencialmente entre aspas, para não ignorar o filtro.'}
-  const amountRes=extractAmountPredicate(desc.input)
+  const amountRes=extractAmountPredicates(desc.input)
   if(amountRes.error)return {operation:'clarify',reason:'Não consegui ler o valor monetário informado. Use formato como R$ 250 ou R$ 250,50.'}
-  const amountPredicate=amountRes.predicate
+  const amountPredicates=amountRes.predicates
+  const hasAmountFilter=amountPredicates.length>0
   const protectedNames=protectEntityNames(amountRes.input,[...categories,...accounts])
   input=canonicalizePolarity(protectedNames.masked)
   if(/\bde fora\b/.test(input))return {operation:'clarify',reason:'Indique explicitamente as categorias ou contas a excluir.'}
@@ -986,11 +995,11 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   // R28-04: Pure balance + operational available (Q05) belongs to the unified canonical
   // Saldo e disponível handler, never split into two separate compound clauses.
   const q05Guard = detectLocalFinancialIntentGuard(restore(input), categories)
-  if (q05Guard.wantsBalance && q05Guard.wantsAvailable && q05Guard.topics.length === 2 && !q05Guard.wantsCards && !q05Guard.wantsProjection && !hasExclusions(inherited) && !desc.description && !amountPredicate) {
+  if (q05Guard.wantsBalance && q05Guard.wantsAvailable && q05Guard.topics.length === 2 && !q05Guard.wantsCards && !q05Guard.wantsProjection && !hasExclusions(inherited) && !desc.description && !hasAmountFilter) {
     return null
   }
-  const hasIncomeVerb=/\b(?:recebi|ganhei|receitas?|entradas?|entrou|entraram|quanto entrou)\b/.test(input)
-  const hasExpenseVerb=/\b(?:gastei|gastos?|despesas?|saidas?|saiu|sairam|paguei|pagos?)\b/.test(input)
+  const hasIncomeVerb=CANONICAL_INCOME_RE.test(input)
+  const hasExpenseVerb=CANONICAL_EXPENSE_RE.test(input)
   const clauses=input.split(COMPOUND_CLAUSE_SEPARATOR).filter(Boolean)
   if(clauses.length>1 && !comparison && clauses.every(x=>detectLocalFinancialIntentGuard(restore(x),categories).topics.length>0 || /\bcompar\w*\b/.test(x))) {
     const shared=range?'entre '+periods[0].token+' e '+periods[1].token:periods.length===1?periods[0].token:''
@@ -1012,9 +1021,9 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   const rawMetric=analyticsMetric(positive)
   const bothFlowMetrics=hasIncomeVerb&&hasExpenseVerb&&!comparison
   const hasOrdinalTerm=/\b\d{1,2}\s*[ªº°](?=\s|$|[.,?;:])|\b(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non|decim)[oa]\b/.test(positive)
-  const rank=/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|ranking|top\s+\d+|decrescent\w*|crescent\w*)\b/.test(positive)||hasOrdinalTerm||(/\b(?:qual|quais|onde)\b/.test(positive)&&/\b(?:mais|menos)\b/.test(positive))
+  const rank=/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|ranking|top\s+\d+|podio|primeiras?\s+posicoes?|ultimas?\s+posicoes?|decrescent\w*|crescent\w*)\b/.test(positive)||hasOrdinalTerm||(/\b(?:qual|quais|onde)\b/.test(positive)&&/\b(?:mais|menos)\b/.test(positive))
   const isCategoryRank=rank && /\bcategorias?\b|\bonde\b/.test(positive)
-  const metric:CertimMetric|undefined=rawMetric || (isCategoryRank ? 'expense' : (amountPredicate && !bothFlowMetrics ? 'expense' : undefined))
+  const metric:CertimMetric|undefined=rawMetric || (isCategoryRank ? 'expense' : (hasAmountFilter && !bothFlowMetrics ? 'expense' : undefined))
   const candidates=scopeFinancialCategories(categories,undefined,metric)
   const localExclusions=negative.length?negativeEntities(negative.map(restore),candidates,accounts,transactions,context):emptyExclusions
   // An exclusion must not fall through to a legacy query that ignores it.
@@ -1023,7 +1032,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
     ...unionExclusions(inherited,localExclusions),
     excludeUncategorized:Boolean(excludeUncatFromNeg||inherited.excludeUncategorized),
   }
-  if(guarded)return hasExclusions(exclusions)||desc.description||amountPredicate?{operation:'clarify',reason:'Não consigo aplicar essa exclusão com segurança a saldo, fatura ou previsão.'}:null
+  if(guarded)return hasExclusions(exclusions)||desc.description||hasAmountFilter?{operation:'clarify',reason:'Não consigo aplicar essa exclusão com segurança a saldo, fatura ou previsão.'}:null
   const explicitAccountPhrase = /\b(?:na|pela|da|em|no|do) conta\b/.test(positive)
   const rawMentions=categoryMentions(restore(positive),candidates)
   const rawAccountMentions=categoryMentions(restore(positive),accounts)
@@ -1062,7 +1071,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
       )
     : undefined
   const activeDescription = desc.description || inferredDescription
-  const base={...exclusions,description:activeDescription,categoryMode,amountPredicate}
+  const base={...exclusions,description:activeDescription,categoryMode,amountPredicate:amountPredicates[0],amountPredicates:amountPredicates.length?amountPredicates:undefined}
   const slice=(m:CertimMetric, period=span, category=first, account=firstAccount):CertimSlice=>({metric:m,span:period,category,account,...base})
   // R32 F04: Combined income + expense + net flow in a single structured operation (shared filters)
   if(bothFlowMetrics&&!rank&&!percentage&&!guarded&&!q05Guard.wantsBalance&&!q05Guard.wantsAvailable&&!q05Guard.wantsCards&&!q05Guard.wantsProjection){
@@ -1105,7 +1114,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
     const group=/\bcategorias?\b|\bonde\b/.test(positive)?'category':'transaction'
     const dir=resolveSortDirection(positive) || 'max'
     const position=parseOrdinalPosition(positive)
-    const limit=parseRequestedLimit(positive)
+    const limit=parseRequestedLimit(positive) ?? (/\bpodio\b/.test(positive) ? 3 : undefined)
     return {operation:'rank',basis,slice:slice(metric),direction:dir,group,position,limit,requestedAttribute:desc.requestedAttribute}
   }
   if(percentage)return {operation:'clarify',reason:'Informe a categoria ou conta que compõe o numerador e o total de referência.'}
@@ -1118,8 +1127,8 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
       return {operation:'category',basis,slice:{...slice(metric,span,undefined,firstAccount),categories:distinct}}
     }
   }
-  if(metric&&(activeDescription||amountPredicate||categoryMode==='none'||categoryMode==='present'||range||hasExclusions(exclusions)||firstAccount||first)&&!second&&!secondAccount)return {operation:'category',basis,slice:slice(metric)}
-  if(hasExclusions(exclusions)||activeDescription||amountPredicate)return {operation:'clarify',reason:'Não consegui aplicar a exclusão a todos os critérios pedidos. Indique a métrica correspondente.'}
+  if(metric&&(activeDescription||hasAmountFilter||categoryMode==='none'||categoryMode==='present'||range||hasExclusions(exclusions)||firstAccount||first)&&!second&&!secondAccount)return {operation:'category',basis,slice:slice(metric)}
+  if(hasExclusions(exclusions)||activeDescription||hasAmountFilter)return {operation:'clarify',reason:'Não consegui aplicar a exclusão a todos os critérios pedidos. Indique a métrica correspondente.'}
   return null
 }
 
@@ -1149,7 +1158,11 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
     const descFolded=words((tx as any).description||'')
     if(slice.excludedDescriptionTerms?.some(term=>descFolded.includes(term)))return false
     if(slice.description&&!matchesDescription(descFolded,slice.description))return false
-    if(slice.amountPredicate&&!matchesAmountPredicate(Math.round((Number(tx.amount)||0)*100),slice.amountPredicate))return false
+    const preds=slice.amountPredicates?.length?slice.amountPredicates:slice.amountPredicate?[slice.amountPredicate]:[]
+    if(preds.length){
+      const cents=Math.round((Number(tx.amount)||0)*100)
+      if(!preds.every(p=>matchesAmountPredicate(cents,p)))return false
+    }
     return true
   }
   const getStates=(slice:CertimSlice)=>{
@@ -1186,7 +1199,10 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
   const values=(slice:CertimSlice)=>{const states=getStates(slice);const cents=(row:typeof states.competence)=>Math.round((slice.metric==='income'?row.income:row.expense)*100);return {states,cents:cents(states[plan.basis]),realized:cents(states.realized),pending:cents(states.pending)}}
   const proof=(slice:CertimSlice,selected=false)=>{const states=getStates(slice);const rows=selected?states[plan.basis].rows:states.rows;return rows.map(tx=>({id:tx.id,date:tx.date||undefined,description:(tx as any).description,amount:Number(tx.amount)||0,status:states.realized.rows.includes(tx)?'done':'pending',metric:slice.metric,account:params.accounts?.find(a=>a.id===tx.account_id&&a.context===params.context)?.name}))}
   const descriptionLabel=(slice:CertimSlice)=>slice.description?'Descrição '+(slice.description.mode==='prefix'?'começa com':slice.description.mode==='exact'?'igual a':'contém')+': “'+slice.description.value+'”. ':''
-  const amountLabel=(slice:CertimSlice)=>slice.amountPredicate?'Filtro de valor: '+formatAmountPredicate(slice.amountPredicate)+'. ':''
+  const amountLabel=(slice:CertimSlice)=>{
+    const preds=slice.amountPredicates?.length?slice.amountPredicates:slice.amountPredicate?[slice.amountPredicate]:[]
+    return preds.length?'Filtro de valor: '+preds.map(formatAmountPredicate).join(' e ')+'. ':''
+  }
   const categoryModeLabel=(slice:CertimSlice)=>slice.categoryMode==='none'?'Categoria: somente sem categoria. ':slice.categoryMode==='present'?'Categoria: excluindo sem categoria. ':''
   const filterLabel=(slice:CertimSlice)=>{
     const labels=[...params.categories.filter(c=>slice.excludedCategoryIds?.includes(c.id)),...(params.accounts||[]).filter(a=>slice.excludedAccountIds?.includes(a.id))].map(x=>x.name).concat((slice.excludedDescriptionTerms||[]).map(term=>`descrição “${term}”`))
@@ -2270,8 +2286,8 @@ export function expandCertimContinuation(input: string, previous: string | undef
 
   const priorPosForRank = splitExclusions(fold(previous)).positive
   const hasOrdinalOnlyFollowUp = /^(?:(?:e|agora|qual\s+(?:e|foi|seria)|me\s+(?:diga|mostre|informe)|mostre|traga|exiba|ver)\s+)?(?:a\s+|o\s+)?(?:\d{1,2}\s*[ªº°]|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa](?:\s+(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non)[oa])?)(?:\s+(?:categoria|receita|despesa|lancamento|posicao|lugar|colocad[oa]|de\s+receitas?|de\s+despesas?))?\s*\??$/.test(normalized)
-  const priorIsRanking = /\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|ranking|top|por\s+categoria|decrescent\w*|crescent\w*)\b/.test(priorPosForRank)
-  const isSuperlativeFollowUp = (/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+gastei|menos\s+gastei|ranking|top|decrescent\w*|crescent\w*)\b/.test(normalized) || (hasOrdinalOnlyFollowUp && priorIsRanking)) &&
+  const priorIsRanking = /\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|ranking|top|podio|primeiras?\s+posicoes?|ultimas?\s+posicoes?|por\s+categoria|decrescent\w*|crescent\w*)\b/.test(priorPosForRank)
+  const isSuperlativeFollowUp = (/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|mais\s+gastei|menos\s+gastei|ranking|top|podio|primeiras?\s+posicoes?|ultimas?\s+posicoes?|decrescent\w*|crescent\w*)\b/.test(normalized) || (hasOrdinalOnlyFollowUp && priorIsRanking)) &&
     !/\b(?:saldo|faturas?|cart(?:ao|oes)|limite)\b/.test(normalized)
   // Carry active group + metric + direction + exclusions + period into subsequent superlative/ordinal queries.
   if (isSuperlativeFollowUp && (priorExclusions.length > 0 || priorDescription || priorMonth || priorIsRanking) && !findCertimMonth(normalized, reference) && !newExclusions.length) {

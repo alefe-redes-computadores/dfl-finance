@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowUpRight, BarChart3, LoaderCircle, MessageSquareText, Sparkles } from 'lucide-react'
 import { db } from '@/lib/db'
@@ -14,19 +14,24 @@ type Props = {
   query: string
   userId: string | null
   context: 'dfl' | 'personal'
+  queryId?: string
   reference?: Date
   priorTurns?: readonly string[]
+  onResolved?: (queryId: string, accepted: boolean) => void
   onTalk: () => void
   onView: () => void
 }
 
 /** Same local Certim engine as chat; scoped indexed reads only, no network or writes. */
-export default function FinancialReadOnlyAnswer({ question, query, userId, context, reference, priorTurns, onTalk, onView }: Props) {
+export default function FinancialReadOnlyAnswer({ question, query, userId, context, queryId, reference, priorTurns, onResolved, onTalk, onView }: Props) {
   const extended = !question || question.kind === 'projection'
-  const queryRefKey = `${query}|${context}`
+  const queryRefKey = `${queryId || ''}|${query}|${context}`
   const queryRef = useMemo(() => reference || new Date(queryRefKey.length >= 0 ? Date.now() : 0), [reference, queryRefKey])
-  const queryKey = JSON.stringify([userId, context, query, question?.start, question?.end])
+  const queryKey = JSON.stringify([queryId || '', userId, context, query, question?.start, question?.end])
+  const activeKeyRef = useRef(queryKey)
+  activeKeyRef.current = queryKey
   const rows = useLiveQuery(async () => {
+    const requestKey = queryKey
     if (!userId) return null
     try {
       const [transactions, categories, invoices] = await Promise.all([
@@ -45,9 +50,13 @@ export default function FinancialReadOnlyAnswer({ question, query, userId, conte
         db.financings.where('[user_id+context]').equals([userId, context]).toArray(),
         db.subscriptions.where('[user_id+context]').equals([userId, context]).toArray(),
       ]) : [[], [], [], [], [], []]
-      return { key: queryKey, failed: false as const, transactions, categories, accounts, creditCards,
+      if (activeKeyRef.current !== requestKey) return null
+      return { key: requestKey, failed: false as const, transactions, categories, accounts, creditCards,
         creditInvoices: invoices, commitments: { debts, loans, financings, subscriptions } }
-    } catch { return { key: queryKey, failed: true as const } }
+    } catch {
+      if (activeKeyRef.current !== requestKey) return null
+      return { key: requestKey, failed: true as const }
+    }
   }, [queryKey])
 
   const answer = useMemo(() => {
@@ -67,6 +76,18 @@ export default function FinancialReadOnlyAnswer({ question, query, userId, conte
   }, [rows, queryKey, userId, query, context, queryRef, priorTurns])
   const failed = rows?.key === queryKey && rows.failed
   const ready = rows?.key === queryKey && !rows.failed
+
+  useEffect(() => {
+    if (!ready || failed || !queryId || !onResolved) return
+    const accepted = Boolean(
+      answer &&
+      answer.title !== 'Consulta precisa de critérios' &&
+      answer.title !== 'Consulta composta incompleta' &&
+      answer.title !== 'Contexto diferente' &&
+      answer.title !== 'Contextos misturados'
+    )
+    onResolved(queryId, accepted)
+  }, [ready, failed, queryId, answer, onResolved])
 
   return (
     <section aria-label="Resposta financeira local" className="mb-4 rounded-[23px] border border-teal-500/20 bg-white/95 p-4 shadow-sm dark:border-teal-400/15 dark:bg-slate-900/95">

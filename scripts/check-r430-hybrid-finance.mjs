@@ -143,7 +143,7 @@ for(const [label,pass] of [
   ['Busca preserva motor R428',screen.includes('isFinancialCommandOnlyQuery(trimmedQuery, commands.map(command => command.id))')],
   ['Busca preserva isolamento R424',screen.includes("if (searchPhase !== 'ready') return []")],
   ['Busca nao varre tables para resposta local',screen.includes('if (readOnlyIntent) {')],
-  ['Resposta local e componente dedicado',screen.includes('<FinancialReadOnlyAnswer question={readOnlyIntent}')],
+  ['Resposta local e componente dedicado',screen.includes('<FinancialReadOnlyAnswer key={queryId} queryId={queryId} question={readOnlyIntent}') || screen.includes('<FinancialReadOnlyAnswer question={readOnlyIntent}')],
   ['Chat Gemini so com gesto explicito',screen.includes('const continueWithGemini = () => {') && screen.includes("router.push('/assistant/chat')")],
   ['Chat nao recebe query na URL',!screen.includes('/assistant/chat?q=')],
   ['Handoff isolado ao contexto atual',chat.includes('consumeAssistantQuestionHandoff(user.id, effectiveContext)')],
