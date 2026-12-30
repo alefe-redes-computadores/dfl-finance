@@ -175,7 +175,7 @@ export function detectLocalFinancialIntentGuard(
   const projectionOnlyIncome = wantsProjection && /\bquanto (?:vou|devo) receber\b/.test(normalized) && !/\b(?:e|tambem|alem)\b/.test(normalized)
   const wantsIncome = !projectionOnlyIncome && /\b(?:recebi|ganhei|receitas?|entradas?|quanto entrou)\b/.test(normalized)
   const wantsTopCategory = /\b(?:por categoria|categoria com mais gastos|categoria (?:em que|que) (?:eu )?mais gastei|onde (?:eu )?mais gastei|onde (?:eu )?mais recebi|onde (?:eu )?menos recebi|categorias que mais gastei|distribuicao de gastos|categoria (?:com )?(?:a )?maior despesa|maior gasto por categoria|maior categoria de (?:despesas|gastos|receitas|entradas)|categoria (?:que )?mais (?:consome|pesa|gera|gerou|rende|rendeu)|categoria (?:com |de )?(?:maior|mais alto) (?:gasto|despesa|receita)|maior despesa|maior gasto|qual categoria (?:mais|teve mais|teve menos)|(?:maior|menor) categoria(?: de (?:despesas|gastos|receitas|entradas))?|categoria (?:com |de )?(?:menor|menos) (?:gasto|gastos|despesa|despesas|receita|receitas)|onde (?:eu )?menos gastei|receitas? por categoria)\b/.test(normalized)
-  const namedCategory = /\b(?:gastei|gasto|gastos|despesa|despesas|recebi|receita|receitas|categoria|categorias|saidas|entradas)\b/.test(normalized) ? [...categories].sort((a,b) => b.name.length - a.name.length).find((c) => c?.name && (` ${normalized.replace(/[^a-z0-9 ]/g, " ")} `).includes(` ${fold(c.name)} `)) || null : null
+  const namedCategory = /\b(?:gastei|gasto|gastos|despesa|despesas|recebi|receita|receitas|categoria|categorias|saidas|entradas|obrigac(?:ao|oes)|contas?|venc\w*|atras\w*)\b/.test(normalized) ? [...categories].sort((a,b) => b.name.length - a.name.length).find((c) => c?.name && (` ${normalized.replace(/[^a-z0-9 ]/g, " ")} `).includes(` ${fold(c.name)} `)) || null : null
   const explicitMissingMatch = !wantsTopCategory
     ? metricText.match(/\bcategoria\s+([a-z0-9\s]{2,40})$/)
     : null
@@ -408,9 +408,37 @@ type CertimAnalyticsPlan =
   | { operation: 'percentage'; basis: CertimBasis; slice: CertimSlice }
   | { operation: 'category'; basis: CertimBasis; slice: CertimSlice }
   | { operation: 'origin'; basis: CertimBasis; slice: CertimSlice; group: 'account' | 'category' }
-  | { operation: 'rank'; basis: CertimBasis; slice: CertimSlice; direction: 'min' | 'max'; group: 'category' | 'transaction'; position?: number }
+  | { operation: 'rank'; basis: CertimBasis; slice: CertimSlice; direction: 'min' | 'max'; group: 'category' | 'transaction'; position?: number; limit?: number | 'all' }
   | { operation: 'compound'; clauses: { text: string; inherited: CertimExclusions }[] }
   | { operation: 'clarify'; reason: string }
+
+/** R27: Canonical sort direction resolver.
+ * Range phrases ("maior para o menor", "decrescente") MUST be evaluated BEFORE
+ * standalone tokens ("menor"), otherwise "maior para o menor" falsely flips to ascending. */
+function resolveSortDirection(input: string): 'min' | 'max' | null {
+  if (/\b(?:do\s+)?maior\s+(?:para\s+o|pro|ao|ate\s+o)\s+menor\b|\bdecrescent\w*\b/.test(input)) return 'max'
+  if (/\b(?:do\s+)?menor\s+(?:para\s+o|pro|ao|ate\s+o)\s+maior\b|\bcrescent\w*\b/.test(input)) return 'min'
+  if (/maior\s*[→>-]\s*menor/.test(input)) return 'max'
+  if (/menor\s*[→>-]\s*maior/.test(input)) return 'min'
+  if (/\b(?:menor|menores|menos|mais\s+baix[oa]s?|ultim[oa]s?)\b/.test(input)) return 'min'
+  if (/\b(?:maior|maiores|mais|mais\s+alt[oa]s?|primeir[oa]s?|top)\b/.test(input)) return 'max'
+  return null
+}
+
+/** R27: Extract explicit cardinality requested by user ("top 20", "20 maiores", "listar 15", "todos").
+ * Keeps requested cardinality distinct from visual defaults. */
+function parseRequestedLimit(input: string): number | 'all' | undefined {
+  if (/\b(?:tod[oa]s|complet[oa]|inteir[oa]|sem\s+limite|lista\s+completa|ranking\s+completo)\b/.test(input)) return 'all'
+  const m =
+    input.match(/\btop\s+(\d{1,3})\b/) ||
+    input.match(/\b(?:os|as|liste|listar|mostre|mostrar|exiba|exibir|traga|trazer|veja|ver)\s+(\d{1,3})\b/) ||
+    input.match(/\b(\d{1,3})\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|categorias?|lancamentos?|receitas?|despesas?|itens?|resultados?)\b/)
+  if (m) {
+    const n = Number(m[1])
+    if (Number.isInteger(n) && n >= 1 && n <= 200) return n
+  }
+  return undefined
+}
 
 function parseOrdinalPosition(input: string): number {
   const numeric = input.match(/\b(\d{1,2})\s*(?:[ªº°]|[ao])\s*(?:maior|menor|mais alt[oa]|mais baix[oa]|categoria|receita|despesa|lancamento|posicao|lugar|colocad[oa])?\b/)
@@ -768,7 +796,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   const percentage=/\b(?:percentual|porcentagem|percentagem|participacao|representa)\b|%/.test(input)
   const periods=scanCertimPeriods(input,ref), range=rangeBetween(input,periods)
   const basis=analyticsBasis(input)
-  const guarded=/\b(?:saldo|disponivel|faturas?|cart(?:ao|oes)|projec\w*|previs\w*|a receber)\b/.test(input)
+  const guarded=/\b(?:saldo|disponivel|faturas?|cart(?:ao|oes)|projec\w*|previs\w*|a receber|legad[oa]s?|status\s+completed|venc\w*|atras\w*|por vencer|a vencer|obrigac\w*|falta(?:m)?\s+pagar|proximos?\s+vencimentos?)\b/.test(input)
   // Split only before a new financial question, never inside a category name,
   // date range or comparison operand.
   const clauses=input.split(COMPOUND_CLAUSE_SEPARATOR).filter(Boolean)
@@ -784,7 +812,8 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   }
   const {positive,negative}=splitExclusions(input)
   const rawMetric=analyticsMetric(positive)
-  const rank=/\b(?:maior|menor|mais alt[oa]|mais baix[oa])\b/.test(positive)||(/\b(?:qual|quais|onde)\b/.test(positive)&&/\b(?:mais|menos)\b/.test(positive))
+  const hasOrdinalTerm=/\b\d{1,2}\s*[ªº°](?=\s|$|[.,?;:])|\b(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non|decim)[oa]\b/.test(positive)
+  const rank=/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|ranking|top\s+\d+|decrescent\w*|crescent\w*)\b/.test(positive)||hasOrdinalTerm||(/\b(?:qual|quais|onde)\b/.test(positive)&&/\b(?:mais|menos)\b/.test(positive))
   const isCategoryRank=rank && /\bcategorias?\b|\bonde\b/.test(positive)
   const metric:CertimMetric|undefined=rawMetric || (isCategoryRank ? 'expense' : undefined)
   const candidates=scopeFinancialCategories(categories,undefined,metric)
@@ -856,9 +885,10 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   }
   if(rank&&metric&&(!/\b(?:e|ou)\s+(?:quanto|qual|receitas?|despesas?|saldo)\b/.test(positive))) {
     const group=/\bcategorias?\b|\bonde\b/.test(positive)?'category':'transaction'
-    const isMin=/\b(?:menor|menos|mais baix[oa])\b/.test(positive)
+    const dir=resolveSortDirection(positive) || 'max'
     const position=parseOrdinalPosition(positive)
-    return {operation:'rank',basis,slice:slice(metric),direction:isMin?'min':'max',group,position}
+    const limit=parseRequestedLimit(positive)
+    return {operation:'rank',basis,slice:slice(metric),direction:dir,group,position,limit}
   }
   if(percentage)return {operation:'clarify',reason:'Informe a categoria ou conta que compõe o numerador e o total de referência.'}
   if(origin&&metric)
@@ -1022,11 +1052,19 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
       : tiedAtTarget.length>1
         ? `${label} (empate de ${tiedAtTarget.length} ${noun}(s) em ${brl(target.cents)} · ${basisLabel}): **${tiedAtTarget.map(x=>x.name+' · '+brl(x.cents)).join(' e ')}**.`
         : `${label} · ${basisLabel}: **${target.name+' · '+brl(target.cents)}**.`
-  let displayLimit=Math.max(12,position<=ranked.length?position:12)
+  let displayLimit:number
+  if(plan.limit==='all'){
+    displayLimit=ranked.length
+  } else if(typeof plan.limit==='number'){
+    displayLimit=Math.min(ranked.length,Math.max(plan.limit,position<=ranked.length?position:plan.limit))
+  } else {
+    displayLimit=Math.min(ranked.length,Math.max(12,position<=ranked.length?position:12))
+  }
   // Never split a tie group across the visual truncation boundary.
-  while(displayLimit<ranked.length&&ranked[displayLimit-1].cents===ranked[displayLimit].cents)displayLimit++
+  while(displayLimit<ranked.length&&displayLimit>0&&ranked[displayLimit-1].cents===ranked[displayLimit].cents)displayLimit++
   const orderedLines=ranked.slice(0,displayLimit).map((item,idx)=>`- ${idx+1}º ${item.name}: **${brl(item.cents)}** (${item.rows.length})`)
-  const orderSummary=ranked.length>0?`Ordenação: ${sortOrderLabel} · exibindo ${Math.min(displayLimit,ranked.length)} de ${ranked.length} elegível(is)${displayLimit<ranked.length?' (há mais resultados além desta janela)':''}.`:''
+  const requestedNote=typeof plan.limit==='number'&&plan.limit>ranked.length?` · solicitados ${plan.limit}, disponíveis ${ranked.length}`:''
+  const orderSummary=ranked.length>0?`Ordenação: ${sortOrderLabel} · exibindo ${Math.min(displayLimit,ranked.length)} de ${ranked.length} elegível(is)${requestedNote}${displayLimit<ranked.length?' (há mais resultados além desta janela)':''}.`:''
   return {title:rankTitle+titleSuffix,lines:[
     leaderLine,
     ...(orderSummary?[orderSummary]:[]),
@@ -1103,9 +1141,60 @@ export function solveCertimLocalFallback(
   const intent = detectLocalFinancialIntentGuard(input, params.categories)
   const { wantsBalance, wantsAvailable, wantsOverdue, wantsCards, wantsProjection, wantsCategory, namedCategory: namedCat, explicitMissingMatch: explicitMissing } = intent
 
-  // R23 §5: Canonical overdue / due-today / future obligations authority (shared with Home & Agenda).
-  if (wantsOverdue && !wantsBalance && !wantsAvailable && !wantsCards && !wantsProjection && !wantsCategory) {
+  // R27-04: Explicit query for legacy status records outside canonical 'done' | 'pending'
+  if (/\b(?:legad[oa]s?|status\s+legado|fora\s+da\s+base\s+canonica|status\s+completed|completed)\b/.test(normalized)) {
+    const hasExplicitPeriod = Boolean(range || periods.length > 0)
+    const span = hasExplicitPeriod ? resolveExplicitSpan() : null
+    const filterIncome = /\b(?:receitas?|entradas?|recebi|ganhei)\b/.test(normalized)
+    const filterExpense = /\b(?:despesas?|gastos?|saidas?|gastei)\b/.test(normalized)
+    const onlyIncome = filterIncome && !filterExpense
+    const onlyExpense = filterExpense && !filterIncome
+    const legacyRows = params.transactions.filter((tx) => {
+      if (tx.context !== params.context) return false
+      if (tx.transfer_group_id || tx.type === 'transfer' || tx.goal_id || (tx.invoice_id && !tx.credit_card_id)) return false
+      if (onlyIncome && tx.type !== 'income') return false
+      if (onlyExpense && !isExpenseTransaction(tx)) return false
+      const d = String(tx.date || '').slice(0, 10)
+      if (span && (d < span.start || d > span.end)) return false
+      if (namedCat && tx.category_id !== namedCat.id) return false
+      const st = String(tx.status || '')
+      return Boolean(st && st !== 'done' && st !== 'pending')
+    }).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Math.round((Number(b.amount) || 0) * 100) - Math.round((Number(a.amount) || 0) * 100)))
+    const scopeLabel = [ctxLabel, span ? span.periodLabel : 'todos os períodos', namedCat?.name].filter(Boolean).join(' · ')
+    if (!legacyRows.length) {
+      return {
+        title: `Registros com status legado (${scopeLabel})`,
+        lines: [
+          'Nenhum registro com status legado (fora de `done` / `pending`) foi encontrado nesse recorte.',
+          'Registros legados não são somados aos totais realizados/pendentes nem alterados automaticamente.',
+        ],
+      }
+    }
+    const incomeCents = legacyRows.filter((r) => r.type === 'income').reduce((s, r) => s + Math.round((Number(r.amount) || 0) * 100), 0)
+    const expenseCents = legacyRows.filter((r) => isExpenseTransaction(r)).reduce((s, r) => s + Math.round((Number(r.amount) || 0) * 100), 0)
+    const statuses = Array.from(new Set(legacyRows.map((r) => String(r.status)))).join(', ')
+    return {
+      title: `Registros com status legado (${scopeLabel})`,
+      lines: [
+        `Encontrados **${legacyRows.length}** registro(s) com status legado (\`${statuses}\`) fora da base canônica \`done | pending\`:`,
+        ...(incomeCents > 0 ? [`- Receitas legadas: **${brl(incomeCents / 100)}**`] : []),
+        ...(expenseCents > 0 ? [`- Despesas legadas: **${brl(expenseCents / 100)}**`] : []),
+        ...legacyRows.map((r) => {
+          const catName = params.categories.find((c) => c.id === r.category_id)?.name
+          const dateBr = formatCivilDateBR(r.date) || String(r.date || 'sem data')
+          return `- ${(r as any).description || 'Lançamento'} · ${dateBr} · status \`${r.status}\` · ${r.type === 'income' ? 'Receita' : 'Despesa'}${catName ? ` · ${catName}` : ''}: **${brl(Number(r.amount) || 0)}**`
+        }),
+        'Esses registros estão **fora dos totais realizados/pendentes** e não foram alterados automaticamente.',
+      ],
+    }
+  }
+
+  // R23 §5 + R27-03: Canonical overdue / due-today / future obligations authority (shared with Home & Agenda).
+  if (wantsOverdue && !wantsBalance && !wantsAvailable && !wantsCards && !wantsProjection) {
     const todayIso = civilISO(ref)
+    const rawExplicitSpan = (range || periods.length > 0) ? resolveExplicitSpan() : null
+    const isTodayOnlySpan = Boolean(rawExplicitSpan && rawExplicitSpan.start === todayIso && rawExplicitSpan.end === todayIso)
+    const explicitSpan = isTodayOnlySpan ? null : rawExplicitSpan
     const known = resolveKnownCommitments(
       params.context,
       params.transactions as any[],
@@ -1136,7 +1225,17 @@ export function solveCertimLocalFallback(
       if (entry.source === 'financing') return 'Financiamento'
       return 'Obrigação'
     }
-    const expenses = known.entries.filter((e) => e.direction === 'expense')
+    const expenses = known.entries.filter((e) => {
+      if (e.direction !== 'expense') return false
+      if (explicitSpan && (e.date < explicitSpan.start || e.date > explicitSpan.end)) return false
+      if (namedCat) {
+        if (!e.id.startsWith('tx:')) return false
+        const txId = e.id.slice(3)
+        const tx = (params.transactions as any[]).find((t) => String(t.id) === txId)
+        if (!tx || tx.category_id !== namedCat.id) return false
+      }
+      return true
+    })
     const overdue = expenses.filter((e) => classifyTemporalStatus({ dueDate: e.date, settled: false, pending: true, today: todayIso }) === 'overdue')
     const dueToday = expenses.filter((e) => classifyTemporalStatus({ dueDate: e.date, settled: false, pending: true, today: todayIso }) === 'due_today')
     const future = expenses.filter((e) => {
@@ -1144,23 +1243,24 @@ export function solveCertimLocalFallback(
       return st === 'future' || st === 'forming'
     })
     const sum = (list: typeof expenses) => list.reduce((acc, item) => acc + Math.round(item.amount * 100), 0) / 100
+    const scopeSuffix = [ctxLabel, explicitSpan?.periodLabel, namedCat?.name].filter(Boolean).join(' · ')
     const lines: string[] = []
     if (overdue.length) {
       lines.push(`**Vencidos (${overdue.length}) · ${brl(sum(overdue))}**`)
-      for (const e of overdue.slice(0, 8)) lines.push(`- ${sourceLabel(e)} · venc. ${formatCivilDateBR(e.date)}: **${brl(e.amount)}**`)
+      for (const e of overdue) lines.push(`- ${sourceLabel(e)} · venc. ${formatCivilDateBR(e.date)}: **${brl(e.amount)}**`)
     } else {
-      lines.push('Nenhuma obrigação vencida identificada neste contexto.')
+      lines.push(`Nenhuma obrigação vencida identificada neste recorte (${scopeSuffix}).`)
     }
     if (dueToday.length) {
       lines.push(`**Vencem hoje (${dueToday.length}) · ${brl(sum(dueToday))}**`)
-      for (const e of dueToday.slice(0, 8)) lines.push(`- ${sourceLabel(e)} · hoje (${formatCivilDateBR(e.date)}): **${brl(e.amount)}**`)
+      for (const e of dueToday) lines.push(`- ${sourceLabel(e)} · hoje (${formatCivilDateBR(e.date)}): **${brl(e.amount)}**`)
     }
     if (future.length) {
       lines.push(`**Obrigações futuras (não vencidas · ${future.length}) · ${brl(sum(future))}**`)
-      for (const e of future.slice(0, 8)) lines.push(`- ${sourceLabel(e)} · venc. ${formatCivilDateBR(e.date)}: **${brl(e.amount)}**`)
+      for (const e of future) lines.push(`- ${sourceLabel(e)} · venc. ${formatCivilDateBR(e.date)}: **${brl(e.amount)}**`)
     }
-    lines.push('Fonte: autoridade canônica de compromissos (resolveKnownCommitments) em datas civis.')
-    return { title: `Obrigações e vencimentos (${ctxLabel})`, lines }
+    lines.push(`Fonte: autoridade canônica de compromissos (resolveKnownCommitments) em datas civis · recorte: ${scopeSuffix}.`)
+    return { title: `Obrigações e vencimentos (${scopeSuffix})`, lines }
   }
 
   // Unsupported comparison criteria never fall into a single-metric answer.
@@ -1631,13 +1731,14 @@ export function solveCertimLocalFallback(
       ref
     )
     const states = describeStates(span, kind)
-    const minRank = /\b(?:menor|menos|mais baix[oa])\b/.test(normalized)
+    const dir = resolveSortDirection(normalized) || 'max'
+    const minRank = dir === 'min'
     const rankedCategories = answer.breakdown?.slice().sort((a,b)=>((minRank?1:-1)*(a.amount-b.amount))||a.name.localeCompare(b.name,'pt-BR'))
     const leaders=rankedCategories?.filter(item=>item.amount===rankedCategories[0].amount).map(item=>item.name).join(' e ')
     const lines = [...states.lines, ...(leaders ? [(minRank?'Menor':'Maior')+' categoria por competência: **'+leaders+'**.'] : [])]
     if (/\b(?:maior|menor) (?:despesa|gasto|receita)\b/.test(normalized) && !/\bcategorias?\b/.test(normalized)) {
       const source=requestedState?states.states[requestedState].rows:states.states.competence.rows
-      const ordered=[...source].sort((a,b)=>((/\bmenor\b/.test(normalized)?1:-1)*(Number(a.amount)-Number(b.amount)))||String((a as any).description||'').localeCompare(String((b as any).description||''),'pt-BR'))
+      const ordered=[...source].sort((a,b)=>((minRank?1:-1)*(Number(a.amount)-Number(b.amount)))||String((a as any).description||'').localeCompare(String((b as any).description||''),'pt-BR'))
       if(ordered[0]) {
         const row=ordered[0]
         lines.unshift('Lançamento de destaque ('+(requestedState?stateLabel:'competência')+'): **'+((row as any).description||params.categories.find(c=>c.id===row.category_id)?.name||'Lançamento')+' · '+brl(Number(row.amount))+'**.')
@@ -1646,7 +1747,7 @@ export function solveCertimLocalFallback(
     if (requestedState && kind === 'top-category') {
       const grouped=new Map<string,number>()
       for(const row of states.states[requestedState].rows){const id=row.category_id||'';grouped.set(id,(grouped.get(id)||0)+Math.round(Number(row.amount||0)*100))}
-      const ranked=Array.from(grouped).sort((a,b)=>((/\bmenor\b/.test(normalized)?1:-1)*(a[1]-b[1]))||(params.categories.find(c=>c.id===a[0])?.name||'Sem categoria').localeCompare(params.categories.find(c=>c.id===b[0])?.name||'Sem categoria','pt-BR'))
+      const ranked=Array.from(grouped).sort((a,b)=>((minRank?1:-1)*(a[1]-b[1]))||(params.categories.find(c=>c.id===a[0])?.name||'Sem categoria').localeCompare(params.categories.find(c=>c.id===b[0])?.name||'Sem categoria','pt-BR'))
       return {title:'Categorias · '+stateLabel+' ('+ctxLabel+' · '+span.periodLabel+')',lines:[...states.lines,...ranked.map(([id,amount],i)=>'- '+(i===0?'Destaque: ':'')+(params.categories.find(c=>c.id===id)?.name||'Sem categoria')+': **'+brl(amount/100)+'**')],sourceItems:states.sourceItems}
     }
     if (answer.state === 'no-data' && !states.states.rows.length) {
@@ -1745,9 +1846,9 @@ export function expandCertimContinuation(input: string, previous: string | undef
     if (cleaned) return cleaned
   }
   const priorPosForRank = splitExclusions(fold(previous)).positive
-  const hasOrdinalOnlyFollowUp = /^(?:e\s+|agora\s+)?(?:a\s+|o\s+)?(?:\d{1,2}\s*[ªº°]|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa](?:\s+(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non)[oa])?)(?:\s+(?:categoria|receita|despesa|lancamento|posicao|lugar))?\s*\??$/.test(normalized)
-  const priorIsRanking = /\b(?:maior|menor|mais alt[oa]|mais baix[oa]|ranking|top|por categoria)\b/.test(priorPosForRank)
-  const isSuperlativeFollowUp = (/\b(?:maior|menor|mais alt[oa]|mais baix[oa]|mais gastei|menos gastei|ranking|top)\b/.test(normalized) || (hasOrdinalOnlyFollowUp && priorIsRanking)) &&
+  const hasOrdinalOnlyFollowUp = /^(?:e\s+|agora\s+|qual\s+(?:e|foi)\s+)?(?:a\s+|o\s+)?(?:\d{1,2}\s*[ªº°]|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa](?:\s+(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non)[oa])?)(?:\s+(?:categoria|receita|despesa|lancamento|posicao|lugar|de\s+receitas?|de\s+despesas?))?\s*\??$/.test(normalized)
+  const priorIsRanking = /\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|ranking|top|por\s+categoria|decrescent\w*|crescent\w*)\b/.test(priorPosForRank)
+  const isSuperlativeFollowUp = (/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+gastei|menos\s+gastei|ranking|top|decrescent\w*|crescent\w*)\b/.test(normalized) || (hasOrdinalOnlyFollowUp && priorIsRanking)) &&
     !/\b(?:saldo|faturas?|cart(?:ao|oes)|limite)\b/.test(normalized)
   // Carry active group + metric + direction + exclusions + period into subsequent superlative/ordinal queries.
   if (isSuperlativeFollowUp && (priorExclusions.length > 0 || priorDescription || priorMonth || priorIsRanking) && !findCertimMonth(normalized, reference) && !newExclusions.length) {
@@ -1756,8 +1857,9 @@ export function expandCertimContinuation(input: string, previous: string | undef
     const priorPos = priorPosForRank
     const priorMetric = analyticsMetric(priorPos)
     const currentMetric = analyticsMetric(baseQuery)
-    const hasDirection = /\b(?:maior|menor|mais alt[oa]|mais baix[oa])\b/.test(baseQuery)
-    const directionClause = !hasDirection && /\b(?:menor|menos|mais baix[oa])\b/.test(priorPos) ? ' menor' : !hasDirection && priorIsRanking ? ' maior' : ''
+    const currentDir = resolveSortDirection(baseQuery)
+    const priorDir = resolveSortDirection(priorPos)
+    const directionClause = !currentDir && priorDir ? (priorDir === 'min' ? ' menor' : ' maior') : ''
     const groupClause = !/\bcategorias?\b|\blancamentos?\b|\btransac(?:ao|oes)\b|\bitens?\b/.test(baseQuery) && /\bcategorias?\b/.test(priorPos) ? ' categoria' : ''
     const metricClause = !currentMetric && priorMetric === 'income' ? ' de receitas' : !currentMetric && priorMetric === 'expense' && groupClause ? ' de despesas' : ''
     return (suffix ? `${baseQuery}${directionClause}${groupClause}${metricClause} em ${suffix}` : `${baseQuery}${directionClause}${groupClause}${metricClause}`) + exclusionSuffix
