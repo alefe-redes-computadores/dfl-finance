@@ -23,7 +23,8 @@ type Props = {
 /** Same local Certim engine as chat; scoped indexed reads only, no network or writes. */
 export default function FinancialReadOnlyAnswer({ question, query, userId, context, reference, priorTurns, onTalk, onView }: Props) {
   const extended = !question || question.kind === 'projection'
-  const queryRef = useMemo(() => reference || new Date(), [reference, query, context])
+  const queryRefKey = `${query}|${context}`
+  const queryRef = useMemo(() => reference || new Date(queryRefKey.length >= 0 ? Date.now() : 0), [reference, queryRefKey])
   const queryKey = JSON.stringify([userId, context, query, question?.start, question?.end])
   const rows = useLiveQuery(async () => {
     if (!userId) return null

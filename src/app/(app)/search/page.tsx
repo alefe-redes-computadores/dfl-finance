@@ -471,7 +471,8 @@ export default function Page() {
   const blockedCrossContext = Boolean(
     explicitRequestedContext === 'both' || (explicitRequestedContext && explicitRequestedContext !== context)
   )
-  const queryRef = useMemo(() => new Date(), [trimmedQuery, context, searchAttempt])
+  const queryRefKey = `${trimmedQuery}|${context}|${searchAttempt}`
+  const queryRef = useMemo(() => new Date(queryRefKey.length >= 0 ? Date.now() : 0), [queryRefKey])
   const expanded = useMemo(() => blockedCrossContext ? trimmedQuery : replayCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope && previousLocalQuery.current.query ? [previousLocalQuery.current.query] : [], queryRef, scopedEntities), [trimmedQuery,ownerScope,scopedEntities,blockedCrossContext,queryRef])
   const effectiveQuery = blockedCrossContext
     ? trimmedQuery
