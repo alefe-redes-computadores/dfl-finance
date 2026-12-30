@@ -430,9 +430,10 @@ function resolveSortDirection(input: string): 'min' | 'max' | null {
 function parseRequestedLimit(input: string): number | 'all' | undefined {
   if (/\b(?:tod[oa]s|complet[oa]|inteir[oa]|sem\s+limite|lista\s+completa|ranking\s+completo)\b/.test(input)) return 'all'
   const m =
-    input.match(/\btop\s+(\d{1,3})\b/) ||
+    input.match(/\b(?:top|limite(?:\s+de)?|ranking\s+(?:de|com)|primeir[oa]s|ultim[oa]s)\s+(\d{1,3})\b/) ||
+    input.match(/\b(?:apenas|somente|so|com)\s+(\d{1,3})\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|categorias?|lancamentos?|receitas?|despesas?|itens?|resultados?|posicoes?)\b/) ||
     input.match(/\b(?:os|as|liste|listar|mostre|mostrar|exiba|exibir|traga|trazer|veja|ver)\s+(\d{1,3})\b/) ||
-    input.match(/\b(\d{1,3})\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|categorias?|lancamentos?|receitas?|despesas?|itens?|resultados?)\b/)
+    input.match(/\b(\d{1,3})\s+(?:maiores|menores|primeir[oa]s|ultim[oa]s|categorias?|lancamentos?|receitas?|despesas?|itens?|resultados?|posicoes?)\b/)
   if (m) {
     const n = Number(m[1])
     if (Number.isInteger(n) && n >= 1 && n <= 200) return n
@@ -525,7 +526,7 @@ function canonicalizePolarity(input:string) {
   return input.replace(/\b(?:deixe|deixar|deixando|mantenha|mantendo|coloque|colocando)\s+(.+?)\s+de fora\b/g,'exceto $1')
 }
 const descriptionSuffixOf=(d?:DescriptionPredicate)=>d?' com descrição '+(d.mode==='prefix'?'começando com ':d.mode==='exact'?'igual a ':'contém ')+'"'+d.value+'"':''
-const exclusionMarker = /\b(?:exceto|excluindo|exclua|excluir|tirando|tirar|retirando|retire|retirar|menos(?!\s+(?:gastei|gastos?|despesas?|receitas?|recebi|consome|consumiu|gastou|teve|gerou|rendeu|pesou))|sem contar|sem considerar|nao contando|sem|fora de|fora|desconsiderando|desconsidere|ignore|nao inclua|nao considere)\b/g
+const exclusionMarker = /\b(?:exceto|excluindo|exclua|excluir|tirando|tirar|retirando|retire|retirar|menos(?!\s+(?:gastei|gastos?|despesas?|receitas?|recebi|consome|consumiu|gastou|teve|gerou|rendeu|pesou))|sem contar|sem considerar|nao contando|sem(?!\s+(?:categoria|categorias|data|datas|limite|limites|alterar|filtro|filtros|dupla|valor|registro|registros|conta|contas|fatura|faturas|erro|erros|pendencia|pendencias|mudar|excluir|exclusao|exclusoes|truncar|resumir|misturar|repetir|duplicar))|fora de|fora|desconsiderando|desconsidere|ignore|nao inclua|nao considere)\b/g
 const clearExclusionsPattern = /\b(?:sem exclus(?:ao|oes)|incluindo tudo|com tudo|remover exclus(?:ao|oes)|limpar exclus(?:ao|oes)|tudo incluido)\b/
 const emptyExclusions: CertimExclusions = { excludedCategoryIds: [], excludedAccountIds: [], excludedDescriptionTerms: [] }
 const hasExclusions = (value: CertimExclusions) => value.excludedCategoryIds.length > 0 || value.excludedAccountIds.length > 0 || (value.excludedDescriptionTerms?.length || 0) > 0
@@ -799,6 +800,12 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   const guarded=/\b(?:saldo|disponivel|faturas?|cart(?:ao|oes)|projec\w*|previs\w*|a receber|legad[oa]s?|status\s+completed|venc\w*|atras\w*|por vencer|a vencer|obrigac\w*|falta(?:m)?\s+pagar|proximos?\s+vencimentos?)\b/.test(input)
   // Split only before a new financial question, never inside a category name,
   // date range or comparison operand.
+  // R28-04: Pure balance + operational available (Q05) belongs to the unified canonical
+  // Saldo e disponível handler, never split into two separate compound clauses.
+  const q05Guard = detectLocalFinancialIntentGuard(restore(input), categories)
+  if (q05Guard.wantsBalance && q05Guard.wantsAvailable && q05Guard.topics.length === 2 && !q05Guard.wantsCards && !q05Guard.wantsProjection && !hasExclusions(inherited) && !desc.description) {
+    return null
+  }
   const clauses=input.split(COMPOUND_CLAUSE_SEPARATOR).filter(Boolean)
   if(clauses.length>1 && clauses.every(x=>detectLocalFinancialIntentGuard(restore(x),categories).topics.length>0 || /\bcompar\w*\b/.test(x))) {
     const shared=range?'entre '+periods[0].token+' e '+periods[1].token:periods.length===1?periods[0].token:''
@@ -1060,11 +1067,13 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
   } else {
     displayLimit=Math.min(ranked.length,Math.max(12,position<=ranked.length?position:12))
   }
+  const baseDisplayLimit = displayLimit
   // Never split a tie group across the visual truncation boundary.
   while(displayLimit<ranked.length&&displayLimit>0&&ranked[displayLimit-1].cents===ranked[displayLimit].cents)displayLimit++
   const orderedLines=ranked.slice(0,displayLimit).map((item,idx)=>`- ${idx+1}º ${item.name}: **${brl(item.cents)}** (${item.rows.length})`)
   const requestedNote=typeof plan.limit==='number'&&plan.limit>ranked.length?` · solicitados ${plan.limit}, disponíveis ${ranked.length}`:''
-  const orderSummary=ranked.length>0?`Ordenação: ${sortOrderLabel} · exibindo ${Math.min(displayLimit,ranked.length)} de ${ranked.length} elegível(is)${requestedNote}${displayLimit<ranked.length?' (há mais resultados além desta janela)':''}.`:''
+  const tieExpandedNote=displayLimit>baseDisplayLimit?` (incluindo empate na ${baseDisplayLimit}ª posição)`:''
+  const orderSummary=ranked.length>0?`Ordenação: ${sortOrderLabel} · exibindo ${Math.min(displayLimit,ranked.length)} de ${ranked.length} elegível(is)${requestedNote}${tieExpandedNote}${displayLimit<ranked.length?' (há mais resultados além desta janela)':''}.`:''
   return {title:rankTitle+titleSuffix,lines:[
     leaderLine,
     ...(orderSummary?[orderSummary]:[]),
@@ -1277,10 +1286,11 @@ export function solveCertimLocalFallback(
         lines: [`Nenhuma conta ativa encontrada no contexto ${ctxLabel} neste dispositivo.`],
       }
     }
-    if (findCertimMonth(normalized, ref)) {
+    const q05Date = findCertimMonth(normalized, ref)
+    const todayIso = civilISO(ref)
+    if (q05Date && !(q05Date.start === todayIso && q05Date.end === todayIso)) {
       return { title: 'Saldo atual registrado', lines: ['Não há garantia de saldo histórico por data. Retire a data para obter saldo total e disponível hoje.'] }
     }
-    const todayIso = civilISO(ref)
     const evidence = getAccountBalanceEvidence(activeAccounts, params.transactions, params.context)
     const totalCents = Math.round(evidence.recorded * 100)
     const known = resolveKnownCommitments(
@@ -1845,8 +1855,23 @@ export function expandCertimContinuation(input: string, previous: string | undef
     const cleaned = splitExclusions(fold(previous)).positive.trim()
     if (cleaned) return cleaned
   }
+  // R28-03: A self-contained new question without a continuation prefix MUST NOT inherit
+  // prior "sem"/"exceto" exclusions, direction, or filters from earlier turns in the session.
+  const startsWithContinuation = /^(?:e|agora|tambem|na verdade|corrigindo|correcao|nao|quis dizer|eu quis dizer|mude para|troque para|considere|refaca para|exceto|sem|tirando|excluindo|exclua|excluir|retire|retirar|desconsiderando|desconsidere|ignore|so|somente|apenas)\b/.test(normalized)
+  const isStandaloneSnapshot = !startsWithContinuation && !newExclusions.length && (
+    (currentIntent.wantsBalance && currentIntent.wantsAvailable) ||
+    currentIntent.wantsBalance ||
+    currentIntent.wantsAvailable ||
+    currentIntent.wantsCards ||
+    currentIntent.wantsOverdue ||
+    currentIntent.wantsProjection ||
+    /\b(?:legad[oa]s?|status\s+completed|completed)\b/.test(normalized) ||
+    (currentIntent.topics.length > 0 && Boolean(findCertimMonth(normalized, reference)))
+  )
+  if (isStandaloneSnapshot) return input
+
   const priorPosForRank = splitExclusions(fold(previous)).positive
-  const hasOrdinalOnlyFollowUp = /^(?:e\s+|agora\s+|qual\s+(?:e|foi)\s+)?(?:a\s+|o\s+)?(?:\d{1,2}\s*[ªº°]|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa](?:\s+(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non)[oa])?)(?:\s+(?:categoria|receita|despesa|lancamento|posicao|lugar|de\s+receitas?|de\s+despesas?))?\s*\??$/.test(normalized)
+  const hasOrdinalOnlyFollowUp = /^(?:(?:e|agora|qual\s+(?:e|foi|seria)|me\s+(?:diga|mostre|informe)|mostre|traga|exiba|ver)\s+)?(?:a\s+|o\s+)?(?:\d{1,2}\s*[ªº°]|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa](?:\s+(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non)[oa])?)(?:\s+(?:categoria|receita|despesa|lancamento|posicao|lugar|colocad[oa]|de\s+receitas?|de\s+despesas?))?\s*\??$/.test(normalized)
   const priorIsRanking = /\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|ranking|top|por\s+categoria|decrescent\w*|crescent\w*)\b/.test(priorPosForRank)
   const isSuperlativeFollowUp = (/\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+gastei|menos\s+gastei|ranking|top|decrescent\w*|crescent\w*)\b/.test(normalized) || (hasOrdinalOnlyFollowUp && priorIsRanking)) &&
     !/\b(?:saldo|faturas?|cart(?:ao|oes)|limite)\b/.test(normalized)
@@ -1924,3 +1949,32 @@ export function expandCertimContinuation(input: string, previous: string | undef
   }
   return `${head[question.kind]} em ${period[1]}${exclusionSuffix}`
 }
+
+/** R28-01: Single shared semantic authority for both Search (/search) and Chat (/assistant/chat).
+ * Ensures identical continuation expansion, intent guarding, period resolution, ranking,
+ * cardinality, exclusions isolation, and canonical financial execution across surfaces. */
+export function resolveCertimSemanticTurn(
+  input: string,
+  priorTurns: readonly string[],
+  params: Parameters<typeof solveCertimLocalFallback>[1]
+) {
+  const ref = params.reference || new Date()
+  const entities = [
+    ...(params.categories || []),
+    ...((params.accounts || []).filter((a: any) => !a?.is_archived)),
+  ]
+  const expandedQuery = replayCertimContinuation(input, priorTurns, ref, entities)
+  const intentGuard = detectLocalFinancialIntentGuard(expandedQuery, params.categories)
+  const localQuestion =
+    intentGuard.isCompound || intentGuard.wantsProjection
+      ? null
+      : interpretFinancialReadOnlyQuestion(expandedQuery, ref)
+  const localFallback = solveCertimLocalFallback(expandedQuery, params)
+  return {
+    expandedQuery,
+    intentGuard,
+    localQuestion,
+    localFallback,
+  }
+}
+
