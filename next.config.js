@@ -7,6 +7,10 @@ const withPWA = require('next-pwa')({
     process.env.NODE_ENV === 'development',
 
   register: true,
+  // Next App Router emits this build-only manifest, but Next start/Vercel do
+  // not serve /_next/app-build-manifest.json. Workbox rejects the whole
+  // precache installation on that 404. Keep only browser-fetchable assets.
+  buildExcludes: [/^app-build-manifest\.json$/],
   skipWaiting: true,
 
   /*

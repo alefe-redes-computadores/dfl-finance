@@ -26,6 +26,22 @@ try {
     if(n===79)throw new Error('Production server did not start')
     await new Promise(r=>setTimeout(r,500))
   }
+  // Workbox installs atomically: a single unreachable precache resource invalidates
+  // the whole worker. Verify every emitted URL against the actual production server.
+  const workerSource=fs.readFileSync('public/sw.js','utf8')
+  const precacheUrls=[...new Set([...workerSource.matchAll(/\burl:\"([^\"]+)\"/g)].map(match=>match[1]))]
+  assert.ok(precacheUrls.length>0,'Generated precache URLs must be checked')
+  const failedPrecache=[]
+  for(let i=0;i<precacheUrls.length;i+=12){
+    await Promise.all(precacheUrls.slice(i,i+12).map(async url=>{
+      assert.ok(url.startsWith('/')&&!url.startsWith('//'),'Precache must be same-origin')
+      const response=await fetch(origin+url)
+      if(!response.ok) failedPrecache.push({url,status:response.status})
+      await response.arrayBuffer()
+    }))
+  }
+  assert.deepEqual(failedPrecache,[],'Every generated precache asset must be served')
+  pass('production-precache-assets-fetchable:'+precacheUrls.length)
   browser=await chromium.launch({headless:true,executablePath:process.env.DFL_LOCAL_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']})
   const uid='00000000-0000-4000-8000-000000000001'
   const expires_at=Math.floor(Date.now()/1000)+3600
@@ -39,6 +55,7 @@ try {
     {name:'dfl_user_settings_core_'+uid,value:JSON.stringify({theme:'dark',app_mode:'full',updated_at:'2026-01-01T00:00:00Z'})}
   ]}]}})
   page=await context.newPage()
+  page.on('console',message=>{if(message.type()==='error'&&/workbox|service worker|precache/i.test(message.text()))console.error('PWA_CONSOLE_ERROR',message.text())})
   page.on('pageerror',error=>console.error('PWA_PAGE_ERROR',error.message))
   page.on('requestfailed',request=>{if(request.url().startsWith(origin))console.warn('PWA_LOCAL_REQUEST_FAILED',new URL(request.url()).pathname,request.failure()?.errorText)})
   page.setDefaultTimeout(30000)

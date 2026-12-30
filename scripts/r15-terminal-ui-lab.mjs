@@ -441,7 +441,7 @@ async function auditCertimV(browser, origin, record, out) {
     await page.screenshot({path:path.join(out,'r19-card-only-analysis.jpg'),type:'jpeg',quality:75})
     await go('/projections')
     await page.getByText(/Nenhuma conta cadastrada neste contexto/).waitFor()
-    assert.match(await page.getByText('Projetado',{exact:true}).locator('..').innerText(),/R\$\s*-640,00/)
+    assert.match(await page.locator('p').filter({hasText:/^Projetado$/}).locator('..').innerText(),/R\$\s*-640,00/)
     await page.getByText('Não aplicável',{exact:true}).waitFor()
     record('r19:card-only-projection-bridge-analysis-and-projections',true)
     await go('/assistant/chat')

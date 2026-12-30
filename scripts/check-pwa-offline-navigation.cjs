@@ -23,6 +23,8 @@ assert.equal(matches('/home', { mode: 'cors', destination: '' }), false)
 assert.equal(rule.handler, 'NetworkFirst')
 assert.equal(pwa.cacheOnFrontEndNav, true)
 assert.equal(pwa.reloadOnOnline, false)
+assert.ok(pwa.buildExcludes.some(rule => rule.test('app-build-manifest.json')), 'Build-only manifest must not poison SW installation')
+assert.ok(!pwa.buildExcludes.some(rule => rule.test('static/chunks/main-app.js')), 'Keep actual browser assets in precache')
 assert.ok(fs.readFileSync('src/app/page.tsx', 'utf8').includes("window.location.replace('/home')"))
 async function verifyAppRouterRegistration() {
   const original = { 'main.js': [], 'main-app': ['next/app-next.js'] }
