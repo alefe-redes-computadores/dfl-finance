@@ -353,7 +353,8 @@ async function auditCertimV(browser, origin, record, out) {
     await page.getByText('1 lançamento',{exact:true}).waitFor()
     assert.equal(await ledgerRow.count(),1,'one pending ledger movement, not two')
     const pendingRowText=await ledgerRow.innerText()
-    assert.match(pendingRowText,/Pendente vencido/)
+    // R23: Extrato now displays canonical overdue status with explicit civil due date.
+    assert.match(pendingRowText,/Vencida \(\d{2}\/\d{2}\/\d{4}\)/)
     assert.match(pendingRowText,/Revisar saldo/)
     assert.match(pendingRowText,/101,00/)
     record('convergence-vi:ledger-overdue-ambiguous',true)
