@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowUpRight, BarChart3, LoaderCircle, MessageSquareText, Sparkles } from 'lucide-react'
 import { db } from '@/lib/db'
-import { solveCertimLocalFallback, type ReadOnlyFinancialQuestion } from '@/lib/financialReadOnlyQuestions'
+import { resolveCertimSemanticTurn, type ReadOnlyFinancialQuestion } from '@/lib/financialReadOnlyQuestions'
 import AssistantMessageContent from '@/components/assistant/AssistantMessageContent'
 
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -14,13 +14,16 @@ type Props = {
   query: string
   userId: string | null
   context: 'dfl' | 'personal'
+  reference?: Date
+  priorTurns?: readonly string[]
   onTalk: () => void
   onView: () => void
 }
 
 /** Same local Certim engine as chat; scoped indexed reads only, no network or writes. */
-export default function FinancialReadOnlyAnswer({ question, query, userId, context, onTalk, onView }: Props) {
+export default function FinancialReadOnlyAnswer({ question, query, userId, context, reference, priorTurns, onTalk, onView }: Props) {
   const extended = !question || question.kind === 'projection'
+  const queryRef = useMemo(() => reference || new Date(), [reference, query, context])
   const queryKey = JSON.stringify([userId, context, query, question?.start, question?.end])
   const rows = useLiveQuery(async () => {
     if (!userId) return null
@@ -48,15 +51,19 @@ export default function FinancialReadOnlyAnswer({ question, query, userId, conte
 
   const answer = useMemo(() => {
     if (!rows || rows.key !== queryKey || rows.failed || !userId) return null
-    const params = { context, transactions: rows.transactions, categories: rows.categories, accounts: rows.accounts,
-      creditCards: rows.creditCards, creditInvoices: rows.creditInvoices, commitments: rows.commitments }
-    const direct = solveCertimLocalFallback(query, params)
-    if (direct || !question) return direct
-    const heads = { expense: 'quanto gastei', income: 'quanto recebi', flow: 'resumo financeiro',
-      'top-category': 'gastos por categoria', 'category-expense': `quanto gastei com ${question.category}`, projection: 'projeção' }
-    const [year, month] = question.month.split('-')
-    return solveCertimLocalFallback(`${heads[question.kind]} em ${month}/${year}`, params)
-  }, [rows, queryKey, userId, query, context, question])
+    const params = {
+      context,
+      transactions: rows.transactions,
+      categories: rows.categories,
+      accounts: rows.accounts,
+      creditCards: rows.creditCards,
+      creditInvoices: rows.creditInvoices,
+      commitments: rows.commitments,
+      reference: queryRef,
+    }
+    const turn = resolveCertimSemanticTurn(query, priorTurns ? [...priorTurns] : [], params)
+    return turn.localFallback
+  }, [rows, queryKey, userId, query, context, queryRef, priorTurns])
   const failed = rows?.key === queryKey && rows.failed
   const ready = rows?.key === queryKey && !rows.failed
 

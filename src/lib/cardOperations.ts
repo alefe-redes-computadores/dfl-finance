@@ -341,8 +341,10 @@ export const getCardCycleFinancialSnapshot = (
       : effectiveOpenAmount
 
   return {
-    billingCycle:
-      open.billingCycle,
+    billingCycle: {
+      ...open.billingCycle,
+      dueDate: invoice?.due_date || open.billingCycle.dueDate,
+    },
     invoiceId:
       invoice?.id || null,
     status,

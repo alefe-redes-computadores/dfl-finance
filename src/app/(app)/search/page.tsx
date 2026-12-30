@@ -471,7 +471,8 @@ export default function Page() {
   const blockedCrossContext = Boolean(
     explicitRequestedContext === 'both' || (explicitRequestedContext && explicitRequestedContext !== context)
   )
-  const expanded = useMemo(() => blockedCrossContext ? trimmedQuery : replayCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope && previousLocalQuery.current.query ? [previousLocalQuery.current.query] : [], new Date(), scopedEntities), [trimmedQuery,ownerScope,scopedEntities,blockedCrossContext])
+  const queryRef = useMemo(() => new Date(), [trimmedQuery, context, searchAttempt])
+  const expanded = useMemo(() => blockedCrossContext ? trimmedQuery : replayCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope && previousLocalQuery.current.query ? [previousLocalQuery.current.query] : [], queryRef, scopedEntities), [trimmedQuery,ownerScope,scopedEntities,blockedCrossContext,queryRef])
   const effectiveQuery = blockedCrossContext
     ? trimmedQuery
     : followUp?.targetContext && followUp.targetContext !== context
@@ -490,20 +491,20 @@ export default function Page() {
     if (blockedCrossContext) return true
     const intent = detectLocalFinancialIntentGuard(effectiveQuery, scopedCategories)
     const normalized = effectiveQuery.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    return intent.topics.length > 0 || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro|o que (?:voce|certim) (?:faz|pode|consegue)|legad[oa]s?|status\s+completed|completed|sem\s+categorias?)\b/.test(normalized)
+    return intent.topics.length > 0 || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro|o que (?:voce|certim) (?:faz|pode|consegue)|legad[oa]s?|status\s+completed|completed|sem\s+categorias?|nao\s+categorizad[oa]s?)\b/.test(normalized)
   }, [effectiveQuery, smartDraft, navigationIntent, blockedCrossContext, scopedCategories])
   // R433: entidades nomeadas e janelas especificas sem consultar IA.
   const scopedIntent = useMemo(() => smartDraft || navigationIntent || localCompoundIntent || !effectiveQuery ? null
-    : interpretScopedFinancialQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent, localCompoundIntent])
+    : interpretScopedFinancialQuestion(effectiveQuery, queryRef), [effectiveQuery, smartDraft, navigationIntent, localCompoundIntent, queryRef])
   // R430: consultas mensais simples mantidas, R433 evita confundir conta com categoria.
   const readOnlyIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || localCompoundIntent || !effectiveQuery ? null
-    : interpretFinancialReadOnlyQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent, scopedIntent, localCompoundIntent])
+    : interpretFinancialReadOnlyQuestion(effectiveQuery, queryRef), [effectiveQuery, smartDraft, navigationIntent, scopedIntent, localCompoundIntent, queryRef])
 
   // R432: consultas financeiras verificaveis sem competir com o Gemini.
   // O motor R430 tem prioridade; consultas abertas nunca produzem totais presumidos.
   const question360 = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || localCompoundIntent || !effectiveQuery
-    ? null : interpretFinancialQuestion360(effectiveQuery),
-    [effectiveQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent, localCompoundIntent])
+    ? null : interpretFinancialQuestion360(effectiveQuery, queryRef),
+    [effectiveQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent, localCompoundIntent, queryRef])
 
   const certimContextRef = useRef(context as 'dfl' | 'personal')
   useEffect(() => {
@@ -1040,13 +1041,13 @@ export default function Page() {
 
         {readOnlyIntent && !smartDraft && !navigationIntent && !commandOnly && (
           <FinancialReadOnlyAnswer question={readOnlyIntent} query={effectiveQuery} userId={user?.id ?? null}
-            context={context as 'dfl' | 'personal'} onTalk={continueWithGemini}
+            context={context as 'dfl' | 'personal'} reference={queryRef} onTalk={continueWithGemini}
             onView={() => { vibrate([6]); router.push(`/transactions?month=${readOnlyIntent.month}&filter=${readOnlyIntent.kind === 'income' ? 'income' : readOnlyIntent.kind === 'flow' ? 'all' : 'expense'}`) }} />
         )}
 
         {localCompoundIntent && !smartDraft && !navigationIntent && !commandOnly && (
           <FinancialReadOnlyAnswer question={null} query={effectiveQuery} userId={user?.id ?? null}
-            context={context as 'dfl' | 'personal'} onTalk={continueWithGemini}
+            context={context as 'dfl' | 'personal'} reference={queryRef} onTalk={continueWithGemini}
             onView={() => { vibrate([6]); router.push('/transactions') }} />
         )}
 
