@@ -128,8 +128,12 @@ export function findCertimMonth(input: string, reference = new Date()) {
 
 /** R29-P0: Canonical detector for explicitly requested financial context.
  * Ignores quoted literal descriptions. Never silently substitutes one context for another. */
-export function detectExplicitCertimContext(input: string): 'dfl' | 'personal' | 'both' | null {
-  const unquoted = fold(input).replace(/(".*?"|“.*?”|'.*?')/g, ' ')
+export function detectExplicitCertimContext(
+  input: string,
+  entities: readonly LocalNamedCategory[] = []
+): 'dfl' | 'personal' | 'both' | null {
+  const unquotedRaw = fold(input).replace(/(".*?"|“.*?”|'.*?')/g, ' ')
+  const unquoted = entities.length ? protectEntityNames(unquotedRaw, entities).masked : unquotedRaw
   const ctxPrefix = '(?:na|no|da|do|em|para\\s+a?|para\\s+o|pro|pra|de|contexto(?:\\s+(?:da|de|do))?|somente|apenas|so)'
   const ctxNoun = '(?:(?:a|o)\\s+)?(?:(?:minha|meu)\\s+)?(?:(?:conta|base|area|lado|vida|escopo)\\s+)?'
   const metricHead = '(?:receitas?|despesas?|gastos?|saldo|faturas?|cart(?:ao|oes)|resumo|projecao|lancamentos?|categorias?|contas?|pendencias?|obrigacoes?|movimentacoes?)'
@@ -1133,7 +1137,12 @@ export function solveCertimLocalFallback(
   const ctxLabel = params.context === 'dfl' ? 'Empresa' : 'Pessoal'
   // R29-P0: Never silently answer an explicit request for another context (or both contexts)
   // with the active context's financial records.
-  const requestedContext = detectExplicitCertimContext(input)
+  const contextEntities = [
+    ...params.categories,
+    ...availableAccounts,
+    ...((params.creditCards || []).filter((c: any) => c?.context === params.context && typeof c?.name === 'string')),
+  ]
+  const requestedContext = detectExplicitCertimContext(input, contextEntities)
   if (requestedContext === 'both') {
     return {
       title: 'Contextos misturados',
@@ -2043,9 +2052,14 @@ export function resolveCertimSemanticTurn(
   params: Parameters<typeof solveCertimLocalFallback>[1]
 ) {
   const ref = params.reference || new Date()
-  // R29-P0: Check explicit context on the RAW input BEFORE continuation expansion or
-  // strict R430 interpretation can ever strip it and silently query the active context.
-  const requestedContext = detectExplicitCertimContext(input)
+  const entities = [
+    ...(params.categories || []),
+    ...((params.accounts || []).filter((a: any) => !a?.is_archived)),
+    ...((params.creditCards || []).filter((c: any) => c?.context === params.context && typeof c?.name === 'string')),
+  ]
+  // R29-P0 + R30: Check explicit context on the RAW input (masking registered entity names
+  // like "Cartão PJ" / "Cartão Empresarial") BEFORE continuation expansion or R430.
+  const requestedContext = detectExplicitCertimContext(input, entities)
   if (requestedContext === 'both' || (requestedContext && requestedContext !== params.context)) {
     const blocked = solveCertimLocalFallback(input, params)
     return {
@@ -2055,10 +2069,6 @@ export function resolveCertimSemanticTurn(
       localFallback: blocked,
     }
   }
-  const entities = [
-    ...(params.categories || []),
-    ...((params.accounts || []).filter((a: any) => !a?.is_archived)),
-  ]
   const expandedQuery = replayCertimContinuation(input, priorTurns, ref, entities)
   const intentGuard = detectLocalFinancialIntentGuard(expandedQuery, params.categories)
   const localQuestion =

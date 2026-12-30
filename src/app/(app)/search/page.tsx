@@ -47,7 +47,7 @@ import { resolveFinancialNavigationIntent } from '@/lib/financialNavigationInten
 import { financialSearchRequestKey, financialSearchPhase } from '@/lib/financialSearchContinuity'
 import FinancialCommandHub from '@/components/FinancialCommandHub'
 import { isFinancialCommandOnlyQuery } from '@/lib/financialCommandOnly'
-import { detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, replayCertimContinuation } from '@/lib/financialReadOnlyQuestions'
+import { detectExplicitCertimContext, detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, replayCertimContinuation } from '@/lib/financialReadOnlyQuestions'
 import { interpretFinancialQuestion360 } from '@/lib/financialQuestion360'
 import { interpretScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
 import FinancialScopedAnswer from '@/components/FinancialScopedAnswer'
@@ -461,11 +461,22 @@ export default function Page() {
     [trimmedQuery, context, ownerScope]
   )
   const previousLocalQuery = useRef<{scope:string; query:string}>({scope:ownerScope,query:''})
-  const names=useLiveQuery(async()=>{if(!user?.id)return {scope:ownerScope,entities:[]};const [cats,accounts]=await Promise.all([db.categories.where('[user_id+context]').equals([user.id,context]).toArray(),db.accounts.where('[user_id+context]').equals([user.id,context]).toArray()]);return {scope:ownerScope,entities:[...cats,...accounts.filter(a=>!a.is_archived)]}},[ownerScope])
-  const expanded = useMemo(() => replayCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope && previousLocalQuery.current.query ? [previousLocalQuery.current.query] : [], new Date(), names?.scope===ownerScope?names.entities:[]), [trimmedQuery,ownerScope,names])
-  const effectiveQuery = followUp?.targetContext && followUp.targetContext !== context
-    ? `${followUp.rewrittenQuery} em ${followUp.targetContext === 'dfl' ? 'empresa' : 'pessoal'}`
-    : expanded !== trimmedQuery ? expanded : followUp ? followUp.rewrittenQuery : trimmedQuery
+  const names=useLiveQuery(async()=>{if(!user?.id)return {scope:ownerScope,categories:[] as any[],entities:[] as any[]};const [cats,accounts,cards]=await Promise.all([db.categories.where('[user_id+context]').equals([user.id,context]).toArray(),db.accounts.where('[user_id+context]').equals([user.id,context]).toArray(),db.credit_cards.where('[user_id+context]').equals([user.id,context]).toArray()]);return {scope:ownerScope,categories:cats,entities:[...cats,...accounts.filter(a=>!a.is_archived),...cards]}},[ownerScope])
+  const scopedEntities = useMemo(() => (names?.scope===ownerScope ? names.entities : []), [names, ownerScope])
+  const scopedCategories = useMemo(() => (names?.scope===ownerScope ? names.categories : []), [names, ownerScope])
+  const explicitRequestedContext = useMemo(
+    () => (trimmedQuery ? detectExplicitCertimContext(trimmedQuery, scopedEntities) : null),
+    [trimmedQuery, scopedEntities]
+  )
+  const blockedCrossContext = Boolean(
+    explicitRequestedContext === 'both' || (explicitRequestedContext && explicitRequestedContext !== context)
+  )
+  const expanded = useMemo(() => blockedCrossContext ? trimmedQuery : replayCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope && previousLocalQuery.current.query ? [previousLocalQuery.current.query] : [], new Date(), scopedEntities), [trimmedQuery,ownerScope,scopedEntities,blockedCrossContext])
+  const effectiveQuery = blockedCrossContext
+    ? trimmedQuery
+    : followUp?.targetContext && followUp.targetContext !== context
+      ? `${followUp.rewrittenQuery} em ${followUp.targetContext === 'dfl' ? 'empresa' : 'pessoal'}`
+      : expanded !== trimmedQuery ? expanded : followUp ? followUp.rewrittenQuery : trimmedQuery
   const requestKey = financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', effectiveQuery, searchAttempt)
   const searchPhase = financialSearchPhase(requestKey, resolvedSearchKey, failedSearchKey, loading)
   const smartDraft = useMemo(() => interpretFinancialInput(trimmedQuery), [trimmedQuery])
@@ -476,10 +487,11 @@ export default function Page() {
   )
   const localCompoundIntent = useMemo(() => {
     if (smartDraft || navigationIntent || !effectiveQuery) return false
-    const intent = detectLocalFinancialIntentGuard(effectiveQuery)
+    if (blockedCrossContext) return true
+    const intent = detectLocalFinancialIntentGuard(effectiveQuery, scopedCategories)
     const normalized = effectiveQuery.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    return intent.topics.length > 0 || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro|o que (?:voce|certim) (?:faz|pode|consegue))\b/.test(normalized)
-  }, [effectiveQuery, smartDraft, navigationIntent])
+    return intent.topics.length > 0 || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro|o que (?:voce|certim) (?:faz|pode|consegue)|legad[oa]s?|status\s+completed|completed|sem\s+categorias?)\b/.test(normalized)
+  }, [effectiveQuery, smartDraft, navigationIntent, blockedCrossContext, scopedCategories])
   // R433: entidades nomeadas e janelas especificas sem consultar IA.
   const scopedIntent = useMemo(() => smartDraft || navigationIntent || localCompoundIntent || !effectiveQuery ? null
     : interpretScopedFinancialQuestion(effectiveQuery), [effectiveQuery, smartDraft, navigationIntent, localCompoundIntent])
@@ -502,7 +514,7 @@ export default function Page() {
   }, [context])
 
   useEffect(() => {
-    if (!(scopedIntent || readOnlyIntent || question360 || localCompoundIntent) || (followUp?.targetContext && followUp.targetContext !== context)) return
+    if (blockedCrossContext || !(scopedIntent || readOnlyIntent || question360 || localCompoundIntent) || (followUp?.targetContext && followUp.targetContext !== context)) return
     // A partial input is not a conversation turn. Commit only a stable query,
     // and never carry an old owner's memory into the next session.
     const timer = setTimeout(() => {
@@ -510,7 +522,7 @@ export default function Page() {
       certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')
     }, 300)
     return () => clearTimeout(timer)
-  }, [scopedIntent, readOnlyIntent, question360, localCompoundIntent, effectiveQuery, context, ownerScope, followUp?.targetContext])
+  }, [blockedCrossContext, scopedIntent, readOnlyIntent, question360, localCompoundIntent, effectiveQuery, context, ownerScope, followUp?.targetContext])
 
   const extendedCommands = useMemo(() => navigationIntent || !trimmedQuery
     ? [] : resolveExtendedFinancialCommands(trimmedQuery), [trimmedQuery, navigationIntent])
