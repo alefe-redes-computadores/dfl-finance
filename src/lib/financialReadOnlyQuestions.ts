@@ -742,7 +742,7 @@ function extractExplicitCategorySegments(rawText: string): string[] {
     .replace(/\bcategorias?\s+(?:(?:de|das?|dos?|com|em|no|na|nos|nas)\s+)?(?:o|a|os|as)?\s*(?:maior(?:es)?|menor(?:es)?|mais|menos|melhor(?:es)?|pior(?:es)?|principal|lider|campea|topo|receitas?|entradas?|despesas?|gastos?|saidas?|valor(?:es)?|mes(?:es)?|periodo(?:s)?|ano(?:s)?|dia(?:s)?|semana(?:s)?|que|onde|qual|quais|del[ea]s?|nel[ea]s?|dess[ea]s?|ness[ea]s?|ess[ea]s?|est[ea]s?|mesm[oa]s?)\b/g, ' ')
     .replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), ' | ')
     .replace(/\b(?:0?[1-9]|1[0-2])\s+20\d{2}\b/g, ' | ')
-    .replace(/\b(?:mantendo|preservando|conservando|sem\s+(?:mudar|alterar|trocar)|no\s+mes\s+de|mes\s+de|mes\s+passado|mes\s+anterior|mes\s+atual|este\s+mes|esse\s+mes|neste\s+mes|nesse\s+mes|acima\s+de|abaixo\s+de|maior(?:es)?\s+que|menor(?:es)?\s+que|igual\s+a|entre|com\s+valor|com\s+descricao|em\s+aberto|realizado(?:s|a|as)?|pendente(?:s)?|quitado(?:s|a|as)?|liquidado(?:s|a|as)?|pago(?:s|a|as)?|na\s+conta|nas\s+contas|da\s+conta|das\s+contas|pela\s+conta|no\s+conta|do\s+conta|em\s+conta|nas\s+despesas|das\s+despesas|nas\s+receitas|das\s+receitas|no\s+total|do\s+total|sobre\s+o\s+total|em\s+relacao|represent\w*|correspond\w*|equival\w*|por\s+cento|proporc\w*|participac\w*)\b/g, ' | ')
+    .replace(/\b(?:(?:(?:em|no|na|pelo|pela|por|sob)\s+)?(?:regime|base|criterio|visao)\s+(?:(?:de|do|da)\s+)?(?:caixa|competencia)|mantendo|preservando|conservando|sem\s+(?:mudar|alterar|trocar)|no\s+mes\s+de|mes\s+de|mes\s+passado|mes\s+anterior|mes\s+atual|este\s+mes|esse\s+mes|neste\s+mes|nesse\s+mes|acima\s+de|abaixo\s+de|maior(?:es)?\s+que|menor(?:es)?\s+que|igual\s+a|entre|com\s+valor|com\s+descricao|em\s+aberto|realizado(?:s|a|as)?|pendente(?:s)?|quitado(?:s|a|as)?|liquidado(?:s|a|as)?|pago(?:s|a|as)?|na\s+conta|nas\s+contas|da\s+conta|das\s+contas|pela\s+conta|no\s+conta|do\s+conta|em\s+conta|nas\s+despesas|das\s+despesas|nas\s+receitas|das\s+receitas|no\s+total|do\s+total|sobre\s+o\s+total|em\s+relacao|represent\w*|correspond\w*|equival\w*|por\s+cento|proporc\w*|participac\w*)\b/g, ' | ')
     .replace(/\s+/g, ' ')
     .trim()
   const out: string[] = []
@@ -765,7 +765,7 @@ function extractExplicitAccountSegments(rawText: string): string[] {
     .replace(/\b(?:por\s+conta|em\s+contas?|saldo\s+em\s+contas?|na\s+conta\s+de)\b/g, ' ')
     .replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), ' | ')
     .replace(/\b(?:0?[1-9]|1[0-2])\s+20\d{2}\b/g, ' | ')
-    .replace(/\b(?:mantendo|preservando|conservando|sem\s+(?:mudar|alterar|trocar)|no\s+mes\s+de|mes\s+de|mes\s+passado|mes\s+anterior|mes\s+atual|este\s+mes|esse\s+mes|acima\s+de|abaixo\s+de|maior(?:es)?\s+que|menor(?:es)?\s+que|igual\s+a|entre|com\s+valor|com\s+descricao|em\s+aberto|realizado(?:s|a|as)?|pendente(?:s)?|quitado(?:s|a|as)?|liquidado(?:s|a|as)?|pago(?:s|a|as)?|na\s+categoria|nas\s+categorias|da\s+categoria|sem\s+categorias?|nas\s+despesas|das\s+despesas|nas\s+receitas|das\s+receitas|no\s+total|do\s+total|sobre\s+o\s+total|represent\w*|correspond\w*|equival\w*|por\s+cento|proporc\w*|participac\w*)\b/g, ' | ')
+    .replace(/\b(?:(?:(?:em|no|na|pelo|pela|por|sob)\s+)?(?:regime|base|criterio|visao)\s+(?:(?:de|do|da)\s+)?(?:caixa|competencia)|mantendo|preservando|conservando|sem\s+(?:mudar|alterar|trocar)|no\s+mes\s+de|mes\s+de|mes\s+passado|mes\s+anterior|mes\s+atual|este\s+mes|esse\s+mes|acima\s+de|abaixo\s+de|maior(?:es)?\s+que|menor(?:es)?\s+que|igual\s+a|entre|com\s+valor|com\s+descricao|em\s+aberto|realizado(?:s|a|as)?|pendente(?:s)?|quitado(?:s|a|as)?|liquidado(?:s|a|as)?|pago(?:s|a|as)?|na\s+categoria|nas\s+categorias|da\s+categoria|sem\s+categorias?|nas\s+despesas|das\s+despesas|nas\s+receitas|das\s+receitas|no\s+total|do\s+total|sobre\s+o\s+total|represent\w*|correspond\w*|equival\w*|por\s+cento|proporc\w*|participac\w*)\b/g, ' | ')
     .replace(/\s+/g, ' ')
     .trim()
   const out: string[] = []
@@ -1248,6 +1248,12 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   }
   const origin=/\b(?:origem|por conta|por banco|por categoria|de onde)\b/.test(positive)
   if(isAverage&&!comparison&&!percentage&&!rank){
+    if(/\b(?:nessa|dessa|na\s+mesma|da\s+mesma|essa\s+mesma)\s+categoria\b|\bnela\b/.test(positive)&&!activeCats.length){
+      return {operation:'clarify',reason:'Não identifiquei a categoria referenciada para calcular a média. Informe o nome da categoria; nenhum valor geral foi presumido.'}
+    }
+    if(/\b(?:nessa|dessa|na\s+mesma|da\s+mesma|essa\s+mesma)\s+conta\b|\bnele\b/.test(positive)&&!activeAccounts.length){
+      return {operation:'clarify',reason:'Não identifiquei a conta referenciada para calcular a média. Informe o nome da conta; nenhum valor geral foi presumido.'}
+    }
     let effectiveMetric:CertimMetric|undefined=metric
     if(!effectiveMetric && activeCats.length){
       const types=Array.from(new Set(activeCats.map(c=>c.type).filter((t):t is 'income'|'expense'=>t==='income'||t==='expense')))
@@ -2754,8 +2760,8 @@ export function expandCertimContinuation(input: string, previous: string | undef
     const isReplacingCat = /^(?:(?:na|da|em|no|do|a|o)\s+)?categorias?\s+/.test(candidate)
     const isReplacingAcc = /^(?:(?:na|pela|da|em|no|do|a|o)\s+)?contas?\s+/.test(candidate)
     const prevPos = splitExclusions(fold(previous)).positive
-    const catClauseRe = /\b(?:na|da|em|no|do|nas|das|nos|dos)\s+categorias?\s+[a-z0-9][a-z0-9\s,+_-]*?(?=\s+(?:na|pela|da|no|do)\s+conta|\s+(?:em|no|na)\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|\d{2}\/\d{2}|regime\b)|\s+(?:acima|abaixo|entre|realizado|pendente|exceto|sem)\b|\s*$)/i
-    const accClauseRe = /\b(?:na|pela|da|em|no|do|nas|pelas|das|nos|dos)\s+contas?\s+[a-z0-9][a-z0-9\s,+_-]*?(?=\s+(?:na|da|no|do)\s+categoria|\s+(?:em|no|na)\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|\d{2}\/\d{2}|regime\b)|\s+(?:acima|abaixo|entre|realizado|pendente|exceto|sem)\b|\s*$)/i
+    const catClauseRe = /\b(?:na|da|em|no|do|nas|das|nos|dos)\s+categorias?\s+[a-z0-9][a-z0-9\s,+_-]*?(?=\s+(?:na|pela|da|no|do)\s+conta|\s+(?:(?:em|no|na|pelo|pela|por|sob)\s+)?(?:regime|base|criterio|visao)\b|\s+(?:em|no|na)\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|\d{2}\/\d{2})|\s+(?:acima|abaixo|entre|realizado|pendente|exceto|sem)\b|\s*$)/i
+    const accClauseRe = /\b(?:na|pela|da|em|no|do|nas|pelas|das|nos|dos)\s+contas?\s+[a-z0-9][a-z0-9\s,+_-]*?(?=\s+(?:na|da|no|do)\s+categoria|\s+(?:(?:em|no|na|pelo|pela|por|sob)\s+)?(?:regime|base|criterio|visao)\b|\s+(?:em|no|na)\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|\d{2}\/\d{2})|\s+(?:acima|abaixo|entre|realizado|pendente|exceto|sem)\b|\s*$)/i
     const newClause = candidate.replace(/^(?:a|o)\s+/, '').replace(/^(?:categorias?|contas?)\s+/, (m) => `na ${m}`).trim()
     let rebuilt = prevPos
     if (isReplacingCat && catClauseRe.test(rebuilt)) rebuilt = rebuilt.replace(catClauseRe, newClause)

@@ -631,4 +631,68 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(sourceIds(pendKeepCat)).toEqual(['e-alim-pend'])
     expect(fullText(pendKeepCat)).toContain('900,00')
   })
+
+  test('R36.3: empty-category average integrity (R35-07A) and regime-of-cash boundary isolation (R35-07B)', () => {
+    const r363Params = {
+      ...params,
+      categories: [
+        ...params.categories,
+        { id: 'cat-vazia', name: 'Viagens', context: 'dfl', type: 'expense' as const },
+      ],
+      accounts: [
+        ...(params.accounts || []),
+        { id: 'a-caixa', name: 'Caixa', context: 'dfl' },
+      ],
+      transactions: [
+        ...params.transactions,
+        { id: 'e-caixa-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-20', amount: 75, category_id: 'cat-alim', account_id: 'a-caixa', description: 'Café no Caixa' },
+      ],
+    }
+
+    // 1. Existing empty category -> NEVER generic average, NEVER false R$ 0,00
+    const emptyAvg = resolveCertimSemanticTurn('qual a média de despesas na categoria Viagens em dezembro de 2026?', [], r363Params)
+    expect(emptyAvg.localFallback?.title).toContain('Viagens')
+    expect(fullText(emptyAvg)).toContain('Nenhum lançamento elegível')
+    expect(fullText(emptyAvg)).not.toContain('325,00')
+    expect(fullText(emptyAvg)).not.toContain('R$ 0,00')
+
+    // 2. Nonexistent category -> explicit clarify
+    const missingAvg = resolveCertimSemanticTurn('qual a média de despesas na categoria Fantasma em dezembro de 2026?', [], r363Params)
+    expect(missingAvg.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(missingAvg)).toContain('não encontrada')
+
+    // 3. Unresolved anaphoric average with no prior category -> explicit clarify (never generic base)
+    const unresolvedAnaph = resolveCertimSemanticTurn('qual a média de despesas nessa categoria em dezembro de 2026?', [], r363Params)
+    expect(unresolvedAnaph.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(unresolvedAnaph)).not.toContain('325,00')
+
+    // 4. R35-07B: "em regime de caixa" / "pelo regime de caixa" right after category name MUST NOT be absorbed
+    const catCash = resolveCertimSemanticTurn('qual a média na categoria Alimentação pelo regime de caixa em dezembro de 2026?', [], r363Params)
+    expect(catCash.localFallback?.title).toContain('Alimentação')
+    expect(fullText(catCash)).not.toContain('não encontrada')
+    expect(fullText(catCash)).toContain('(realizado)')
+    expect(fullText(catCash)).toContain('125,00') // (100 + 200 + 75) / 3 = 125,00
+
+    // 5. Anaphora after empty category + regime de caixa preserves empty category & realized basis
+    const anaphEmptyCash = resolveCertimSemanticTurn(
+      'qual a média nessa categoria?',
+      ['despesas na categoria Viagens em regime de caixa em dezembro de 2026'],
+      r363Params
+    )
+    expect(anaphEmptyCash.localFallback?.title).toContain('Viagens')
+    expect(fullText(anaphEmptyCash)).toContain('Nenhum lançamento elegível')
+    expect(fullText(anaphEmptyCash)).toContain('realizado')
+    expect(fullText(anaphEmptyCash)).not.toContain('325,00')
+
+    // 6. Combination: category + regime de caixa + account Caixa + period
+    const combo = resolveCertimSemanticTurn(
+      'despesas na categoria Alimentação pelo regime de caixa na conta Caixa em dezembro de 2026',
+      [],
+      r363Params
+    )
+    expect(fullText(combo)).not.toContain('não encontrada')
+    expect(fullText(combo)).toContain('Filtro realizado')
+    expect(sourceIds(combo)).toEqual(['e-caixa-1'])
+    expect(fullText(combo)).toContain('75,00')
+  })
 })
