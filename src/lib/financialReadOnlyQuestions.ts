@@ -1313,12 +1313,12 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
     if(basis==='realized')return states.realized.rows
     if(basis==='pending')return states.pending.rows
     if(basis==='competence')return states.competence.rows
-    const seen=new Set<string>()
+    const seen: Record<string, true> = {}
     const out:FinancialTransactionLike[]=[]
     for(const tx of [...states.realized.rows,...states.pending.rows]){
       const k=String(tx.id||`${tx.date}:${tx.amount}:${(tx as any).description||''}`)
-      if(seen.has(k))continue
-      seen.add(k)
+      if(seen[k])continue
+      seen[k]=true
       out.push(tx)
     }
     return out
