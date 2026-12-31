@@ -864,8 +864,9 @@ async function runSyncCycle(
     setSnapshot({pendingCount:remainingPendingCount,hasFinancialOutbox:hasOutbox,reviewRequiredCount,pendingVerified:true})
 
     const actionablePendingCount = Math.max(0, remainingPendingCount - reviewRequiredCount)
+    const actionablePushFailures = Math.max(0, pushFailures - reviewRequiredCount)
     const financialConfirmed =
-      pushFailures === 0 &&
+      actionablePushFailures === 0 &&
       actionablePendingCount === 0 &&
       !hasOutbox
     const success = financialConfirmed && pullResult.success

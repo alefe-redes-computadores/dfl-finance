@@ -241,9 +241,12 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     const pctMissing = resolveCertimSemanticTurn('participação da categoria Inexistente nas despesas em dezembro de 2026', [], params)
     expect(pctMissing.localFallback?.title).toBe('Consulta precisa de critérios')
 
-    // Percentage with 2 categories -> clarify (must not silently use only first)
+    // R35-03: Percentage with 2 valid categories now computes exact union share (900 / 1300 = 69,23%)
     const pctMulti = resolveCertimSemanticTurn('participação das categorias Alimentação e Infraestrutura nas despesas em dezembro de 2026', [], params)
-    expect(pctMulti.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(pctMulti.localFallback?.title).toContain('Participação percentual')
+    expect(fullText(pctMulti)).toContain('900,00')
+    expect(fullText(pctMulti)).toContain('1.300,00')
+    expect(fullText(pctMulti)).toContain('69,23%')
 
     // Compare with nonexistent category -> clarify
     const cmpMissing = resolveCertimSemanticTurn('comparar despesas da categoria Alimentação vs Inexistente em dezembro de 2026', [], params)
@@ -262,7 +265,9 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
       ],
     }
     const multiAcc = resolveCertimSemanticTurn('qual a média das despesas na conta Conta PJ e na conta Conta Reserva PJ em dezembro de 2026?', [], twoAccParams)
-    expect(multiAcc.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(multiAcc.localFallback?.title).toContain('Conta PJ')
+    expect(multiAcc.localFallback?.title).toContain('Conta Reserva PJ')
+    expect(fullText(multiAcc)).toContain('325,00')
 
     // Explicit switch from average to total MUST NOT force average
     const toTotal = resolveCertimSemanticTurn('e qual o total das despesas?', ['qual a média das despesas em dezembro de 2026?'], params)
@@ -302,5 +307,70 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(fullText(mixedPf)).not.toContain('325,00')
     expect(fullText(mixedPf)).not.toContain('1.300,00')
     expect(sourceIds(mixedPf)).not.toContain('e-alim-1')
+  })
+
+  test('R35: compare averages (diff 450), percentage union (69,23%), incompatible outside average, 2 active accounts union, flow independent filters, G12 simultaneous partition', () => {
+    // Fixture with TWO active PJ accounts having distinct transactions
+    const twoAccParams = {
+      ...params,
+      accounts: [
+        { id: 'a-pj', name: 'Conta PJ', context: 'dfl' as const, balance: 20000, is_archived: false },
+        { id: 'a-pj-2', name: 'Conta Reserva PJ', context: 'dfl' as const, balance: 8000, is_archived: false },
+        { id: 'a-pf', name: 'Conta PF', context: 'personal' as const, balance: 5000, is_archived: false },
+      ],
+      transactions: [
+        ...params.transactions.filter(t => t.id !== 'e-infra-1'),
+        // Move Infraestrutura (600) to second PJ account for real multi-account tests
+        { id: 'e-infra-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-10', amount: 600, category_id: 'cat-infra', account_id: 'a-pj-2', description: 'Servidor nuvem' },
+      ],
+    }
+
+    // R35-02: Compare averages -> Alimentação (150) vs Infraestrutura (600) => diff = 450,00 (NOT 300,00 total diff!)
+    const cmpAvg = resolveCertimSemanticTurn('comparar ticket médio de Alimentação vs Infraestrutura em dezembro de 2026', [], twoAccParams)
+    expect(cmpAvg.localFallback?.title).toContain('Comparação de médias')
+    expect(fullText(cmpAvg)).toContain('150,00')
+    expect(fullText(cmpAvg)).toContain('600,00')
+    expect(fullText(cmpAvg)).toContain('450,00')
+    expect(fullText(cmpAvg)).not.toContain('Diferença (segundo − primeiro): **R$ 300,00**')
+
+    // R35-03: Percentage union -> (Alimentação 300 + Infraestrutura 600) / 1300 = 900 / 1300 = 69,23%
+    const pctUnion = resolveCertimSemanticTurn('qual o percentual das categorias Alimentação e Infraestrutura nas despesas realizadas em dezembro de 2026?', [], twoAccParams)
+    expect(pctUnion.localFallback?.title).toContain('Participação percentual')
+    expect(fullText(pctUnion)).toContain('900,00')
+    expect(fullText(pctUnion)).toContain('1.300,00')
+    expect(fullText(pctUnion)).toContain('69,23%')
+    expect(sourceIds(pctUnion)).toEqual(['e-alim-1', 'e-alim-2', 'e-infra-1'])
+
+    // R35-01: Incompatible category outside average (e.g. valid expense + income category Vendas in sum/union/rank)
+    const incompatSum = resolveCertimSemanticTurn('soma das despesas nas categorias Alimentação e Vendas em dezembro de 2026', [], twoAccParams)
+    expect(incompatSum.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(incompatSum)).toContain('incompatível')
+
+    // R35-06: Two active PJ accounts union -> combines both accounts WITHOUT silent drop
+    const unionAccs = resolveCertimSemanticTurn('qual a média das despesas na conta Conta PJ e na conta Conta Reserva PJ em dezembro de 2026?', [], twoAccParams)
+    expect(unionAccs.localFallback?.title).toContain('Conta PJ')
+    expect(unionAccs.localFallback?.title).toContain('Conta Reserva PJ')
+    expect(fullText(unionAccs)).toContain('325,00')
+    expect(sourceIds(unionAccs)).toEqual(['e-alim-1', 'e-alim-2', 'e-infra-1', 'e-uncat-1'])
+
+    // R35-06: Valid account + nonexistent account -> clarify (never silently drop nonexistent)
+    const accMissing = resolveCertimSemanticTurn('qual a média das despesas na conta Conta PJ e na conta Inexistente em dezembro de 2026?', [], twoAccParams)
+    expect(accMissing.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(accMissing)).toMatch(/inexistente/i)
+
+    // R35-04: Flow with independent category filters (Vendas = income 3000, Alimentação = expense 300)
+    const flowIndep = resolveCertimSemanticTurn('receitas e despesas nas categorias Vendas e Alimentação em dezembro de 2026', [], twoAccParams)
+    expect(flowIndep.localFallback?.title).toContain('Fluxo do período')
+    expect(fullText(flowIndep)).toContain('3.000,00')
+    expect(fullText(flowIndep)).toContain('300,00')
+    expect(fullText(flowIndep)).toContain('2.700,00')
+    expect(sourceIds(flowIndep)).toEqual(['e-alim-1', 'e-alim-2', 'i-vendas-1', 'i-vendas-2'])
+
+    // R35-08 (G12): Simultaneous realized AND pending average partition on Alimentação
+    const g12Both = resolveCertimSemanticTurn('qual a média das despesas realizadas e pendentes na categoria Alimentação em dezembro de 2026?', [], twoAccParams)
+    expect(g12Both.localFallback?.title).toContain('Alimentação')
+    expect(fullText(g12Both)).toContain('Realizado: **R$ 150,00**')
+    expect(fullText(g12Both)).toContain('Pendente: **R$ 900,00**')
+    expect(sourceIds(g12Both)).toEqual(['e-alim-1', 'e-alim-2', 'e-alim-pend'])
   })
 })
