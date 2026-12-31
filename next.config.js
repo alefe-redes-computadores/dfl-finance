@@ -154,7 +154,7 @@ const withPWA = require('next-pwa')({
       handler: 'NetworkFirst',
       options: {
         cacheName: 'others',
-        networkTimeoutSeconds: 3,
+        networkTimeoutSeconds: 8,
         cacheableResponse: { statuses: [200] },
         expiration: { maxEntries: 48, maxAgeSeconds: 60 * 60 * 24 * 30 },
       },
