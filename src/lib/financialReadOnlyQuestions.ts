@@ -1230,6 +1230,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   // R35-02: Comparison preserves aggregate ('average' vs 'sum')!
   if(comparison || (!range&&periods.length===2&&metric&&!detectLocalFinancialIntentGuard(input,categories).isCompound)) {
     if(periods.length>2||activeCats.length>2||activeAccounts.length>2||(!metric&&!/\b(?:receitas?|entradas?)\b/.test(positive)&&!activeCats.length))return {operation:'clarify',reason:'Indique dois valores comparáveis, com a mesma base e contexto.'}
+    if(/\b(?:pendentes?|em aberto|a pagar)\b/.test(input)&&/\b(?:realizad[oa]s?|quitad[oa]s?|liquidad[oa]s?)\b/.test(input))return {operation:'clarify',reason:'Não misture bases de pagamento; escolha realizado, pendente ou competência.'}
     const [p1,p2]=periods.map(x=>x.span)
     const cmpCat1=activeCats[0]||first
     const cmpCat2=activeCats[1]||second
