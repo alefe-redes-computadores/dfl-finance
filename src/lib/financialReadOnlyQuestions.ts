@@ -698,7 +698,24 @@ function categoryMentions(input:string, categories:readonly LocalNamedCategory[]
   const unique=visible.filter((item,i)=>visible.findIndex(x=>x.category.id===item.category.id)===i)
   return {matches:unique,ambiguous:unique.some((a,i)=>unique.some((b,j)=>i!==j&&a.index===b.index))}
 }
-const CASH_BASIS_PHRASE_RE = /\b(?:(?:fluxo|regime|base|criterio|visao|projecao|previsao|estimativa|saida|saidas|entrada|entradas|saldo|movimentacao|movimento|posicao|controle)\s+(?:de|do|no|em)\s+caixa|em\s+caixa|pelo\s+regime\s+de\s+caixa|regime\s+de\s+competencia)\b/g
+const CASH_BASIS_PHRASE_RE = /\b(?:(?:fluxo|regime|base|criterio|visao|projecao|previsao|estimativa|saida|saidas|entrada|entradas|saldo|movimentacao|movimento|posicao|controle)\s+(?:(?:de|do|no|em)\s+)?caixa|em\s+caixa|pelo\s+regime\s+de\s+caixa|regime\s+de\s+competencia)\b/g
+const PRESERVE_CLAUSE_SPLIT_RE = /\s*,?\s*\b(?:mantendo|preservando|conservando|sem\s+(?:mudar|alterar|trocar))\b(?!.*\bde\s+fora\b)(.+)$/i
+function splitPreservationClause(text: string): { main: string; preserve: string } {
+  const m = text.match(PRESERVE_CLAUSE_SPLIT_RE)
+  if (!m || m.index === undefined) return { main: text, preserve: '' }
+  return { main: text.slice(0, m.index).replace(/[,;\s]+$/, '').trim(), preserve: m[1].trim() }
+}
+function extractBasisClauseFromText(text: string): string {
+  const hasCashBasis = /\b(?:regime|base|criterio|visao)\s+(?:(?:de|do)\s+)?caixa\b/.test(text)
+  const hasPending = /\b(?:pendentes?|em aberto|a pagar|por pagar|a receber|a vencer|nao pag[oa]s?|nao recebid[oa]s?|nao quitad[oa]s?|nao liquidad[oa]s?)\b/.test(text)
+  const hasRealized = /\b(?:realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?|baixad[oa]s?)\b/.test(text)
+  if (hasCashBasis && hasPending) return 'em regime de caixa e pendentes'
+  if (hasCashBasis) return 'em regime de caixa'
+  if (hasPending && hasRealized) return 'realizados e pendentes'
+  if (hasPending) return 'pendentes'
+  if (hasRealized) return 'realizados'
+  return ''
+}
 function stripCashBasisPhrases(input: string): string {
   return words(input).replace(CASH_BASIS_PHRASE_RE, (m) => ' '.repeat(m.length))
 }
@@ -717,7 +734,7 @@ function foldKeepListSeparators(rawText: string): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
-const NON_ENTITY_HEAD_RE = /^(?:teve|tem|tinha|foi|eram|gerou|rende|rendeu|concentrou|pesou|pesa|consumiu|consome|represent\w*|correspond\w*|equival\w*|registrou|acumulou|somou|apresentou|ficou|liderou|lider|principal|campea|topo|aparece|gasta|gastou|gastei|recebe|recebeu|maior(?:es)?|menor(?:es)?|mais|menos|melhor(?:es)?|pior(?:es)?|primeir[oa]s?|segund[oa]s?|terceir[oa]s?|quart[oa]s?|quint[oa]s?|ultim[oa]s?|mesm[oa]s?|ess[ea]s?|est[ea]s?|aquel[ea]s?|del[ea]s?|nel[ea]s?|ness[ea]s?|dess[ea]s?|que|quem|onde|como|qual|quais|acima|abaixo|entre|igual|com|sem|exceto|apenas|somente|total|media|ticket|percentual|porcentagem|percentagem|participac\w*|proporc\w*|fatia|valor(?:es)?|gasto(?:s)?|despesa(?:s)?|receita(?:s)?|entrada(?:s)?|saida(?:s)?|realizado(?:s|a|as)?|pendente(?:s)?|em\s+aberto|em\s+que|no\s+qual|na\s+qual)\b/
+const NON_ENTITY_HEAD_RE = /^(?:teve|tem|tinha|foi|eram|gerou|rende|rendeu|concentrou|pesou|pesa|consumiu|consome|represent\w*|correspond\w*|equival\w*|registrou|acumulou|somou|apresentou|ficou|liderou|lider|principal|campea|topo|aparece|gasta|gastou|gastei|recebe|recebeu|maior(?:es)?|menor(?:es)?|mais|menos|melhor(?:es)?|pior(?:es)?|primeir[oa]s?|segund[oa]s?|terceir[oa]s?|quart[oa]s?|quint[oa]s?|ultim[oa]s?|mesm[oa]s?|ess[ea]s?|est[ea]s?|aquel[ea]s?|del[ea]s?|nel[ea]s?|ness[ea]s?|dess[ea]s?|mantendo|preservando|conservando|que|quem|onde|como|qual|quais|acima|abaixo|entre|igual|com|sem|exceto|apenas|somente|total|media|ticket|percentual|porcentagem|percentagem|participac\w*|proporc\w*|fatia|valor(?:es)?|gasto(?:s)?|despesa(?:s)?|receita(?:s)?|entrada(?:s)?|saida(?:s)?|realizado(?:s|a|as)?|pendente(?:s)?|em\s+aberto|em\s+que|no\s+qual|na\s+qual)\b/
 function extractExplicitCategorySegments(rawText: string): string[] {
   const cleaned = foldKeepListSeparators(rawText)
     .replace(/\bsem\s+categorias?\b/g, ' ')
@@ -725,7 +742,7 @@ function extractExplicitCategorySegments(rawText: string): string[] {
     .replace(/\bcategorias?\s+(?:(?:de|das?|dos?|com|em|no|na|nos|nas)\s+)?(?:o|a|os|as)?\s*(?:maior(?:es)?|menor(?:es)?|mais|menos|melhor(?:es)?|pior(?:es)?|principal|lider|campea|topo|receitas?|entradas?|despesas?|gastos?|saidas?|valor(?:es)?|mes(?:es)?|periodo(?:s)?|ano(?:s)?|dia(?:s)?|semana(?:s)?|que|onde|qual|quais|del[ea]s?|nel[ea]s?|dess[ea]s?|ness[ea]s?|ess[ea]s?|est[ea]s?|mesm[oa]s?)\b/g, ' ')
     .replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), ' | ')
     .replace(/\b(?:0?[1-9]|1[0-2])\s+20\d{2}\b/g, ' | ')
-    .replace(/\b(?:no\s+mes\s+de|mes\s+de|mes\s+passado|mes\s+anterior|mes\s+atual|este\s+mes|esse\s+mes|neste\s+mes|nesse\s+mes|acima\s+de|abaixo\s+de|maior(?:es)?\s+que|menor(?:es)?\s+que|igual\s+a|entre|com\s+valor|com\s+descricao|em\s+aberto|realizado(?:s|a|as)?|pendente(?:s)?|quitado(?:s|a|as)?|liquidado(?:s|a|as)?|pago(?:s|a|as)?|na\s+conta|nas\s+contas|da\s+conta|das\s+contas|pela\s+conta|no\s+conta|do\s+conta|em\s+conta|nas\s+despesas|das\s+despesas|nas\s+receitas|das\s+receitas|no\s+total|do\s+total|sobre\s+o\s+total|em\s+relacao|represent\w*|correspond\w*|equival\w*|por\s+cento|proporc\w*|participac\w*)\b/g, ' | ')
+    .replace(/\b(?:mantendo|preservando|conservando|sem\s+(?:mudar|alterar|trocar)|no\s+mes\s+de|mes\s+de|mes\s+passado|mes\s+anterior|mes\s+atual|este\s+mes|esse\s+mes|neste\s+mes|nesse\s+mes|acima\s+de|abaixo\s+de|maior(?:es)?\s+que|menor(?:es)?\s+que|igual\s+a|entre|com\s+valor|com\s+descricao|em\s+aberto|realizado(?:s|a|as)?|pendente(?:s)?|quitado(?:s|a|as)?|liquidado(?:s|a|as)?|pago(?:s|a|as)?|na\s+conta|nas\s+contas|da\s+conta|das\s+contas|pela\s+conta|no\s+conta|do\s+conta|em\s+conta|nas\s+despesas|das\s+despesas|nas\s+receitas|das\s+receitas|no\s+total|do\s+total|sobre\s+o\s+total|em\s+relacao|represent\w*|correspond\w*|equival\w*|por\s+cento|proporc\w*|participac\w*)\b/g, ' | ')
     .replace(/\s+/g, ' ')
     .trim()
   const out: string[] = []
@@ -748,7 +765,7 @@ function extractExplicitAccountSegments(rawText: string): string[] {
     .replace(/\b(?:por\s+conta|em\s+contas?|saldo\s+em\s+contas?|na\s+conta\s+de)\b/g, ' ')
     .replace(new RegExp(MONTH_PERIOD_PATTERN, 'g'), ' | ')
     .replace(/\b(?:0?[1-9]|1[0-2])\s+20\d{2}\b/g, ' | ')
-    .replace(/\b(?:no\s+mes\s+de|mes\s+de|mes\s+passado|mes\s+anterior|mes\s+atual|este\s+mes|esse\s+mes|acima\s+de|abaixo\s+de|maior(?:es)?\s+que|menor(?:es)?\s+que|igual\s+a|entre|com\s+valor|com\s+descricao|em\s+aberto|realizado(?:s|a|as)?|pendente(?:s)?|quitado(?:s|a|as)?|liquidado(?:s|a|as)?|pago(?:s|a|as)?|na\s+categoria|nas\s+categorias|da\s+categoria|sem\s+categorias?|nas\s+despesas|das\s+despesas|nas\s+receitas|das\s+receitas|no\s+total|do\s+total|sobre\s+o\s+total|represent\w*|correspond\w*|equival\w*|por\s+cento|proporc\w*|participac\w*)\b/g, ' | ')
+    .replace(/\b(?:mantendo|preservando|conservando|sem\s+(?:mudar|alterar|trocar)|no\s+mes\s+de|mes\s+de|mes\s+passado|mes\s+anterior|mes\s+atual|este\s+mes|esse\s+mes|acima\s+de|abaixo\s+de|maior(?:es)?\s+que|menor(?:es)?\s+que|igual\s+a|entre|com\s+valor|com\s+descricao|em\s+aberto|realizado(?:s|a|as)?|pendente(?:s)?|quitado(?:s|a|as)?|liquidado(?:s|a|as)?|pago(?:s|a|as)?|na\s+categoria|nas\s+categorias|da\s+categoria|sem\s+categorias?|nas\s+despesas|das\s+despesas|nas\s+receitas|das\s+receitas|no\s+total|do\s+total|sobre\s+o\s+total|represent\w*|correspond\w*|equival\w*|por\s+cento|proporc\w*|participac\w*)\b/g, ' | ')
     .replace(/\s+/g, ' ')
     .trim()
   const out: string[] = []
@@ -889,7 +906,7 @@ function analyticsMetric(input:string):CertimMetric|undefined {
 }
 function analyticsBasis(input:string):CertimBasis {
   const hasPending=/\b(?:pendentes?|em aberto|a pagar|por pagar|a receber|a vencer|nao pag[oa]s?|nao recebid[oa]s?|nao quitad[oa]s?|nao liquidad[oa]s?)\b/.test(input)
-  const hasCashBasis=/\b(?:regime|base|criterio|visao)\s+(?:de|do)\s+caixa\b/.test(input)
+  const hasCashBasis=/\b(?:regime|base|criterio|visao)\s+(?:(?:de|do)\s+)?caixa\b/.test(input)
   const hasRealized=/\b(?:realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?|baixad[oa]s?)\b/.test(input) || hasCashBasis
   if(hasPending&&hasRealized)return 'both'
   return hasPending?'pending':hasRealized?'realized':'competence'
@@ -1294,7 +1311,7 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   if(metric&&!comparison&&!rank&&!origin&&!percentage&&activeCats.length>=2&&!secondAccount){
     return {operation:'category',basis,slice:slice(metric,span,undefined,firstAccount,activeCats)}
   }
-  if(metric&&(activeDescription||hasAmountFilter||categoryMode==='none'||categoryMode==='present'||range||hasExclusions(exclusions)||activeAccounts.length||activeCats[0])&&!second)return {operation:'category',basis,slice:slice(metric)}
+  if(metric&&(basis!=='competence'||activeDescription||hasAmountFilter||categoryMode==='none'||categoryMode==='present'||range||hasExclusions(exclusions)||activeAccounts.length||activeCats[0])&&!second)return {operation:'category',basis,slice:slice(metric)}
   if(hasExclusions(exclusions)||activeDescription||hasAmountFilter)return {operation:'clarify',reason:'Não consegui aplicar a exclusão a todos os critérios pedidos. Indique a métrica correspondente.'}
   return null
 }
@@ -1814,7 +1831,7 @@ export function solveCertimLocalFallback(
   const range = !/\b(?:compar|versus|diferen[cç]a)\w*/.test(temporal) ? rangeBetween(temporal,scannedPeriods) : null
   if (range && range.start > range.end) return {title:'Intervalo inválido',lines:['A data inicial é posterior à final. Nenhum total foi presumido.']}
   const requestedState = /\b(?:pendentes?|em aberto|a pagar|por pagar|a receber|a vencer|nao pag[oa]s?|nao recebid[oa]s?|nao quitad[oa]s?|nao liquidad[oa]s?)\b/.test(normalized) ? 'pending' :
-    /\b(?:realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?|baixad[oa]s?)\b/.test(normalized) ? 'realized' : null
+    /\b(?:realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?|baixad[oa]s?|(?:regime|base|criterio|visao)\s+(?:(?:de|do)\s+)?caixa)\b/.test(normalized) ? 'realized' : null
   const stateLabel = requestedState === 'pending' ? 'pendente' : 'realizado'
   const resolveExplicitSpan = () => range || scannedPeriods[0]?.span || monthAt(ref.getFullYear(), ref.getMonth() + 1)
 
@@ -2579,10 +2596,16 @@ export function solveCertimLocalFallback(
 export function replayCertimContinuation(input: string, priorTurns: readonly string[], reference = new Date(), entities:readonly LocalNamedCategory[]=[]): string {
   if(entities.length && priorTurns.length){
     const protectedNames=protectEntityNames([...priorTurns,input].join(' zzcertimturnseparatorzz '),entities)
-    const turns=protectedNames.masked.split(' zzcertimturnseparatorzz ')
+    const unwrappedMasked=protectedNames.masked.replace(/certimatom(\d+)token/g,(token)=>{
+      const raw=protectedNames.restore(token)
+      const pref=raw.match(/^(contas?|categorias?)\s+(.+)$/i)
+      return pref?`${pref[1]} ${token}`:token
+    })
+    const turns=unwrappedMasked.split(' zzcertimturnseparatorzz ')
     const current=turns.pop()||''
     const expanded=replayCertimContinuation(current,turns,reference)
-    return expanded===current?input:protectedNames.restore(expanded)
+    const restored=expanded===current?input:protectedNames.restore(expanded).replace(/\b(contas?|categorias?)\s+\1\s+/gi,'$1 ')
+    return restored
   }
   const resetRe = /^(?:limpar|esquecer|resetar|recomecar|nova\s+consulta|novo\s+assunto|trocando\s+de\s+assunto|zerar)(?:\s+(?:a\s+conversa|o\s+contexto|os?\s+filtros?|tudo|contexto|filtros?))?$/i
   const previous = priorTurns.reduce<string | undefined>((last, turn) => {
@@ -2632,8 +2655,9 @@ export function expandCertimContinuation(input: string, previous: string | undef
             ? priorMonth.month.split('-').reverse().join('/')
             : priorMonth.token
           : ''
-  const corrected = normalized.match(/^(?:na verdade|corrigindo|correcao|nao(?:,| quero)?|quis dizer|eu quis dizer|mude para|troque para|considere|refaca para)\s*[, :]*\s*(?:quero (?:ver )?)?(?:as |os |o |a )?(.+)$/)
-  const candidate = (corrected?.[1] || normalized.replace(/^(?:e|agora)\s+/, '')).replace(/^(?:quero|prefiro|mostre|qual (?:foi |e )?(?:o |a )?)\s*/, '').replace(/\s*,?\s*(?:nao|em vez de) (?:o |a |as |os )?(?:saldo|receitas?|despesas?|gastos?|projecao|faturas?)$/, '')
+  const { main: mainNormalized, preserve: preserveClause } = splitPreservationClause(normalized)
+  const corrected = mainNormalized.match(/^(?:na verdade|corrigindo|correcao|nao(?:,| quero)?|quis dizer|eu quis dizer|(?:mud[ae]|troqu[ea]|troca|refac[ae]|refaz|ajust[ae]|alter[ea])\s+para|considere)\s*[, :]*\s*(?:quero (?:ver )?)?(?:as |os |o |a )?(.+)$/)
+  const candidate = (corrected?.[1] || mainNormalized.replace(/^(?:e|agora)\s+/, '')).replace(/^(?:quero|prefiro|mostre|qual (?:foi |e )?(?:o |a )?)\s*/, '').replace(/\s*,?\s*(?:nao|em vez de) (?:o |a |as |os )?(?:saldo|receitas?|despesas?|gastos?|projecao|faturas?)$/, '').replace(/[?.,;!\s]+$/, '').trim()
   const currentIntent = detectLocalFinancialIntentGuard(candidate)
   if (clearsExclusions && !currentIntent.topics.length && !newExclusions.length) {
     const cleaned = splitExclusions(fold(previous)).positive.trim()
@@ -2641,54 +2665,68 @@ export function expandCertimContinuation(input: string, previous: string | undef
   }
   // R28-03 / R35-07: A self-contained new question without a continuation prefix or anaphora
   // MUST NOT inherit prior exclusions, direction, categories, accounts, or filters.
-  const isAnaphoric = /\b(?:nela|nele|nessa|nesse|dessa|desse|dela|dele|mesma\s+categoria|mesma\s+conta|mesmo\s+periodo|mesmo\s+mes|mesma\s+base|esse\s+mesmo|essa\s+mesma)\b/.test(normalized)
-  const startsWithContinuation = /^(?:e|agora|tambem|na verdade|corrigindo|correcao|nao|quis dizer|eu quis dizer|mude para|troque para|considere|refaca para|exceto|sem|tirando|excluindo|exclua|excluir|retire|retirar|desconsiderando|desconsidere|ignore|so|somente|apenas)\b/.test(normalized)
-  const isSuperlativeTerm = /\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|mais\s+gast\w*|menos\s+gast\w*|lider|principal|campea|topo|ranking|top|podio)\b/.test(normalized)
-  const startsAsStandaloneQuery = !isSuperlativeTerm && /^(?:qual|quais|quanto|mostre|liste|me\s+diga|compare|calcule|some|traga|exiba)\b/.test(normalized)
-  const isStandaloneSnapshot = !startsWithContinuation && !newExclusions.length && !isAnaphoric && (
+  const isAnaphoric = /\b(?:nela|nele|nessa|nesse|dessa|desse|dela|dele|mesma\s+categoria|mesma\s+conta|mesmo\s+periodo|mesmo\s+mes|mesma\s+base|esse\s+mesmo|essa\s+mesma)\b/.test(mainNormalized)
+  const startsWithContinuation = /^(?:e|agora|tambem|na verdade|corrigindo|correcao|nao|quis dizer|eu quis dizer|(?:mud[ae]|troqu[ea]|troca|refac[ae]|refaz|ajust[ae]|alter[ea])\s+para|considere|exceto|sem|tirando|excluindo|exclua|excluir|retire|retirar|desconsiderando|desconsidere|ignore|so|somente|apenas)\b/.test(mainNormalized)
+  const isSuperlativeTerm = /\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|mais\s+gast\w*|menos\s+gast\w*|lider|principal|campea|topo|ranking|top|podio)\b/.test(mainNormalized)
+  const startsAsStandaloneQuery = !isSuperlativeTerm && /^(?:qual|quais|quanto|mostre|liste|me\s+diga|compare|calcule|some|traga|exiba)\b/.test(mainNormalized)
+  const isStandaloneSnapshot = !startsWithContinuation && !newExclusions.length && !isAnaphoric && !preserveClause && (
     (currentIntent.wantsBalance && currentIntent.wantsAvailable) ||
     currentIntent.wantsBalance ||
     currentIntent.wantsAvailable ||
     currentIntent.wantsCards ||
     currentIntent.wantsOverdue ||
     currentIntent.wantsProjection ||
-    /\b(?:legad[oa]s?|status\s+completed|completed)\b/.test(normalized) ||
-    (currentIntent.topics.length > 0 && Boolean(findCertimMonth(normalized, reference))) ||
-    (startsAsStandaloneQuery && (currentIntent.topics.length > 0 || AVERAGE_OPERATION_RE.test(normalized)))
+    /\b(?:legad[oa]s?|status\s+completed|completed)\b/.test(mainNormalized) ||
+    (currentIntent.topics.length > 0 && Boolean(findCertimMonth(mainNormalized, reference))) ||
+    (startsAsStandaloneQuery && (currentIntent.topics.length > 0 || AVERAGE_OPERATION_RE.test(mainNormalized)))
   )
   if (isStandaloneSnapshot) return input
 
   const priorPosForRank = splitExclusions(fold(previous)).positive
-  // R35-07: Resolve explicit anaphora references ("nessa categoria", "nela", "nessa conta", "nele", "mesma categoria/conta")
-  // directly to the antecedent entity clause while preserving period and exclusions.
+  const preserveBasisClause = preserveClause ? extractBasisClauseFromText(preserveClause) : ''
+  const priorBasisClause = extractBasisClauseFromText(priorPosForRank)
+  // R35-07A/B: Resolve explicit anaphora references ("nessa categoria", "nela", "nessa conta", "nele", "mesma categoria/conta")
+  // directly to the antecedent entity clause while preserving basis, metric, other entity, period, and exclusions.
   if (isAnaphoric) {
     const priorCatSeg = extractExplicitCategorySegments(priorPosForRank)[0]
     const priorAccSeg = extractExplicitAccountSegments(priorPosForRank)[0]
-    let resolved = normalized
+    let resolved = mainNormalized.replace(/[?.,;!\s]+$/, '').trim()
     let replaced = false
+    let replacedCat = false
+    let replacedAcc = false
     if (priorCatSeg && /\b(?:nessa|dessa|na\s+mesma|da\s+mesma|essa\s+mesma)\s+categoria\b|\bnela\b|\bdela\b/.test(resolved)) {
       resolved = resolved.replace(/\b(?:nessa|dessa|na\s+mesma|da\s+mesma|essa\s+mesma)\s+categoria\b|\bnela\b|\bdela\b/g, `na categoria ${priorCatSeg}`)
       replaced = true
+      replacedCat = true
     }
     if (priorAccSeg && /\b(?:nessa|dessa|na\s+mesma|da\s+mesma|essa\s+mesma)\s+conta\b|\bnele\b|\bdele\b/.test(resolved)) {
       resolved = resolved.replace(/\b(?:nessa|dessa|na\s+mesma|da\s+mesma|essa\s+mesma)\s+conta\b|\bnele\b|\bdele\b/g, `na conta ${priorAccSeg}`)
       replaced = true
+      replacedAcc = true
     }
     if (replaced) {
+      const curMetric = analyticsMetric(resolved)
+      const priorMetric = analyticsMetric(priorPosForRank)
+      const metricPart = !curMetric && priorMetric ? (priorMetric === 'income' ? ' de receitas' : ' de despesas') : ''
+      const keepAccPart = !replacedAcc && priorAccSeg && !/\bconta\b/.test(resolved) ? ` na conta ${priorAccSeg}` : ''
+      const keepCatPart = !replacedCat && priorCatSeg && !/\bcategorias?\b/.test(resolved) ? ` na categoria ${priorCatSeg}` : ''
+      const curBasis = extractBasisClauseFromText(resolved)
+      const keepBasis = curBasis ? '' : (preserveBasisClause || priorBasisClause)
+      const basisPart = keepBasis ? ` ${keepBasis}` : ''
       const hasPeriod = Boolean(findCertimMonth(resolved, reference))
       const suffix = !hasPeriod ? formatPeriodSuffix() : ''
-      const withPeriod = suffix ? `${resolved} em ${suffix}` : resolved
-      return withPeriod + (newExclusions.length ? '' : exclusionSuffix)
+      const withPeriod = suffix ? `${resolved}${metricPart}${keepCatPart}${keepAccPart}${basisPart} em ${suffix}` : `${resolved}${metricPart}${keepCatPart}${keepAccPart}${basisPart}`
+      return withPeriod.replace(/\s+/g, ' ').trim() + (newExclusions.length ? '' : exclusionSuffix)
     }
   }
-  const hasOrdinalOnlyFollowUp = /^(?:(?:e|agora|qual\s+(?:e|foi|seria)|me\s+(?:diga|mostre|informe)|mostre|traga|exiba|ver)\s+)?(?:a\s+|o\s+)?(?:\d{1,2}\s*[ªº°]|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa](?:\s+(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non)[oa])?)(?:\s+(?:categoria|receita|despesa|lancamento|posicao|lugar|colocad[oa]|de\s+receitas?|de\s+despesas?))?\s*\??$/.test(normalized)
+  const hasOrdinalOnlyFollowUp = /^(?:(?:e|agora|qual\s+(?:e|foi|seria)|me\s+(?:diga|mostre|informe)|mostre|traga|exiba|ver)\s+)?(?:a\s+|o\s+)?(?:\d{1,2}\s*[ªº°]|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa]|setim[oa]|oitav[oa]|non[oa]|decim[oa](?:\s+(?:primeir|segund|terceir|quart|quint|sext|setim|oitav|non)[oa])?)(?:\s+(?:categoria|receita|despesa|lancamento|posicao|lugar|colocad[oa]|de\s+receitas?|de\s+despesas?))?\s*\??$/.test(mainNormalized)
   const priorIsRanking = /\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|lider|principal|campea|topo|ranking|top|podio|primeiras?\s+posicoes?|ultimas?\s+posicoes?|por\s+categoria|decrescent\w*|crescent\w*)\b/.test(priorPosForRank)
   const isSuperlativeFollowUp = (isSuperlativeTerm || (hasOrdinalOnlyFollowUp && priorIsRanking)) &&
-    !/\b(?:saldo|faturas?|cart(?:ao|oes)|limite)\b/.test(normalized)
-  // Carry active group + metric + direction + exclusions + period into subsequent superlative/ordinal queries.
-  if (isSuperlativeFollowUp && (priorExclusions.length > 0 || priorDescription || priorMonth || priorIsRanking) && !findCertimMonth(normalized, reference) && !newExclusions.length) {
+    !/\b(?:saldo|faturas?|cart(?:ao|oes)|limite)\b/.test(mainNormalized)
+  // Carry active group + metric + direction + basis + exclusions + period into subsequent superlative/ordinal queries.
+  if (isSuperlativeFollowUp && (priorExclusions.length > 0 || priorDescription || priorMonth || priorIsRanking) && !findCertimMonth(mainNormalized, reference) && !newExclusions.length) {
     const suffix = formatPeriodSuffix()
-    const baseQuery = normalized.replace(/^(?:e|agora)\s+/, '').trim()
+    const baseQuery = mainNormalized.replace(/^(?:e|agora)\s+/, '').trim()
     const priorPos = priorPosForRank
     const priorMetric = analyticsMetric(priorPos)
     const currentMetric = analyticsMetric(baseQuery)
@@ -2697,10 +2735,12 @@ export function expandCertimContinuation(input: string, previous: string | undef
     const directionClause = !currentDir && priorDir ? (priorDir === 'min' ? ' menor' : ' maior') : ''
     const groupClause = !/\bcategorias?\b|\blancamentos?\b|\btransac(?:ao|oes)\b|\bitens?\b/.test(baseQuery) && /\bcategorias?\b/.test(priorPos) ? ' categoria' : ''
     const metricClause = !currentMetric && priorMetric === 'income' ? ' de receitas' : !currentMetric && priorMetric === 'expense' && groupClause ? ' de despesas' : ''
-    return (suffix ? `${baseQuery}${directionClause}${groupClause}${metricClause} em ${suffix}` : `${baseQuery}${directionClause}${groupClause}${metricClause}`) + exclusionSuffix
+    const basisClause = !extractBasisClauseFromText(baseQuery) ? (preserveBasisClause || priorBasisClause) : ''
+    const basisPart = basisClause ? ` ${basisClause}` : ''
+    return (suffix ? `${baseQuery}${directionClause}${groupClause}${metricClause}${basisPart} em ${suffix}` : `${baseQuery}${directionClause}${groupClause}${metricClause}${basisPart}`) + exclusionSuffix
   }
-  const basisTermRe = /\b(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?|baixad[oa]s?|em aberto|a pagar|por pagar|a receber|a vencer|nao pag[oa]s?|nao recebid[oa]s?|nao quitad[oa]s?|nao liquidad[oa]s?)\b/gi
-  if (/^(?:(?:e|so|somente|apenas) )?(?:os |as )?(?:pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?|baixad[oa]s?|em aberto|a pagar|por pagar|a receber|a vencer|nao pag[oa]s?|nao recebid[oa]s?|nao quitad[oa]s?|nao liquidad[oa]s?)$/.test(candidate)) {
+  const basisTermRe = /\b(?:(?:regime|base|criterio|visao)\s+(?:(?:de|do)\s+)?caixa|pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?|baixad[oa]s?|em aberto|a pagar|por pagar|a receber|a vencer|nao pag[oa]s?|nao recebid[oa]s?|nao quitad[oa]s?|nao liquidad[oa]s?)\b/gi
+  if (/^(?:(?:e|so|somente|apenas) )?(?:os |as )?(?:(?:em\s+)?(?:regime|base|criterio|visao)\s+(?:(?:de|do)\s+)?caixa|pendentes?|realizad[oa]s?|quitad[oa]s?|pag[oa]s?|liquidad[oa]s?|baixad[oa]s?|em aberto|a pagar|por pagar|a receber|a vencer|nao pag[oa]s?|nao recebid[oa]s?|nao quitad[oa]s?|nao liquidad[oa]s?)$/.test(candidate)) {
     const strippedPrev = fold(previous)
       .replace(basisTermRe, ' ')
       .replace(/\s+\be\s+(?:os|as)?\s*(?=(?:na|no|em|exceto|sem|$))/g, ' ')
@@ -2708,19 +2748,20 @@ export function expandCertimContinuation(input: string, previous: string | undef
       .trim()
     return strippedPrev+' '+candidate
   }
-  // R35-07: Explicit category/account replacement preserves metric, period, basis, and other valid filters
-  // without silently re-including the replaced category/account.
-  if (corrected && /^(?:(?:na|pela|da|em|no|do)\s+)?(?:categorias?|contas?)\s+[a-z0-9]/.test(candidate) && !findCertimMonth(candidate, reference)) {
-    const isReplacingCat = /^(?:(?:na|da|em|no|do)\s+)?categorias?\s+/.test(candidate)
-    const isReplacingAcc = /^(?:(?:na|pela|da|em|no|do)\s+)?contas?\s+/.test(candidate)
+  // R35-07B: Explicit category/account replacement (including ", mantendo …") preserves metric, period, basis,
+  // and other valid filters without silently re-including the replaced category/account or leaking "mantendo".
+  if (corrected && /^(?:(?:na|pela|da|em|no|do|a|o)\s+)?(?:categorias?|contas?)\s+[a-z0-9]/.test(candidate) && !findCertimMonth(candidate, reference)) {
+    const isReplacingCat = /^(?:(?:na|da|em|no|do|a|o)\s+)?categorias?\s+/.test(candidate)
+    const isReplacingAcc = /^(?:(?:na|pela|da|em|no|do|a|o)\s+)?contas?\s+/.test(candidate)
     const prevPos = splitExclusions(fold(previous)).positive
-    const catClauseRe = /\b(?:na|da|em|no|do|nas|das|nos|dos)\s+categorias?\s+[a-z0-9][a-z0-9\s,+_-]*?(?=\s+(?:na|pela|da|no|do)\s+conta|\s+(?:em|no|na)\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|\d{2}\/\d{2})|\s+(?:acima|abaixo|entre|realizado|pendente|exceto|sem)\b|\s*$)/i
-    const accClauseRe = /\b(?:na|pela|da|em|no|do|nas|pelas|das|nos|dos)\s+contas?\s+[a-z0-9][a-z0-9\s,+_-]*?(?=\s+(?:na|da|no|do)\s+categoria|\s+(?:em|no|na)\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|\d{2}\/\d{2})|\s+(?:acima|abaixo|entre|realizado|pendente|exceto|sem)\b|\s*$)/i
-    const newClause = candidate.replace(/^(?:categorias?|contas?)\s+/, (m) => `na ${m}`).trim()
+    const catClauseRe = /\b(?:na|da|em|no|do|nas|das|nos|dos)\s+categorias?\s+[a-z0-9][a-z0-9\s,+_-]*?(?=\s+(?:na|pela|da|no|do)\s+conta|\s+(?:em|no|na)\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|\d{2}\/\d{2}|regime\b)|\s+(?:acima|abaixo|entre|realizado|pendente|exceto|sem)\b|\s*$)/i
+    const accClauseRe = /\b(?:na|pela|da|em|no|do|nas|pelas|das|nos|dos)\s+contas?\s+[a-z0-9][a-z0-9\s,+_-]*?(?=\s+(?:na|da|no|do)\s+categoria|\s+(?:em|no|na)\s+(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez|\d{2}\/\d{2}|regime\b)|\s+(?:acima|abaixo|entre|realizado|pendente|exceto|sem)\b|\s*$)/i
+    const newClause = candidate.replace(/^(?:a|o)\s+/, '').replace(/^(?:categorias?|contas?)\s+/, (m) => `na ${m}`).trim()
     let rebuilt = prevPos
     if (isReplacingCat && catClauseRe.test(rebuilt)) rebuilt = rebuilt.replace(catClauseRe, newClause)
     else if (isReplacingAcc && accClauseRe.test(rebuilt)) rebuilt = rebuilt.replace(accClauseRe, newClause)
     else rebuilt = `${rebuilt} ${newClause}`.replace(/\s+/g, ' ').trim()
+    if (preserveBasisClause && !extractBasisClauseFromText(rebuilt)) rebuilt = `${rebuilt} ${preserveBasisClause}`
     const hasPeriod = Boolean(findCertimMonth(rebuilt, reference))
     const suffix = !hasPeriod ? formatPeriodSuffix() : ''
     return (suffix ? `${rebuilt} em ${suffix}` : rebuilt).replace(/\s+/g, ' ').trim() + (newExclusions.length ? '' : exclusionSuffix)

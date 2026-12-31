@@ -551,4 +551,84 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(sourceIds(basisRep)).toEqual(['e-alim-pend'])
     expect(fullText(basisRep)).toContain('900,00')
   })
+
+  test('R36.2: literal cash basis outside flow (R35-04A), anaphoric average preserves realized basis (R35-07A), and substitutions with "mantendo…" (R35-07B)', () => {
+    const caixaParams = {
+      ...params,
+      accounts: [
+        ...(params.accounts || []),
+        { id: 'a-caixa', name: 'Caixa', context: 'dfl' },
+      ],
+      transactions: [
+        ...params.transactions,
+        { id: 'e-caixa-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-20', amount: 75, category_id: 'cat-alim', account_id: 'a-caixa', description: 'Café no Caixa' },
+      ],
+    }
+
+    // R35-04A: literal "regime de caixa" on NON-flow expense & income queries applies realized basis across ALL accounts
+    const expCash = resolveCertimSemanticTurn('despesas em regime de caixa em dezembro de 2026', [], caixaParams)
+    expect(fullText(expCash)).toContain('Filtro realizado')
+    expect(sourceIds(expCash)).toContain('e-infra-1')
+    expect(sourceIds(expCash)).toContain('e-caixa-1')
+    expect(sourceIds(expCash)).not.toContain('e-alim-pend')
+
+    const incCash = resolveCertimSemanticTurn('receitas em regime de caixa em dezembro de 2026', [], caixaParams)
+    expect(fullText(incCash)).toContain('Filtro realizado')
+    expect(sourceIds(incCash)).toContain('i-vendas-1')
+
+    // R35-07A: anaphoric average MUST preserve "realizado" basis (never revert to competence)
+    const anaphRealized = resolveCertimSemanticTurn(
+      'qual a média nessa categoria?',
+      ['quanto gastei na categoria Alimentação realizada em dezembro de 2026?'],
+      params
+    )
+    expect(anaphRealized.localFallback?.title).toContain('Alimentação')
+    expect(fullText(anaphRealized)).toContain('(realizado)')
+    expect(fullText(anaphRealized)).toContain('150,00')
+    expect(sourceIds(anaphRealized)).not.toContain('e-alim-pend')
+
+    // R35-07A + R35-07B: anaphoric average with explicit ", mantendo o regime de caixa?"
+    const anaphCash = resolveCertimSemanticTurn(
+      'qual a média nessa categoria, mantendo o regime de caixa?',
+      ['despesas na categoria Alimentação em regime de caixa em dezembro de 2026'],
+      caixaParams
+    )
+    expect(anaphCash.localFallback?.title).toContain('Alimentação')
+    expect(fullText(anaphCash)).not.toContain('não encontrada')
+    expect(fullText(anaphCash)).toContain('(realizado)')
+    expect(sourceIds(anaphCash)).not.toContain('e-alim-pend')
+
+    // R35-07B: "Na verdade na categoria Infraestrutura, mantendo o período"
+    const catKeepPeriod = resolveCertimSemanticTurn(
+      'Na verdade na categoria Infraestrutura, mantendo o período',
+      ['quanto gastei na categoria Alimentação em dezembro de 2026?'],
+      params
+    )
+    expect(catKeepPeriod.localFallback?.title).toContain('Infraestrutura')
+    expect(catKeepPeriod.localFallback?.title).not.toContain('Alimentação')
+    expect(fullText(catKeepPeriod)).not.toContain('não encontrada')
+    expect(fullText(catKeepPeriod)).toContain('600,00')
+
+    // R35-07B: "Troca para a conta Caixa, mantendo o realizado"
+    const accKeepRealized = resolveCertimSemanticTurn(
+      'Troca para a conta Caixa, mantendo o realizado',
+      ['despesas realizadas na conta PJ em dezembro de 2026'],
+      caixaParams
+    )
+    expect(fullText(accKeepRealized)).not.toContain('Não identifiquei')
+    expect(fullText(accKeepRealized)).toContain('Filtro realizado')
+    expect(sourceIds(accKeepRealized)).toEqual(['e-caixa-1'])
+    expect(fullText(accKeepRealized)).toContain('75,00')
+
+    // R35-07B: "Agora só pendentes, mantendo a categoria"
+    const pendKeepCat = resolveCertimSemanticTurn(
+      'Agora só pendentes, mantendo a categoria',
+      ['despesas realizadas e pendentes na categoria Alimentação em dezembro de 2026'],
+      params
+    )
+    expect(pendKeepCat.localFallback?.title).toContain('Alimentação')
+    expect(fullText(pendKeepCat)).toContain('Filtro pendente')
+    expect(sourceIds(pendKeepCat)).toEqual(['e-alim-pend'])
+    expect(fullText(pendKeepCat)).toContain('900,00')
+  })
 })
