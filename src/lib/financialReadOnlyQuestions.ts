@@ -714,7 +714,9 @@ function extractExplicitCategorySegments(rawText: string): string[] {
   const re = /\bcategorias?\s+([a-z0-9][a-z0-9\s,+_-]*)/g
   let m: RegExpExecArray | null
   while ((m = re.exec(cleaned)) !== null) {
-    const body = m[1].replace(/\b(?:em|no|na|de\s+20\d{2}|de\s+19\d{2})\s*$/g, '').trim()
+    const rawTail = m[1].trim()
+    if (/^(?:teve|tem|tinha|foi|eram|gerou|rende|rendeu|concentrou|pesou|pesa|consumiu|consome|representa|representou|registrou|acumulou|somou|apresentou|ficou|liderou|aparece|em\s+que|no\s+qual|na\s+qual)\b/.test(rawTail)) continue
+    const body = rawTail.replace(/\b(?:em|no|na|de\s+20\d{2}|de\s+19\d{2})\s*$/g, '').trim()
     for (const part of body.split(/\s+(?:e|ou|\+)\s+|,\s*/)) {
       const seg = part.replace(/^(?:o|a|os|as|de|da|do|das|dos|no|na|nas|nos)\s+/, '').trim()
       if (!seg || seg.length < 2 || EXPLICIT_CAT_STOP.has(seg)) continue
@@ -1091,10 +1093,14 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
   const allContextCats=scopeFinancialCategories(categories,context,undefined)
   const explicitSegs=extractExplicitCategorySegments(restore(positive))
   const resolvedExplicit:LocalNamedCategory[]=[]
+  const mustGuardMissingCat=isAverage||comparison||bothFlowMetrics||rank||/\b(?:origem|por conta|por banco|por categoria|de onde)\b/.test(positive)||percentage||explicitSegs.length>=2||(!range&&periods.length>=2)
   if(explicitSegs.length){
     for(const seg of explicitSegs){
       const segCheck=categoryMentions(seg,allContextCats)
-      if(!segCheck.matches.length)return {operation:'clarify',reason:`Não identifiquei a categoria "${seg}" neste contexto. Nenhum valor geral foi presumido.`}
+      if(!segCheck.matches.length){
+        if(!mustGuardMissingCat)break
+        return {operation:'clarify',reason:`Categoria "${seg}" não encontrada neste contexto. Nenhum valor geral foi presumido.`}
+      }
       if(segCheck.ambiguous)return {operation:'clarify',reason:`Há mais de uma categoria compatível com "${seg}". Indique o nome completo para evitar misturar registros.`}
       for(const match of segCheck.matches){
         if(!comparison && !bothFlowMetrics && metric && match.category.type && match.category.type !== metric){
