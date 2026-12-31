@@ -2571,7 +2571,8 @@ export function expandCertimContinuation(input: string, previous: string | undef
   // MUST NOT inherit prior exclusions, direction, categories, accounts, or filters.
   const isAnaphoric = /\b(?:nela|nele|nessa|nesse|dessa|desse|mesma\s+categoria|mesma\s+conta|mesmo\s+periodo|mesmo\s+mes)\b/.test(normalized)
   const startsWithContinuation = /^(?:e|agora|tambem|na verdade|corrigindo|correcao|nao|quis dizer|eu quis dizer|mude para|troque para|considere|refaca para|exceto|sem|tirando|excluindo|exclua|excluir|retire|retirar|desconsiderando|desconsidere|ignore|so|somente|apenas)\b/.test(normalized)
-  const startsAsStandaloneQuery = /^(?:qual|quais|quanto|mostre|liste|me\s+diga|compare|calcule|some|traga|exiba)\b/.test(normalized)
+  const isSuperlativeTerm = /\b(?:maior(?:es)?|menor(?:es)?|mais\s+alt[oa]s?|mais\s+baix[oa]s?|mais\s+car[oa]s?|mais\s+barat[oa]s?|ranking|top|podio)\b/.test(normalized)
+  const startsAsStandaloneQuery = !isSuperlativeTerm && /^(?:qual|quais|quanto|mostre|liste|me\s+diga|compare|calcule|some|traga|exiba)\b/.test(normalized)
   const isStandaloneSnapshot = !startsWithContinuation && !newExclusions.length && !isAnaphoric && (
     (currentIntent.wantsBalance && currentIntent.wantsAvailable) ||
     currentIntent.wantsBalance ||
