@@ -494,4 +494,61 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(fullText(rankBoth)).toContain('900,00')
     expect(sourceIds(rankBoth)).toContain('e-alim-pend')
   })
+
+  test('R36.1: cash basis vs Caixa account (R35-04A), flow pending visibility (R35-04B), and anaphora/filter replacement (R35-07)', () => {
+    const caixaParams = {
+      ...params,
+      accounts: [
+        ...(params.accounts || []),
+        { id: 'a-caixa', name: 'Caixa', context: 'dfl' },
+      ],
+      transactions: [
+        ...params.transactions,
+        { id: 'e-caixa-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-20', amount: 75, category_id: 'cat-alim', account_id: 'a-caixa', description: 'Café no Caixa' },
+      ],
+    }
+
+    // R35-04A: "fluxo de caixa" and "regime de caixa" MUST NOT silently filter to the account named "Caixa"
+    const flowGeneric = resolveCertimSemanticTurn('qual o fluxo de caixa em dezembro de 2026?', [], caixaParams)
+    expect(flowGeneric.localFallback?.title).toContain('Fluxo do período')
+    expect(sourceIds(flowGeneric)).toContain('e-infra-1')
+    expect(sourceIds(flowGeneric)).toContain('e-caixa-1')
+    // R35-04B: generic competence flow MUST explicitly expose pending obligation e-alim-pend (900,00)
+    expect(fullText(flowGeneric)).toContain('Pendente no período:')
+    expect(fullText(flowGeneric)).toContain('900,00')
+
+    // R35-04A + R35-04B: "regime de caixa" applies realized basis across ALL accounts AND notes pending outside cash basis
+    const cashRegime = resolveCertimSemanticTurn('qual o fluxo em regime de caixa em dezembro de 2026?', [], caixaParams)
+    expect(fullText(cashRegime)).toContain('realizado')
+    expect(sourceIds(cashRegime)).toContain('e-infra-1')
+    expect(sourceIds(cashRegime)).toContain('e-caixa-1')
+    expect(fullText(cashRegime)).toContain('fora do regime de caixa')
+    expect(fullText(cashRegime)).toContain('900,00')
+
+    // R35-04A: explicit combination "regime de caixa na conta Caixa" filters ONLY account "Caixa" on realized basis
+    const comboCashAccount = resolveCertimSemanticTurn('qual o fluxo em regime de caixa na conta Caixa em dezembro de 2026?', [], caixaParams)
+    expect(sourceIds(comboCashAccount)).toEqual(['e-caixa-1'])
+    expect(fullText(comboCashAccount)).toContain('75,00')
+
+    // R35-07: anaphora "nessa categoria" resolves directly to prior category Alimentação
+    const anaph = resolveCertimSemanticTurn('qual a média nessa categoria?', ['quanto gastei na categoria Alimentação em dezembro de 2026?'], params)
+    expect(anaph.localFallback?.title).toContain('Alimentação')
+    expect(fullText(anaph)).toContain('150,00')
+
+    // R35-07: explicit exclusion replacement drops old exclusion ("Alimentação") instead of keeping both
+    const exclRep = resolveCertimSemanticTurn('na verdade exceto Infraestrutura', ['quanto gastei em dezembro de 2026 exceto Alimentação'], params)
+    expect(sourceIds(exclRep)).toContain('e-alim-1')
+    expect(sourceIds(exclRep)).not.toContain('e-infra-1')
+
+    // R35-07: explicit category replacement drops old category ("Alimentação") and keeps metric + period
+    const catRep = resolveCertimSemanticTurn('na verdade na categoria Infraestrutura', ['quanto gastei na categoria Alimentação em dezembro de 2026'], params)
+    expect(catRep.localFallback?.title).toContain('Infraestrutura')
+    expect(catRep.localFallback?.title).not.toContain('Alimentação')
+    expect(fullText(catRep)).toContain('600,00')
+
+    // R35-07: explicit basis replacement strips old basis cleanly
+    const basisRep = resolveCertimSemanticTurn('na verdade só pendentes', ['despesas realizadas e pendentes na categoria Alimentação em dezembro de 2026'], params)
+    expect(sourceIds(basisRep)).toEqual(['e-alim-pend'])
+    expect(fullText(basisRep)).toContain('900,00')
+  })
 })
