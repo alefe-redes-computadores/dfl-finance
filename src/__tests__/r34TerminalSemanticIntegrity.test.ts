@@ -434,4 +434,65 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(fullText(pendOnly)).toContain('900,00')
     expect(sourceIds(pendOnly)).toEqual(['e-alim-pend'])
   })
+
+  test('R36: unseen paraphrases for percentage, flow, superlative/anaphora, and dual-state pending', () => {
+    const extParams = {
+      ...params,
+      categories: [
+        ...params.categories,
+        { id: 'cat-transp', name: 'Transporte', context: 'dfl', type: 'expense' as const },
+        { id: 'cat-ti', name: 'Tecnologia', context: 'dfl', type: 'expense' as const },
+      ],
+      transactions: [
+        ...params.transactions,
+        { id: 'e-transp-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-15', amount: 250, category_id: 'cat-transp', account_id: 'a-pj', description: 'Uber' },
+        { id: 'e-ti-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-16', amount: 150, category_id: 'cat-ti', account_id: 'a-pj', description: 'Domínio' },
+      ],
+    }
+
+    // R35-03 unseen paraphrases: "representam", "proporção" without explicit "despesas"
+    const pctRep = resolveCertimSemanticTurn('quanto representam as categorias Alimentação, Infraestrutura e Transporte nas despesas de dezembro de 2026?', [], extParams)
+    expect(pctRep.localFallback?.title).toContain('Participação percentual')
+    expect(fullText(pctRep)).toContain('1.150,00')
+    expect(fullText(pctRep)).toContain('1.700,00')
+    expect(fullText(pctRep)).toContain('67,65%')
+
+    const pctNoMetric = resolveCertimSemanticTurn('qual a proporção de Alimentação, Infraestrutura e Transporte em dezembro de 2026?', [], extParams)
+    expect(pctNoMetric.localFallback?.title).toContain('Participação percentual')
+    expect(fullText(pctNoMetric)).toContain('67,65%')
+
+    // R35-04 unseen paraphrases: "fluxo de caixa realizado e em aberto" & "balanço separando realizado e pendente"
+    const flowCash = resolveCertimSemanticTurn('qual o fluxo de caixa realizado e em aberto em dezembro de 2026?', [], extParams)
+    expect(flowCash.localFallback?.title).toContain('Fluxo do período')
+    expect(fullText(flowCash)).toContain('Realizado:')
+    expect(fullText(flowCash)).toContain('Pendente:')
+    expect(fullText(flowCash)).toContain('900,00')
+
+    const balanceDual = resolveCertimSemanticTurn('balanço de dezembro de 2026 separando realizado e pendente', [], extParams)
+    expect(balanceDual.localFallback?.title).toContain('Fluxo do período')
+    expect(fullText(balanceDual)).toContain('Pendente:')
+    expect(fullText(balanceDual)).toContain('900,00')
+
+    // R35-07 unseen paraphrases: superlative phrases after "categoria" must NEVER become nonexistent categories
+    for (const q of [
+      'qual a categoria de maior gasto em dezembro de 2026?',
+      'qual a categoria com o maior valor em dezembro de 2026?',
+      'qual a categoria líder em dezembro de 2026?',
+    ]) {
+      const r = resolveCertimSemanticTurn(q, [], extParams)
+      expect(r.localFallback?.title).not.toBe('Consulta precisa de critérios')
+      expect(fullText(r)).not.toContain('não encontrada')
+      expect(fullText(r)).toContain('Infraestrutura')
+    }
+
+    // R35-08: union/rank with "realizado e pendente" MUST include non-card pending e-alim-pend (900,00)
+    const unionBoth = resolveCertimSemanticTurn('soma das despesas realizadas e pendentes em novembro e dezembro de 2026', [], extParams)
+    expect(fullText(unionBoth)).toContain('900,00')
+    expect(sourceIds(unionBoth)).toContain('e-alim-pend')
+
+    const rankBoth = resolveCertimSemanticTurn('maior despesa realizada e pendente em dezembro de 2026', [], extParams)
+    expect(fullText(rankBoth)).toContain('900,00')
+    expect(sourceIds(rankBoth)).toContain('e-alim-pend')
+  })
 })
+
