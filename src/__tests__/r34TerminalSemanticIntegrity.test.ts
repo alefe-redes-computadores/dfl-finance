@@ -1,0 +1,209 @@
+import { resolveCertimSemanticTurn } from '@/lib/financialReadOnlyQuestions'
+
+const REF = new Date(2026, 11, 30, 12, 0, 0) // 30/12/2026
+
+function buildFixture() {
+  const categories = [
+    { id: 'cat-alim', name: 'Alimentação', type: 'expense' as const, context: 'dfl' as const },
+    { id: 'cat-infra', name: 'Infraestrutura', type: 'expense' as const, context: 'dfl' as const },
+    { id: 'cat-vazia', name: 'Marketing', type: 'expense' as const, context: 'dfl' as const },
+    { id: 'cat-vendas', name: 'Vendas', type: 'income' as const, context: 'dfl' as const },
+    { id: 'cat-serv', name: 'Serviços', type: 'income' as const, context: 'dfl' as const },
+    { id: 'cat-dup-1', name: 'Material Loja', type: 'expense' as const, context: 'dfl' as const },
+    { id: 'cat-dup-2', name: 'Material Escritório', type: 'expense' as const, context: 'dfl' as const },
+    { id: 'cat-pf', name: 'Alimentação', type: 'expense' as const, context: 'personal' as const },
+  ]
+  const accounts = [
+    { id: 'a-pj', name: 'Conta PJ', context: 'dfl' as const, balance: 20000, is_archived: false },
+    { id: 'a-pf', name: 'Conta PF', context: 'personal' as const, balance: 5000, is_archived: false },
+  ]
+  const transactions = [
+    // December 2026 PJ realized expenses:
+    // Alimentação: 100 + 200 = 300 (avg 150)
+    // Infraestrutura: 600 (avg 600)
+    // Sem categoria: 400 (avg 400)
+    // Geral: 1300 / 4 = 325
+    // Alimentação + Infraestrutura: 900 / 3 = 300
+    { id: 'e-alim-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-03', amount: 100, category_id: 'cat-alim', account_id: 'a-pj', description: 'Almoço equipe' },
+    { id: 'e-alim-2', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-08', amount: 200, category_id: 'cat-alim', account_id: 'a-pj', description: 'Jantar cliente' },
+    { id: 'e-infra-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-10', amount: 600, category_id: 'cat-infra', account_id: 'a-pj', description: 'Servidor nuvem' },
+    { id: 'e-uncat-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-12', amount: 400, category_id: null, account_id: 'a-pj', description: 'Compra avulsa' },
+    // Pending PJ expense (must NOT pollute realized average)
+    { id: 'e-alim-pend', context: 'dfl', type: 'expense', status: 'pending', affects_balance: false, date: '2026-12-20', amount: 900, category_id: 'cat-alim', account_id: 'a-pj', description: 'Buffet futuro' },
+    // November 2026 PJ realized expenses (for temporal continuity)
+    { id: 'e-alim-nov', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-11-15', amount: 500, category_id: 'cat-alim', account_id: 'a-pj', description: 'Café novembro' },
+    { id: 'e-infra-nov', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-11-18', amount: 1100, category_id: 'cat-infra', account_id: 'a-pj', description: 'Link novembro' },
+    // December 2026 PJ realized incomes (independent denominator)
+    { id: 'i-vendas-1', context: 'dfl', type: 'income', status: 'done', affects_balance: true, date: '2026-12-05', amount: 1000, category_id: 'cat-vendas', account_id: 'a-pj', description: 'Venda balcão' },
+    { id: 'i-vendas-2', context: 'dfl', type: 'income', status: 'done', affects_balance: true, date: '2026-12-14', amount: 2000, category_id: 'cat-vendas', account_id: 'a-pj', description: 'Venda online' },
+    { id: 'i-serv-1', context: 'dfl', type: 'income', status: 'done', affects_balance: true, date: '2026-12-18', amount: 900, category_id: 'cat-serv', account_id: 'a-pj', description: 'Consultoria' },
+    // Personal context record (must NOT leak into PJ)
+    { id: 'e-pf-1', context: 'personal', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-09', amount: 9999, category_id: 'cat-pf', account_id: 'a-pf', description: 'Mercado casa' },
+  ]
+  return {
+    context: 'dfl' as const,
+    categories,
+    accounts,
+    transactions,
+    reference: REF,
+  }
+}
+
+const fullText = (res: ReturnType<typeof resolveCertimSemanticTurn>) =>
+  [res.localFallback?.title, ...(res.localFallback?.lines || [])].filter(Boolean).join('\n')
+
+const sourceIds = (res: ReturnType<typeof resolveCertimSemanticTurn>) =>
+  (res.localFallback?.sourceItems || []).map((i) => String(i.id)).sort()
+
+describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)', () => {
+  const params = buildFixture()
+
+  test('general, single category, multi category, and uncategorized averages match exact numerators/denominators/IDs', () => {
+    // Geral: 1300 / 4 = R$ 325,00
+    const general = resolveCertimSemanticTurn('qual a média das despesas em dezembro de 2026?', [], params)
+    expect(fullText(general)).toContain('325,00')
+    expect(fullText(general)).toContain('1.300,00')
+    expect(sourceIds(general)).toEqual(['e-alim-1', 'e-alim-2', 'e-infra-1', 'e-uncat-1'])
+
+    // Alimentação: 300 / 2 = R$ 150,00 (must NOT be R$ 325,00)
+    const alim = resolveCertimSemanticTurn('qual a média das despesas na categoria Alimentação em dezembro de 2026?', [], params)
+    expect(alim.localFallback?.title).toContain('Alimentação')
+    expect(fullText(alim)).toContain('150,00')
+    expect(fullText(alim)).toContain('300,00')
+    expect(fullText(alim)).not.toContain('325,00')
+    expect(sourceIds(alim)).toEqual(['e-alim-1', 'e-alim-2'])
+
+    // Infraestrutura: 600 / 1 = R$ 600,00
+    const infra = resolveCertimSemanticTurn('ticket médio de despesas em Infraestrutura em 12/2026', [], params)
+    expect(infra.localFallback?.title).toContain('Infraestrutura')
+    expect(fullText(infra)).toContain('600,00')
+    expect(sourceIds(infra)).toEqual(['e-infra-1'])
+
+    // Alimentação + Infraestrutura: 900 / 3 = R$ 300,00
+    const both = resolveCertimSemanticTurn('qual a média das despesas nas categorias Alimentação e Infraestrutura em dezembro de 2026?', [], params)
+    expect(both.localFallback?.title).toContain('Alimentação')
+    expect(both.localFallback?.title).toContain('Infraestrutura')
+    expect(fullText(both)).toContain('300,00')
+    expect(fullText(both)).toContain('900,00')
+    expect(fullText(both)).not.toContain('325,00')
+    expect(sourceIds(both)).toEqual(['e-alim-1', 'e-alim-2', 'e-infra-1'])
+
+    // Sem categoria: 400 / 1 = R$ 400,00 (must NOT return sum handler or general average)
+    const uncat = resolveCertimSemanticTurn('qual a média das despesas sem categoria em dezembro de 2026?', [], params)
+    expect(uncat.localFallback?.title).toContain('Média de despesas')
+    expect(uncat.localFallback?.title).toContain('Sem categoria')
+    expect(fullText(uncat)).toContain('400,00')
+    expect(fullText(uncat)).not.toContain('325,00')
+    expect(sourceIds(uncat)).toEqual(['e-uncat-1'])
+  })
+
+  test('nonexistent, mixed valid+nonexistent, empty valid, ambiguous, and incompatible categories NEVER return general average or false zero', () => {
+    // Nonexistent category -> clarify, NO general average
+    const missing = resolveCertimSemanticTurn('qual a média das despesas na categoria Inexistente em dezembro de 2026?', [], params)
+    expect(missing.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(missing)).not.toContain('325,00')
+    expect(sourceIds(missing)).toEqual([])
+
+    // Valid + nonexistent -> clarify, NEVER silently drop nonexistent
+    const mixed = resolveCertimSemanticTurn('qual a média das despesas nas categorias Alimentação e Fantasma em dezembro de 2026?', [], params)
+    expect(mixed.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(mixed)).not.toContain('150,00')
+    expect(fullText(mixed)).not.toContain('325,00')
+
+    // Valid empty category -> explicit empty message, NO false R$ 0,00
+    const empty = resolveCertimSemanticTurn('qual a média das despesas na categoria Marketing em dezembro de 2026?', [], params)
+    expect(empty.localFallback?.title).toContain('Marketing')
+    expect(fullText(empty)).toContain('não há base para calcular a média')
+    expect(fullText(empty)).not.toContain('R$ 0,00')
+    expect(fullText(empty)).not.toContain('325,00')
+
+    // Incompatible category (income category requested with expense average)
+    const incompat = resolveCertimSemanticTurn('qual a média das despesas na categoria Vendas em dezembro de 2026?', [], params)
+    expect(incompat.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(incompat)).not.toContain('325,00')
+
+    // Ambiguous category
+    const ambig = resolveCertimSemanticTurn('qual a média das despesas na categoria Material em dezembro de 2026?', [], params)
+    expect(ambig.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(ambig)).not.toContain('325,00')
+  })
+
+  test('metric-less category average uses unambiguous category type and incomes use independent denominator', () => {
+    // Vendas (income): (1000 + 2000) / 2 = R$ 1.500,00
+    const incByCat = resolveCertimSemanticTurn('qual o ticket médio da categoria Vendas em dezembro de 2026?', [], params)
+    expect(incByCat.localFallback?.title).toContain('Média de receitas')
+    expect(incByCat.localFallback?.title).toContain('Vendas')
+    expect(fullText(incByCat)).toContain('1.500,00')
+    expect(fullText(incByCat)).toContain('3.000,00')
+    expect(sourceIds(incByCat)).toEqual(['i-vendas-1', 'i-vendas-2'])
+
+    // All incomes: (1000 + 2000 + 900) / 3 = R$ 1.300,00
+    const incAll = resolveCertimSemanticTurn('qual o ticket médio das receitas em dezembro de 2026?', [], params)
+    expect(fullText(incAll)).toContain('1.300,00')
+    expect(sourceIds(incAll)).toEqual(['i-serv-1', 'i-vendas-1', 'i-vendas-2'])
+  })
+
+  test('category + temporal continuity preserve average operation, period, and filters', () => {
+    const t1 = 'qual a média das despesas em dezembro de 2026?'
+    const t2 = resolveCertimSemanticTurn('E na categoria Alimentação?', [t1], params)
+    expect(t2.localFallback?.title).toContain('Média de despesas')
+    expect(t2.localFallback?.title).toContain('Alimentação')
+    expect(fullText(t2)).toContain('150,00')
+    expect(sourceIds(t2)).toEqual(['e-alim-1', 'e-alim-2'])
+
+    // Temporal continuity preserving average + category
+    const t3 = resolveCertimSemanticTurn('E em novembro de 2026?', [t1, 'E na categoria Alimentação?'], params)
+    expect(t3.localFallback?.title).toContain('Média de despesas')
+    expect(t3.localFallback?.title).toContain('Alimentação')
+    expect(fullText(t3)).toContain('500,00')
+    expect(sourceIds(t3)).toEqual(['e-alim-nov'])
+
+    // Direct temporal follow-up from average + category
+    const tNov = resolveCertimSemanticTurn('E em novembro de 2026?', ['qual a média das despesas na categoria Alimentação em dezembro de 2026?'], params)
+    expect(tNov.localFallback?.title).toContain('Média de despesas')
+    expect(tNov.localFallback?.title).toContain('Alimentação')
+    expect(fullText(tNov)).toContain('500,00')
+    expect(sourceIds(tNov)).toEqual(['e-alim-nov'])
+
+    // Metric follow-up preserving average + period
+    const tInc = resolveCertimSemanticTurn('E das receitas?', [t1], params)
+    expect(tInc.localFallback?.title).toContain('Média de receitas')
+    expect(fullText(tInc)).toContain('1.300,00')
+    expect(sourceIds(tInc)).toEqual(['i-serv-1', 'i-vendas-1', 'i-vendas-2'])
+  })
+
+  test('exclusion + monetary filter + category combined work accurately', () => {
+    // Geral (100, 200, 600, 400) excluding Infraestrutura -> (100 + 200 + 400) / 3 = 233,33
+    const excl = resolveCertimSemanticTurn('qual o gasto médio em dezembro de 2026 exceto Infraestrutura?', [], params)
+    expect(fullText(excl)).toContain('233,33')
+    expect(sourceIds(excl)).toEqual(['e-alim-1', 'e-alim-2', 'e-uncat-1'])
+
+    // Alimentação with amount > 120 -> only e-alim-2 (200)
+    const combo = resolveCertimSemanticTurn('qual a média das despesas na categoria Alimentação acima de R$ 120 em dezembro de 2026?', [], params)
+    expect(fullText(combo)).toContain('200,00')
+    expect(sourceIds(combo)).toEqual(['e-alim-2'])
+  })
+
+  test('unseen paraphrases behave consistently', () => {
+    const p1 = resolveCertimSemanticTurn('quanto gasto em média com Alimentação em 12/2026?', [], params)
+    expect(p1.localFallback?.title).toContain('Alimentação')
+    expect(fullText(p1)).toContain('150,00')
+    expect(sourceIds(p1)).toEqual(['e-alim-1', 'e-alim-2'])
+
+    const p2 = resolveCertimSemanticTurn('valor médio dos gastos em Infraestrutura em dezembro/2026', [], params)
+    expect(p2.localFallback?.title).toContain('Infraestrutura')
+    expect(fullText(p2)).toContain('600,00')
+    expect(sourceIds(p2)).toEqual(['e-infra-1'])
+
+    const p3 = resolveCertimSemanticTurn('E sem categoria?', ['qual a média das despesas em dezembro de 2026?'], params)
+    expect(p3.localFallback?.title).toContain('Média de despesas')
+    expect(p3.localFallback?.title).toContain('Sem categoria')
+    expect(fullText(p3)).toContain('400,00')
+    expect(sourceIds(p3)).toEqual(['e-uncat-1'])
+
+    const p4 = resolveCertimSemanticTurn('despesa média em Alimentação em dezembro de 2026 exceto "Jantar"', [], params)
+    expect(p4.localFallback?.title).toContain('Alimentação')
+    expect(fullText(p4)).toContain('100,00')
+    expect(sourceIds(p4)).toEqual(['e-alim-1'])
+  })
+})
