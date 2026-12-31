@@ -15,6 +15,7 @@ export type BadgeInput = {
   isOnline: boolean
   isSyncing: boolean
   pendingCount: number
+  reviewRequiredCount?: number
   hasFinancialOutbox?: boolean
   lastSuccessfulSyncAt?: string | null
   lastSyncError?: string | null
@@ -33,10 +34,14 @@ export function getSyncBadgePresentation(
   const pending = Number.isFinite(input.pendingCount)
     ? Math.max(0, Math.trunc(input.pendingCount))
     : 0
+  const reviewRequired = Number.isFinite(input.reviewRequiredCount)
+    ? Math.max(0, Math.trunc(input.reviewRequiredCount!))
+    : 0
 
   const safety = syncSafetyStatus({
     online: input.isOnline,
     pending,
+    reviewRequired,
     hasOutbox: Boolean(input.hasFinancialOutbox),
     lastSuccess: input.lastSuccessfulSyncAt || null,
     lastError: input.lastSyncError || null

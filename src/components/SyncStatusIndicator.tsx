@@ -33,6 +33,7 @@ export function SyncStatusIndicator() {
     isOnline: sync.isOnline,
     isSyncing: sync.isSyncing,
     pendingCount: sync.pendingCount,
+    reviewRequiredCount: sync.reviewRequiredCount,
     hasFinancialOutbox: sync.hasFinancialOutbox,
     lastSuccessfulSyncAt: sync.lastSuccessfulSyncAt,
     lastSyncError: sync.lastSyncError

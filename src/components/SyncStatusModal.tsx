@@ -17,6 +17,8 @@ export default function SyncStatusModal({ isOpen, onClose }: SyncStatusModalProp
   const localSync = useLocalSync()
   
   const pendingCount = Number(localSync?.pendingCount ?? 0)
+  const reviewRequiredCount = Number(localSync?.reviewRequiredCount ?? 0)
+  const actionablePending = Math.max(0, pendingCount - reviewRequiredCount)
   const isSyncing = Boolean(localSync?.isSyncing)
   const forceSync = localSync?.forceSync
   const isOnline = localSync?.isOnline
@@ -103,11 +105,13 @@ export default function SyncStatusModal({ isOpen, onClose }: SyncStatusModalProp
   const syncStatusText =
     isSyncing
       ? 'Sincronizando...'
-      : pendingCount > 0
-        ? `${pendingCount} pendente(s)`
-        : syncStatus === 'offline'
-          ? 'Aguardando conexão'
-          : localSync.lastSuccessfulSyncAt && !localSync.lastSyncError && !localSync.hasFinancialOutbox ? 'Última sincronização confirmada' : 'Confirmação ainda não verificada'
+      : actionablePending > 0
+        ? `${actionablePending} aguardando confirmação${reviewRequiredCount > 0 ? ` · ${reviewRequiredCount} de conversa em revisão` : ''}`
+        : reviewRequiredCount > 0
+          ? `${reviewRequiredCount} de conversa em revisão`
+          : syncStatus === 'offline'
+            ? 'Aguardando conexão'
+            : localSync.lastSuccessfulSyncAt && !localSync.lastSyncError && !localSync.hasFinancialOutbox ? 'Última sincronização confirmada' : 'Confirmação ainda não verificada'
 
   const handleForceSync = () => {
     if (!isOnlineStatus || isSyncing) return
@@ -157,14 +161,22 @@ export default function SyncStatusModal({ isOpen, onClose }: SyncStatusModalProp
           </button>
         </div>
 
-        <div className="bg-gray-50 dark:bg-slate-800/50 rounded-2xl p-4 mb-6 flex items-center justify-between">
-          <span className="text-sm font-medium text-gray-600 dark:text-gray-300">Itens pendentes</span>
-          <span className="text-2xl font-bold text-gray-800 dark:text-white">
-            {localSync.pendingVerified === false ? '—' : pendingCount}
-          </span>
+        <div className="bg-gray-50 dark:bg-slate-800/50 rounded-2xl p-4 mb-6 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-gray-600 dark:text-gray-300">Aguardando confirmação</span>
+            <span className="text-2xl font-bold text-gray-800 dark:text-white">
+              {localSync.pendingVerified === false ? '—' : actionablePending}
+            </span>
+          </div>
+          {localSync.pendingVerified !== false && reviewRequiredCount > 0 && (
+            <div className="flex items-center justify-between border-t border-gray-200/70 pt-2 dark:border-slate-700/70">
+              <span className="text-xs font-medium text-amber-700 dark:text-amber-300">De conversa em revisão</span>
+              <span className="text-sm font-bold text-amber-700 dark:text-amber-300">{reviewRequiredCount}</span>
+            </div>
+          )}
         </div>
 
-        <p className="mb-3 text-xs leading-5 text-gray-500 dark:text-gray-400">{syncSafetyStatus({ online: isOnlineStatus, pending: pendingCount, hasOutbox: localSync.hasFinancialOutbox, lastSuccess: localSync.lastSuccessfulSyncAt, lastError: localSync.lastSyncError, pendingVerified:localSync.pendingVerified }).message}</p>
+        <p className="mb-3 text-xs leading-5 text-gray-500 dark:text-gray-400">{syncSafetyStatus({ online: isOnlineStatus, pending: pendingCount, reviewRequired: reviewRequiredCount, hasOutbox: localSync.hasFinancialOutbox, lastSuccess: localSync.lastSuccessfulSyncAt, lastError: localSync.lastSyncError, pendingVerified:localSync.pendingVerified }).message}</p>
         <SyncSafetyDetails />
         <Link href="/data-safety" onClick={onClose} className="mb-4 flex min-h-11 items-center gap-2 rounded-2xl bg-slate-50 px-3 text-sm font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"><Shield size={18} className="text-teal-600"/> Diagnóstico e integridade</Link>
         <button

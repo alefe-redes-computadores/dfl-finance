@@ -226,6 +226,14 @@ const nextConfig = {
     ignoreDuringBuilds: false,
   },
 
+  env: {
+    NEXT_PUBLIC_COMMIT_SHA:
+      process.env.NEXT_PUBLIC_COMMIT_SHA ||
+      process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+      process.env.VERCEL_GIT_COMMIT_SHA ||
+      '',
+  },
+
   images: {
     remotePatterns: [
       {

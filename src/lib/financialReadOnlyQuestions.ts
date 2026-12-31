@@ -459,6 +459,7 @@ type CertimAnalyticsPlan =
   | { operation: 'compare'; basis: CertimBasis; slices: [CertimSlice, CertimSlice]; group?: 'account' | 'category' }
   | { operation: 'union'; basis: CertimBasis; slice: CertimSlice; spans: readonly CertimSpan[] }
   | { operation: 'flow'; basis: CertimBasis; slice: CertimSlice }
+  | { operation: 'average'; basis: CertimBasis; slice: CertimSlice }
   | { operation: 'percentage'; basis: CertimBasis; slice: CertimSlice }
   | { operation: 'category'; basis: CertimBasis; slice: CertimSlice }
   | { operation: 'origin'; basis: CertimBasis; slice: CertimSlice; group: 'account' | 'category' }
@@ -1081,6 +1082,13 @@ function compileCertimAnalytics(input:string, categories:readonly LocalNamedCate
     return {operation:'flow',basis,slice:flowSlice}
   }
   const origin=/\b(?:origem|por conta|por banco|por categoria|de onde)\b/.test(positive)
+  const isAverage=/\b(?:media|ticket\s+medio|valor\s+medio|gasto\s+medio|despesa\s+media|receita\s+media|quanto\s+em\s+media)\b/.test(positive)
+  if(isAverage&&metric&&!comparison&&!percentage&&!rank){
+    const validSpans=periods.map(p=>p.span).filter((sp):sp is NonNullable<typeof sp>=>Boolean(sp))
+    const uniqueSpans=validSpans.filter((sp,i,arr)=>arr.findIndex(o=>o.start===sp.start&&o.end===sp.end)===i)
+    const avgSlice:CertimSlice={...slice(metric),spans:!range&&uniqueSpans.length>=2?uniqueSpans:undefined}
+    return {operation:'average',basis,slice:avgSlice}
+  }
   const participation=percentage&&(/\b(?:participacao|do total|no total|sobre o total|das despesas|das receitas|representa)\b/.test(positive)||(!comparison&&Boolean(first||firstAccount)))
   if(participation&&metric&&(first||firstAccount)&&!second&&!secondAccount)
     return {operation:'percentage',basis,slice:slice(metric)}
@@ -1278,6 +1286,49 @@ function executeCertimAnalytics(plan:CertimAnalyticsPlan, params:Parameters<type
         `Entradas (${basisLabel}): **${brl(incCents)}**`,
         `Saídas (${basisLabel}): **${brl(expCents)}**`,
         `Resultado (entradas − saídas): **${brl(netCents)}**`,
+        footer,
+      ],
+      sourceItems,
+    }
+  }
+  if(plan.operation==='average'){
+    const targetSpans=plan.slice.spans?.length?plan.slice.spans:[plan.slice.span]
+    const seenIds:Record<string,true>={}
+    const rows:FinancialTransactionLike[]=[]
+    const sourceItems:ReadOnlySourceItem[]=[]
+    let totalCents=0
+    for(const sp of targetSpans){
+      const st=getStates({...plan.slice,span:sp})
+      for(const tx of st[plan.basis].rows){
+        const key=String(tx.id||`${tx.date}:${tx.amount}:${(tx as any).description||''}`)
+        if(seenIds[key])continue
+        seenIds[key]=true
+        rows.push(tx)
+        totalCents+=Math.round((Number(tx.amount)||0)*100)
+        sourceItems.push({id:tx.id,date:tx.date||undefined,description:(tx as any).description,amount:Number(tx.amount)||0,status:st.realized.rows.includes(tx)?'done':'pending',metric:plan.slice.metric,account:params.accounts?.find(a=>a.id===tx.account_id&&a.context===params.context)?.name})
+      }
+    }
+    const metricWord=plan.slice.metric==='income'?'receitas':'despesas'
+    const periodLabel=targetSpans.map(s=>s.periodLabel).join(' + ')
+    const legacyNote=buildLegacyStatusNote(targetSpans.map(sp=>({...plan.slice,span:sp})))
+    if(!rows.length){
+      return {
+        title:`Média de ${metricWord} (${ctx} · ${periodLabel})`,
+        lines:[
+          `Nenhum lançamento elegível encontrado neste período (${basisLabel}) — não há base para calcular a média.`,
+          ...(legacyNote?[legacyNote]:[]),
+          footer,
+        ],
+        sourceItems:[],
+      }
+    }
+    const avgCents=Math.round(totalCents/rows.length)
+    return {
+      title:`Média de ${metricWord} (${ctx} · ${periodLabel})`,
+      lines:[
+        `Média / ticket médio (${basisLabel}): **${brl(avgCents)}**`,
+        `Base do cálculo: **${rows.length}** lançamento(s) elegível(is) · total acumulado: **${brl(totalCents)}** (${brl(totalCents)} ÷ ${rows.length}).`,
+        ...(legacyNote?[legacyNote]:[]),
         footer,
       ],
       sourceItems,
