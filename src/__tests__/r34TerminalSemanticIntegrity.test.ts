@@ -495,4 +495,3 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(sourceIds(rankBoth)).toContain('e-alim-pend')
   })
 })
-
