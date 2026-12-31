@@ -269,4 +269,38 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(toTotal.localFallback?.title).not.toContain('Média')
     expect(fullText(toTotal)).toContain('1.300,00')
   })
+
+  test('G12 & G13: status + invalid/empty category and compound mixed context symmetry', () => {
+    // G12: status (realizado/pendente) combined with nonexistent, ambiguous, and valid empty category
+    const doneMissing = resolveCertimSemanticTurn('qual a média das despesas realizadas na categoria Inexistente em dezembro de 2026?', [], params)
+    expect(doneMissing.localFallback?.title).toBe('Consulta precisa de critérios')
+    expect(fullText(doneMissing)).not.toContain('325,00')
+
+    const pendAmbig = resolveCertimSemanticTurn('qual a média das despesas pendentes na categoria Material em dezembro de 2026?', [], params)
+    expect(pendAmbig.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    const pendEmpty = resolveCertimSemanticTurn('qual a média das despesas pendentes na categoria Marketing em dezembro de 2026?', [], params)
+    expect(pendEmpty.localFallback?.title).toContain('Marketing')
+    expect(fullText(pendEmpty)).toContain('não há base para calcular a média')
+    expect(fullText(pendEmpty)).not.toContain('R$ 0,00')
+
+    // Pending existing category (Alimentação has 1 pending: e-alim-pend = 900)
+    const pendAlim = resolveCertimSemanticTurn('qual a média das despesas pendentes na categoria Alimentação em dezembro de 2026?', [], params)
+    expect(pendAlim.localFallback?.title).toContain('Alimentação')
+    expect(fullText(pendAlim)).toContain('900,00')
+    expect(sourceIds(pendAlim)).toEqual(['e-alim-pend'])
+
+    // G13: compound mixed context (Empresa + Pessoal) must NOT leak personal record (e-pf-1 = 9999)
+    const mixedPj = resolveCertimSemanticTurn('qual a média das despesas da Empresa e quanto gastei no Pessoal em dezembro de 2026?', [], params)
+    expect(fullText(mixedPj)).not.toContain('9.999,00')
+    expect(sourceIds(mixedPj)).not.toContain('e-pf-1')
+
+    const mixedPf = resolveCertimSemanticTurn('qual a média das despesas no Pessoal e quanto gastei na Empresa em dezembro de 2026?', [], {
+      ...params,
+      context: 'personal' as const,
+    })
+    expect(fullText(mixedPf)).not.toContain('325,00')
+    expect(fullText(mixedPf)).not.toContain('1.300,00')
+    expect(sourceIds(mixedPf)).not.toContain('e-alim-1')
+  })
 })
