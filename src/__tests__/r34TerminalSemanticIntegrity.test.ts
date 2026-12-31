@@ -206,4 +206,67 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(fullText(p4)).toContain('100,00')
     expect(sourceIds(p4)).toEqual(['e-alim-1'])
   })
+
+  test('R34.1: shared category invariant holds for union, flow, rank, origin, percentage, and compare', () => {
+    // Union of 2 periods × 2 categories:
+    // Dec: Alim (100+200) + Infra (600) = 900
+    // Nov: Alim (500) + Infra (1100) = 1600
+    // Total: 2500
+    const unionMulti = resolveCertimSemanticTurn('soma das despesas nas categorias Alimentação e Infraestrutura em novembro e dezembro de 2026', [], params)
+    expect(fullText(unionMulti)).toContain('2.500,00')
+    expect(sourceIds(unionMulti)).toEqual(['e-alim-1', 'e-alim-2', 'e-alim-nov', 'e-infra-1', 'e-infra-nov'])
+
+    // Union with nonexistent category -> clarify (never silently drop)
+    const unionMissing = resolveCertimSemanticTurn('soma das despesas nas categorias Alimentação e Fantasma em novembro e dezembro de 2026', [], params)
+    expect(unionMissing.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Flow with nonexistent category -> clarify (never general flow)
+    const flowMissing = resolveCertimSemanticTurn('receitas e despesas na categoria Inexistente em dezembro de 2026', [], params)
+    expect(flowMissing.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Rank with nonexistent category -> clarify (never general ranking)
+    const rankMissing = resolveCertimSemanticTurn('maior despesa na categoria Inexistente em dezembro de 2026', [], params)
+    expect(rankMissing.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Rank with 2 valid categories -> only those 3 rows (max is Infra 600)
+    const rankMulti = resolveCertimSemanticTurn('maior despesa nas categorias Alimentação e Infraestrutura em dezembro de 2026', [], params)
+    expect(fullText(rankMulti)).toContain('600,00')
+    expect(sourceIds(rankMulti).every(id => !id.includes('uncat'))).toBe(true)
+
+    // Origin with nonexistent category -> clarify
+    const originMissing = resolveCertimSemanticTurn('origem das despesas na categoria Inexistente em dezembro de 2026', [], params)
+    expect(originMissing.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Percentage with nonexistent category -> clarify
+    const pctMissing = resolveCertimSemanticTurn('participação da categoria Inexistente nas despesas em dezembro de 2026', [], params)
+    expect(pctMissing.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Percentage with 2 categories -> clarify (must not silently use only first)
+    const pctMulti = resolveCertimSemanticTurn('participação das categorias Alimentação e Infraestrutura nas despesas em dezembro de 2026', [], params)
+    expect(pctMulti.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Compare with nonexistent category -> clarify
+    const cmpMissing = resolveCertimSemanticTurn('comparar despesas da categoria Alimentação vs Inexistente em dezembro de 2026', [], params)
+    expect(cmpMissing.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Contradictory criteria: identified category + "sem categoria" -> clarify
+    const contradict = resolveCertimSemanticTurn('qual a média das despesas na categoria Alimentação sem categoria em dezembro de 2026?', [], params)
+    expect(contradict.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Two distinct PJ accounts -> never silently drop the second account
+    const twoAccParams = {
+      ...params,
+      accounts: [
+        ...params.accounts,
+        { id: 'a-pj-2', name: 'Conta Reserva PJ', context: 'dfl' as const, balance: 8000, is_archived: false },
+      ],
+    }
+    const multiAcc = resolveCertimSemanticTurn('qual a média das despesas na conta Conta PJ e na conta Conta Reserva PJ em dezembro de 2026?', [], twoAccParams)
+    expect(multiAcc.localFallback?.title).toBe('Consulta precisa de critérios')
+
+    // Explicit switch from average to total MUST NOT force average
+    const toTotal = resolveCertimSemanticTurn('e qual o total das despesas?', ['qual a média das despesas em dezembro de 2026?'], params)
+    expect(toTotal.localFallback?.title).not.toContain('Média')
+    expect(fullText(toTotal)).toContain('1.300,00')
+  })
 })
