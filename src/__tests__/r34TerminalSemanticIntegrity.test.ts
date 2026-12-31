@@ -373,4 +373,65 @@ describe('R34 — Absolute Terminal Semantic Integrity (média / ticket médio)'
     expect(fullText(g12Both)).toContain('Pendente: **R$ 900,00**')
     expect(sourceIds(g12Both)).toEqual(['e-alim-1', 'e-alim-2', 'e-alim-pend'])
   })
+
+  test('R35 terminal closure: 3+ category percentage (comma list), flow single-type isolation + dual-state, context reset/isolation, and pending parity', () => {
+    const extParams = {
+      ...params,
+      categories: [
+        ...params.categories,
+        { id: 'cat-transp', name: 'Transporte', type: 'expense' as const, context: 'dfl' as const },
+        { id: 'cat-ti', name: 'Tecnologia', type: 'expense' as const, context: 'dfl' as const },
+      ],
+      transactions: [
+        ...params.transactions,
+        { id: 'e-transp-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-15', amount: 250, category_id: 'cat-transp', account_id: 'a-pj', description: 'Uber' },
+        { id: 'e-ti-1', context: 'dfl', type: 'expense', status: 'done', affects_balance: true, date: '2026-12-16', amount: 150, category_id: 'cat-ti', account_id: 'a-pj', description: 'Domínio' },
+      ],
+    }
+
+    // Total Dec realized expenses = 100 + 200 + 600 + 400 + 250 + 150 = 1700
+    // R35-03 (3 categories with commas): Alim (300) + Infra (600) + Transporte (250) = 1150 / 1700 = 67,65%
+    const pct3 = resolveCertimSemanticTurn('participação das categorias Alimentação, Infraestrutura e Transporte nas despesas realizadas em dezembro de 2026', [], extParams)
+    expect(pct3.localFallback?.title).toContain('Participação percentual')
+    expect(fullText(pct3)).toContain('Alimentação + Infraestrutura + Transporte')
+    expect(fullText(pct3)).toContain('1.150,00')
+    expect(fullText(pct3)).toContain('1.700,00')
+    expect(fullText(pct3)).toContain('67,65%')
+    expect(sourceIds(pct3)).toEqual(['e-alim-1', 'e-alim-2', 'e-infra-1', 'e-transp-1'])
+
+    // R35-03 (4 categories with commas): + Tecnologia (150) = 1300 / 1700 = 76,47%
+    const pct4 = resolveCertimSemanticTurn('participação das categorias Alimentação, Infraestrutura, Transporte e Tecnologia nas despesas realizadas em dezembro de 2026', [], extParams)
+    expect(fullText(pct4)).toContain('Alimentação + Infraestrutura + Transporte + Tecnologia')
+    expect(fullText(pct4)).toContain('1.300,00')
+    expect(fullText(pct4)).toContain('76,47%')
+    expect(sourceIds(pct4)).toEqual(['e-alim-1', 'e-alim-2', 'e-infra-1', 'e-ti-1', 'e-transp-1'])
+
+    // R35-04: Flow with ONLY an expense category must NOT leak unrelated incomes (Vendas = 3000)
+    const flowExpOnly = resolveCertimSemanticTurn('receitas e despesas na categoria Alimentação em dezembro de 2026', [], extParams)
+    expect(flowExpOnly.localFallback?.title).toContain('Fluxo do período')
+    expect(fullText(flowExpOnly)).toContain('Entradas (competência reconhecida): **R$ 0,00**')
+    expect(fullText(flowExpOnly)).toContain('Saídas (competência reconhecida): **R$ 300,00**')
+    expect(sourceIds(flowExpOnly)).not.toContain('i-vendas-1')
+
+    // R35-04 + R35-08: Flow with simultaneous realized & pending includes pending e-alim-pend (900)
+    const flowBoth = resolveCertimSemanticTurn('receitas e despesas realizadas e pendentes na categoria Alimentação em dezembro de 2026', [], extParams)
+    expect(fullText(flowBoth)).toContain('Realizado: entradas **R$ 0,00** · saídas **R$ 300,00**')
+    expect(fullText(flowBoth)).toContain('Pendente: entradas **R$ 0,00** · saídas **R$ 900,00**')
+    expect(sourceIds(flowBoth)).toEqual(['e-alim-1', 'e-alim-2', 'e-alim-pend'])
+
+    // R35-07: Reset phrase ("limpar filtros") clears prior exclusion/category context
+    const afterReset = resolveCertimSemanticTurn('quanto gastei em dezembro de 2026?', ['qual a média das despesas na categoria Alimentação exceto Infraestrutura em novembro de 2026?', 'limpar filtros'], extParams)
+    expect(fullText(afterReset)).not.toContain('Infraestrutura')
+    expect(fullText(afterReset)).toContain('1.700,00')
+
+    // R35-07: Standalone question without continuation prefix does NOT leak prior exclusion
+    const standalone = resolveCertimSemanticTurn('qual a média das despesas?', ['quanto gastei em dezembro de 2026 exceto Infraestrutura?'], extParams)
+    expect(fullText(standalone)).not.toContain('Exclusões aplicadas')
+    expect(fullText(standalone)).toContain('1.700,00')
+
+    // R35-08: Certim pending matches exact pending expense row (e-alim-pend = 900,00)
+    const pendOnly = resolveCertimSemanticTurn('quanto tenho de despesas pendentes em dezembro de 2026?', [], extParams)
+    expect(fullText(pendOnly)).toContain('900,00')
+    expect(sourceIds(pendOnly)).toEqual(['e-alim-pend'])
+  })
 })
