@@ -62,11 +62,11 @@ export default function FinancialCommandHub({ scope, context, userId }: Props) {
 
   if (!userId || !loaded || loadedFor !== `${userId}:${context}`) return null
   return (
-    <section aria-label="Central unificada de comandos financeiros" className="mb-4 rounded-[21px] border border-amber-300/30 bg-white/85 p-3.5 shadow-sm dark:border-amber-500/15 dark:bg-slate-900/85">
+    <section aria-label="Central inteligente Certim" className="mb-4 rounded-[21px] border border-emerald-500/20 bg-white/90 p-3.5 shadow-sm dark:border-[#50C9A0]/20 dark:bg-[#131C24]">
       <div className="mb-2.5 flex items-start gap-2">
-        <Sparkles size={17} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+        <Sparkles size={17} className="mt-0.5 shrink-0 text-emerald-600 dark:text-[#50C9A0]" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <h2 className="text-[12px] font-extrabold text-slate-900 dark:text-slate-100">DFL Comando</h2>
+          <h2 className="text-[12px] font-semibold text-slate-900 dark:text-slate-100">Certim</h2>
           <p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">
             {scope === 'transactions' ? 'Sugestões para o extrato' : scope === 'analysis' ? 'Sugestões para análise' : scope === 'cards' ? 'Sugestões para cartões' : scope === 'home' ? 'Ações para começar' : 'Navegue ou abra uma ação segura'} · {favorites.length} fixado{favorites.length === 1 ? '' : 's'}
           </p>

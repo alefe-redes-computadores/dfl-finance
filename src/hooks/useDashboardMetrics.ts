@@ -17,10 +17,10 @@ import {
 } from 'date-fns'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { db } from '@/lib/db'
+import { readProjectionRows } from '@/hooks/useProjection'
+import { buildAnalysisCashSeries } from '@/lib/financialProjection'
 import {
   buildCategoryDistribution,
-  buildDailyProjection,
-  buildMonthlyProjection,
   filterTransactionsByMonth,
   getContextBalance,
   getHistoricalMonthlyAverages,
@@ -63,11 +63,16 @@ export interface DashboardMetrics {
       color: string
     }[]
   }
+  projectionAccountCount: number
   projections: {
     name: string
     otimista: number
     realista: number
     pessimista: number
+    knownIncome: number
+    knownExpense: number
+    estimatedIncome: number
+    estimatedExpense: number
   }[]
   dailyProjection: {
     projection_date: string
@@ -77,17 +82,19 @@ export interface DashboardMetrics {
 
 export function useDashboardMetrics(
   currentDate: Date,
-  context?: FinancialContext
+  context: FinancialContext
 ) {
   const { user } = useAuth()
   const [metrics, setMetrics] =
     useState<DashboardMetrics | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadedScope, setLoadedScope] = useState('')
 
   // A identidade do mes, e nao do objeto Date, controla a consulta.
   const monthKey =
     `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`
 
+  const scope = `${user?.id || ''}:${context}:${monthKey}`
   const referenceDate = useMemo(
     () => new Date(
       Number(monthKey.slice(0, 4)),
@@ -108,6 +115,7 @@ export function useDashboardMetrics(
       requestVersion === requestVersionRef.current
     if (!user?.id) {
       if (isCurrentRequest()) {
+        setLoadedScope(scope)
         setMetrics(null)
         setLoading(false)
       }
@@ -145,6 +153,7 @@ export function useDashboardMetrics(
         allTransactions,
         allAccounts,
         allCategories,
+        projectionRows,
       ] = await Promise.all([
         db.transactions
           .where('[user_id+date]')
@@ -169,6 +178,7 @@ export function useDashboardMetrics(
           .where('user_id')
           .equals(user.id)
           .toArray(),
+        readProjectionRows(user.id, context),
       ])
 
       if (!isCurrentRequest()) return
@@ -225,12 +235,14 @@ export function useDashboardMetrics(
         )
 
       const burnRate =
-        history.averageExpense
+        history.averageExpense > 0
+          ? history.averageExpense
+          : currentFlow.expense
 
       const runway =
         burnRate > 0
-          ? totalBalance / burnRate
-          : Infinity
+          ? Math.round((Math.max(0, totalBalance) / burnRate) * 10) / 10
+          : 0
 
       const savingsRate =
         currentFlow.income > 0
@@ -316,25 +328,15 @@ export function useDashboardMetrics(
         ),
       }
 
-      const projections = buildMonthlyProjection({
-        currentBalance: totalBalance,
-        averageIncome: history.averageIncome,
-        averageExpense: history.averageExpense,
-        referenceDate: referenceDate,
-        months: 12,
+      const [accounts, transactions, debts, creditCards, creditInvoices, loans, financings, subscriptions] = projectionRows
+      const { projections, dailyProjection, accountCount } = buildAnalysisCashSeries({
+        context, now: new Date(), accounts, transactions, debts, creditCards,
+        creditInvoices, loans, financings, subscriptions, categories: [],
       })
-
-      const dailyProjection =
-        buildDailyProjection({
-          currentBalance: totalBalance,
-          averageIncome: history.averageIncome,
-          averageExpense: history.averageExpense,
-          referenceDate: new Date(),
-          days: 30,
-        })
 
       if (!isCurrentRequest()) return
 
+      setLoadedScope(scope)
       setMetrics({
         kpis: {
           burnRate,
@@ -351,6 +353,7 @@ export function useDashboardMetrics(
         },
         comparisonChart,
         categoryPie,
+        projectionAccountCount: accountCount,
         projections,
         dailyProjection,
       })
@@ -360,6 +363,7 @@ export function useDashboardMetrics(
         error
       )
       if (isCurrentRequest()) {
+        setLoadedScope(scope)
         setMetrics(null)
       }
     } finally {
@@ -367,7 +371,7 @@ export function useDashboardMetrics(
         setLoading(false)
       }
     }
-  }, [context, referenceDate, user?.id])
+  }, [context, referenceDate, user?.id, scope])
 
   useEffect(() => {
     void calculateMetrics()
@@ -378,8 +382,8 @@ export function useDashboardMetrics(
   }, [calculateMetrics])
 
   return {
-    metrics,
-    loading,
+    metrics: loadedScope === scope ? metrics : null,
+    loading: loading || loadedScope !== scope,
     reload: calculateMetrics,
   }
 }

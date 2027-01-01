@@ -9,6 +9,8 @@ import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react'
 import { Browser } from '@capacitor/browser'
 import { Capacitor } from '@capacitor/core'
 import { useNativeAuth } from '@/contexts/NativeAuthContext'
+import { HmlEnvironmentBadge, isHmlRuntime } from '@/components/HmlEnvironmentBadge'
+import { isHmlPasswordAuthTarget, resolveAuthRedirect } from '@/lib/hmlAuthRedirect'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -19,6 +21,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
+  const hml = isHmlRuntime()
 
   async function handleEmail() {
     if (loading || isProcessing) return
@@ -26,12 +29,17 @@ export default function LoginPage() {
     setError('')
 
     try {
+      if (hml && !isHmlPasswordAuthTarget(process.env.NEXT_PUBLIC_SUPABASE_URL, Capacitor.isNativePlatform(), window.location.origin)) {
+        setError('Ambiente de autenticação HML inválido.')
+        return
+      }
       const normalizedEmail = email.trim().toLowerCase()
       if (!normalizedEmail || !password) {
         setError('Informe seu e-mail e sua senha.')
         return
       }
       if (authMode === 'register') {
+        if (hml) { setError('Use uma conta de teste já preparada para homologação.'); return }
         const { data, error: signUpErr } = await supabase.auth.signUp({ email: normalizedEmail, password })
         if (signUpErr) {
           setError(signUpErr.message || 'Não foi possível criar a conta.')
@@ -44,7 +52,7 @@ export default function LoginPage() {
       }
       const { error: signInErr } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password })
       if (signInErr) {
-        setError('Não foi possível entrar. Confira o e-mail e a senha ou use Criar conta.')
+        setError(hml ? 'Não foi possível entrar. Confira os dados da conta de teste HML.' : 'Não foi possível entrar. Confira o e-mail e a senha ou use Criar conta.')
         return
       }
       router.replace('/home')
@@ -56,20 +64,24 @@ export default function LoginPage() {
   }
 
   async function handleGoogle() {
+    if (loading || isProcessing) return
     setLoading(true)
     setError('')
     
     try {
       const isNative = Capacitor.isNativePlatform()
       
-      /*
-       * O fluxo nativo usa o navegador do sistema + PKCE.
-       * O retorno é capturado por useAuthDeepLink através
-       * do contrato exato dfl://callback.
-       */
-      const redirectUrl = isNative
-        ? 'dfl://callback'
-        : window.location.origin
+      const redirectUrl = resolveAuthRedirect({
+        hml,
+        native: isNative,
+        origin: window.location.origin,
+        supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      })
+      if (!redirectUrl) {
+        setError('Ambiente de autenticação HML inválido.')
+        setLoading(false)
+        return
+      }
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -95,21 +107,22 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center p-4 relative overflow-hidden transition-colors duration-300">
+    <div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B] flex items-center justify-center p-4 relative overflow-hidden finance-login-backdrop">
       
-      <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-teal-500/20 blur-[100px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-blue-500/10 blur-[100px] rounded-full pointer-events-none" />
 
-      <div className="w-full max-w-sm relative z-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="w-full max-w-sm relative z-10 finance-login-entry">
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
             <BrandOpening size={112} loading={false} className="text-gray-900 dark:text-white" />
           </div>
-          <h1 className="text-[26px] font-black text-gray-900 dark:text-white tracking-tight">DFL Finance</h1>
+          <h1 className="text-[26px] font-bold text-gray-900 dark:text-white tracking-tight">DFL Finance</h1>
           <p className="text-gray-500 dark:text-gray-400 text-[13px] font-medium mt-1 uppercase tracking-widest">Gestão Inteligente</p>
+          <div className="mt-3 flex justify-center">
+            <HmlEnvironmentBadge />
+          </div>
         </div>
 
-        <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl rounded-[32px] p-6 shadow-[0_8px_30px_rgba(0,0,0,0.08)] border border-white/40 dark:border-slate-700/50">
+        <div className="bg-white/95 dark:bg-[#131C24]/95 rounded-[32px] p-6 shadow-[0_8px_30px_rgba(0,0,0,0.06)] border border-black/5 dark:border-white/10">
           <div className="space-y-4">
             
             <div className="relative">
@@ -158,14 +171,14 @@ export default function LoginPage() {
               )}
             </button>
 
-            <button
+            {!hml && <button
               type="button"
               disabled={loading || isProcessing}
               onClick={() => { setAuthMode(mode => mode === 'login' ? 'register' : 'login'); setError('') }}
               className="w-full rounded-2xl px-3 py-2 text-sm font-semibold text-teal-700 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 disabled:opacity-50 dark:text-teal-300"
             >
               {authMode === 'login' ? 'Primeiro acesso? Criar conta' : 'Já tenho conta. Entrar'}
-            </button>
+            </button>}
 
             <div className="flex items-center gap-3 py-3">
               <div className="flex-1 h-px bg-gray-200 dark:bg-slate-700" />
@@ -190,6 +203,7 @@ export default function LoginPage() {
               )}
               {loading || isProcessing ? 'Conectando...' : 'Google'}
             </button>
+            {hml && <p className="text-sm text-gray-600 dark:text-gray-300 text-center">Use somente a conta de teste do ambiente de homologação.</p>}
           </div>
         </div>
         

@@ -76,7 +76,7 @@ export async function notifyApkUpdateOnce(release: ApkRelease, installedBuild: n
       body: `APK #${release.build} pronto para atualizar com segurança.`,
       schedule: { at: new Date(Date.now() + 2500) },
       channelId: CHANNEL_ID,
-      smallIcon: 'ic_stat_dfl_finance',
+      smallIcon: 'ic_stat_dfl_finance', largeIcon: 'ic_dfl_finance_large',
       extra: { route: '/updates', type: 'dfl_apk_update_r467' },
     }] })
     if (!apkUpdateAlertsEnabled()) {

@@ -1,3 +1,4 @@
+import { checksLedgerMovementView } from './check-ledger-view-contract.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -33,7 +34,7 @@ test('Filtro de contas preservado',s.includes('advFilters.accountId'))
 test('Filtro de categorias preservado',s.includes('effectiveCategoryFilter'))
 test('Agrupamento por data preservado',s.includes('const grouped = useMemo('))
 test('Totais financeiros preservados',s.includes('const pendingTotals = useMemo('))
-test('Transferencias preservadas',s.includes('transfer_group_id'))
+test('Transferencias preservadas',checksLedgerMovementView(s))
 test('Exportacao preservada',s.includes('exportTransactionsToCSV'))
 test('Workflow inclui V202',flow.includes('node scripts/check-v202-search-experience.mjs'))
 

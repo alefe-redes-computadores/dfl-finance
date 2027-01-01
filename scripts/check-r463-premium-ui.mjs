@@ -43,7 +43,7 @@ for (const item of ['pb-[max(1.25rem,var(--safe-area-bottom))]','handleSave()','
 const more=read(paths[3]);check('Mais compactado sem moldura duplicada',more.includes('data-r463-menu="compact"')&&!more.includes('rounded-[24px] border border-gray-200/70 dark:border-slate-700 shadow-sm p-2 space-y-1'))
 for(const path of ['/commercial','/conciliation','/updates','/notifications','/data-safety'])check(`Mais preserva ${path}`,more.includes(`href="${path}"`))
 const analysis=read(paths[4]);check('Análise compacta',analysis.includes('data-r463-analysis="compact"'))
-for (const key of ['metrics.kpis.burnRate','metrics.kpis.runway','metrics.consolidated.totalBalance','<ComparisonChart data={metrics.comparisonChart} />','<ProjectionChart data={metrics.projections} />']) check(`Análise preserva ${key}`,analysis.includes(key))
+for (const key of ['metrics.kpis.burnRate','metrics.kpis.runway','metrics.consolidated.totalBalance','<ComparisonChart data={metrics.comparisonChart} />','<ProjectionChart data={metrics.projections} accountCount={metrics.projectionAccountCount} />']) check(`Análise preserva ${key}`,analysis.includes(key))
 const comparison=read(paths[5]);check('Gráfico vazio não inventa dados',comparison.includes('const hasValues =')&&comparison.includes('Sem receitas ou despesas para comparar'))
 const projection=read(paths[6]);check('Eixo da projeção não está cortado',projection.includes('formatAxisCurrency')&&projection.includes('width={72}')&&projection.includes('left: 0'))
 const pie=read(paths[7]);check('Distribuição vazia preserva mensagem',pie.includes('Nenhuma distribuição registrada.'))

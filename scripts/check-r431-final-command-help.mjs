@@ -55,11 +55,11 @@ for (const [label, value] of [
   ['Exemplo apenas preenche nova consulta', search.includes('setQuery(value); setHubVoiceEntry(false)')],
   ['Handoff Gemini continua expresso', search.includes('stageAssistantQuestionHandoff') && search.includes('onTalk={continueWithGemini}')],
   ['Handoff nao dispara envio', !search.match(/continueWithGemini[^}]*handleSend\(/)],
-  ['Resposta local R430 preservada', search.includes('<FinancialReadOnlyAnswer question={readOnlyIntent}')],
+  ['Resposta local R430 preservada', search.includes('<FinancialReadOnlyAnswer key={queryId} queryId={queryId} question={readOnlyIntent}') || search.includes('<FinancialReadOnlyAnswer question={readOnlyIntent}')],
   ['Comandos R429 preservados', search.includes('resolveExtendedFinancialCommands(trimmedQuery)')],
   ['Rascunho financeiro preservado', search.includes('smartDraftUrl(smartDraft)')],
   ['Ajuda declara somente leitura', ui.includes('Sem executar') && ui.includes('Nenhuma ação financeira é confirmada silenciosamente')],
-  ['Ajuda acessivel', ui.includes('aria-label="Ajuda do DFL Comando"') && ui.includes('focus-visible:outline')],
+  ['Ajuda acessivel', ui.includes('aria-label="Ajuda do Certim"') && ui.includes('focus-visible:outline')],
   ['Workflow preserva R430', workflow.includes('node scripts/check-r430-hybrid-finance.mjs')],
   ['Workflow executa R431', workflow.includes('node scripts/check-r431-final-command-help.mjs')],
 ]) ok(label, value)

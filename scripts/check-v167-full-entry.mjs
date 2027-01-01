@@ -11,7 +11,7 @@ check('Despesa pelo menu abre formulário completo', source.includes("navigateSa
 check('Rápido existe somente como opção explícita', source.includes('aria-label="Lançamento rápido opcional"'))
 check('Cartão, Busca e Transferências foram preservados', source.includes("navigateSafely('/transactions/card-expense')") && source.includes("handleNavigate('/search')") && source.includes('setIsTransferModalOpen(true)'))
 check('Menu não permanece aberto após navegação', source.includes('setQuickActionOpen(false)\n  }, [pathname])'))
-check('Botão central acessível', source.includes('aria-label="Nova transação completa"'))
+check('Botão central acessível', source.includes('aria-label="Adicionar movimentação"'))
 check('Exceção legada Transações removida', !source.includes('isTransactionsRoot'))
 check('Workflow Android impede regressões', workflow.includes('node scripts/check-v167-full-entry.mjs'))
 console.log('V167: 11 contratos de navegação aprovados')

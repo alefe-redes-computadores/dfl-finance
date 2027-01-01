@@ -10,7 +10,7 @@ function renderInline(
 ): ReactNode[] {
   const parts =
     text.split(
-      /(\*\*[^*]+\*\*)/g
+      /(\*\*[^*]+\*\*|_[^_]+_)/g
     )
 
   return parts.map(
@@ -27,6 +27,21 @@ function renderInline(
           >
             {part.slice(2, -2)}
           </strong>
+        )
+      }
+
+      if (
+        part.startsWith('_') &&
+        part.endsWith('_') &&
+        part.length > 2
+      ) {
+        return (
+          <em
+            key={index}
+            className="text-[12px] not-italic text-gray-500 dark:text-gray-400"
+          >
+            {part.slice(1, -1)}
+          </em>
         )
       }
 

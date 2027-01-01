@@ -10,12 +10,18 @@ import { NativeAuthProvider } from '@/contexts/NativeAuthContext'
 
 const poppins = Poppins({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+  weight: ['400', '500', '600', '700'],
   variable: '--font-poppins',
   display: 'swap',
 })
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ||
+      (process.env.NEXT_PUBLIC_APP_ENV === 'hml'
+        ? 'https://dfl-finance-hml.vercel.app'
+        : 'http://localhost:3000')
+  ),
   title: 'DFL Finance',
   applicationName: 'DFL Finance',
   description: 'Controle financeiro pessoal e empresarial',
@@ -61,6 +67,19 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
     title: 'DFL Finance',
   },
+  openGraph: {
+    type: 'website',
+    locale: 'pt_BR',
+    title: 'DFL Finance',
+    description: 'Controle financeiro pessoal e empresarial com inteligência Certim.',
+    images: [{ url: '/icon-512x512.png', width: 512, height: 512, alt: 'DFL Finance' }],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'DFL Finance',
+    description: 'Controle financeiro pessoal e empresarial com inteligência Certim.',
+    images: ['/icon-512x512.png'],
+  },
   formatDetection: {
     telephone: false,
   },
@@ -72,7 +91,7 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
   maximumScale: 1,
   userScalable: false,
-  themeColor: '#0f172a',
+  themeColor: '#0E151B',
 }
 
 export default function RootLayout({
@@ -95,7 +114,7 @@ export default function RootLayout({
                 var isDark = storedTheme === 'dark' ||
                   (!storedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches);
                 var root = document.documentElement;
-                var themeColor = isDark ? '#0f172a' : '#f8f9fa';
+                var themeColor = isDark ? '#0e151b' : '#f7f6f2';
 
                 root.classList.toggle('dark', isDark);
                 root.style.colorScheme = isDark ? 'dark' : 'light';
@@ -113,7 +132,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-[100dvh] bg-gray-50 text-gray-900 selection:bg-teal-500/30 transition-colors duration-300 dark:bg-slate-900 dark:text-gray-100">
+      <body className="min-h-[100dvh] bg-[#F7F6F2] text-gray-900 selection:bg-teal-500/30 transition-colors duration-300 dark:bg-[#0E151B] dark:text-gray-100">
         <NativeAuthProvider>
           <ThemeProvider>
             <CapacitorStatusBar />

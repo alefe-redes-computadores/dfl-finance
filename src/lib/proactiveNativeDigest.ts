@@ -24,7 +24,7 @@ type NativePlugin = {
   createChannel(opts: { id: string; name: string; description: string; importance: number; visibility: number }): Promise<void>
   schedule(opts: { notifications: Array<{
     id: number; title: string; body: string; schedule: { at: Date; allowWhileIdle: boolean }
-    channelId: string; smallIcon: string; iconColor: string; extra: Record<string, unknown>
+    channelId: string; smallIcon: string; largeIcon?: string; iconColor: string; extra: Record<string, unknown>
   }> }): Promise<void>
 }
 const LocalNotifications = registerPlugin<NativePlugin>('LocalNotifications')
@@ -93,7 +93,7 @@ async function reconcileDigest(
   await LocalNotifications.schedule({ notifications: [{
     id: planned.id, title: planned.title, body: planned.body,
     schedule: { at: planned.at, allowWhileIdle: true },
-    channelId: channel, smallIcon: 'ic_stat_dfl_finance', iconColor: '#20C77A',
+    channelId: channel, smallIcon: 'ic_stat_dfl_finance', largeIcon: 'ic_dfl_finance_large', iconColor: '#20C77A',
     extra: { managedBy: OWNER, ownerId: userId, signature: planned.signature, route: planned.route, context },
   }] })
   if (!isCurrent()) {

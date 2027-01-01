@@ -7,6 +7,7 @@ import { homeInboxSummary } from '@/lib/homeInboxSummary'
 import { homeOperationalInsight } from '@/lib/homeOperationalInsight'
 import { homeOperationalAction } from '@/lib/homeOperationalAction'
 import { resolveKnownCommitments } from '@/lib/financialCommitments'
+import { buildHomePriorityAlerts } from '@/lib/homePriorityCommitments'
 import { useEffect, useState, useCallback, useRef, lazy, Suspense, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import ContextualCommandBar from '@/components/ContextualCommandBar'
@@ -26,6 +27,7 @@ import { format, startOfMonth, endOfMonth, addMonths, subMonths, differenceInDay
 import { ptBR } from 'date-fns/locale'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useLocalSync } from '@/hooks/useLocalSync'
+import { createHomeStartupSyncGate, canReuseHomeSync } from '@/lib/homeStartupSync'
 import NotificationBell from '@/components/NotificationBell'
 import { isNotificationRead } from '@/lib/notificationUtils'
 import SyncButton from '@/components/SyncButton'
@@ -51,21 +53,20 @@ const NotificationCenter = lazy(() => import('@/components/NotificationCenter'))
 const SyncStatusModal = lazy(() => import('@/components/SyncStatusModal'))
 const PersonalizeModal = lazy(() => import('@/components/PersonalizeModal'))
 import {
-  getOpenCardInvoiceSnapshot,
+  getCardCycleFinancialSnapshot,
 } from '@/lib/cardOperations'
 import {
   getDebtDueState,
   getDebtRemainingAmount,
   getDebtStatusFromAmounts,
-  getDueDateState,
   buildDebtPaymentTotals,
 } from '@/lib/debtOperations'
 import {
   getPendingDirection,
-  getPendingLabel,
   isStandalonePendingReceivable,
 } from '@/lib/pendingOperations'
-import { getMonthlyFlow } from '@/lib/financialMetrics'
+import { groupLedgerMovements } from '@/lib/ledgerMovementView'
+import { getMonthlyFlow, getFinancialTransactionState, getAccountBalanceEvidence } from '@/lib/financialMetrics'
 import {
   buildFinancialIntelligence,
   selectFinancialInsights,
@@ -122,12 +123,13 @@ function HomeContent() {
   const [refreshing, setRefreshing] = useState(false)
   const [isInitialLoad, setIsInitialLoad] = useState(true)
   const [isClient, setIsClient] = useState(false)
-  const [syncAttempted, setSyncAttempted] = useState(false)
+  const [attemptedScope, setAttemptedScope] = useState<string | null>(null)
+  const startupGate = useRef(createHomeStartupSyncGate())
   const [showBalanceUpdated, setShowBalanceUpdated] = useState(false)
 
   const [showNotifications, setShowNotifications] = useState(false)
-  const { settings: notificationSettings,loading: preferencesLoading,updateSettings } = useUserSettings()
-  const hideBalance = preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values
+  const { settings: notificationSettings,loading: preferencesLoading,unverified: preferencesUnverified,updateSettings } = useUserSettings()
+  const hideBalance = preferencesUnverified || (preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values)
   const [privacySaving,setPrivacySaving]=useState(false)
   const privacyFlight=useRef(false)
   const toggleOverviewPrivacy=async()=>{
@@ -148,7 +150,11 @@ function HomeContent() {
 
   const {
     isOnline,
+    ownerId: syncOwnerId,
+    sessionEpoch,
     pendingCount,
+    reviewRequiredCount,
+    pendingVerified,
     isSyncing,
     isBalanceReconciling,
     balanceVerifiedAt,
@@ -159,6 +165,10 @@ function HomeContent() {
     hasFinancialOutbox,
   } = useLocalSync()
   const hasSyncFailure = Boolean(lastSyncError)
+  const startupScope = user?.id && user.id === syncOwnerId ? JSON.stringify([user.id, sessionEpoch]) : null
+  const currentStartupScope = useRef(startupScope)
+  currentStartupScope.current = startupScope
+  const syncAttempted = startupScope !== null && attemptedScope === startupScope
 
   // R453: preferência visual por usuário/contexto. Nenhum dado financeiro é gravado.
   const homeFocusKey = user?.id ? `dfl_home_focus_r453_${user.id}_${effectiveContext}` : ''
@@ -254,6 +264,10 @@ function HomeContent() {
   const localSubscriptions = useMemo(() => safeArray(rawSubscriptions), [rawSubscriptions])
   const localGoals = useMemo(() => safeArray(rawGoals), [rawGoals])
   const localCreditInvoices = useMemo(() => safeArray(rawCreditInvoices), [rawCreditInvoices])
+  const homeChangeRows = useMemo(() => {
+    const paidIds = new Set(localCreditInvoices.filter(invoice=>invoice.status==='paid').map(invoice=>invoice.id))
+    return localTransactions.map(tx=>({...tx,settledByInvoice:Boolean(tx.credit_card_id && tx.invoice_id && paidIds.has(tx.invoice_id))}))
+  }, [localTransactions,localCreditInvoices])
   const localNotifications = useMemo(() => safeArray(rawNotifications), [rawNotifications])
 
   const isDataLoading = txLoading || catLoading || accLoading || debtsLoading || finLoading || cardsLoading || budgetsLoading || loansLoading || subscriptionsLoading || goalsLoading || creditInvoicesLoading
@@ -275,27 +289,35 @@ function HomeContent() {
   }, [hasSyncFailure, isOnline, showToast])
 
   useEffect(() => {
-    if (user?.id && isOnline && isClient && !syncAttempted) {
-      /*
-       * V68: não esperamos 1,5 s para validar o número mais crítico.
-       * accounts reconcilia primeiro; o sync completo continua depois.
-       */
-      reconcileBalance()
-        .then(() => forceSync({ silentSuccess: true }))
-        .then(() => setSyncAttempted(true))
-        .catch((err) => {
-          console.error('Home: erro na sincronização de abertura:', err)
-          setSyncAttempted(true)
-        })
+    if (!user?.id || !startupScope || !isOnline || !isClient || syncAttempted) return
+    if (!startupGate.current.claim(startupScope)) return
+    const storageKey = `dfl_home_last_autosync_${user.id}`
+    let lastSyncAt = 0
+    try { lastSyncAt = Number(window.sessionStorage.getItem(storageKey) || 0) }
+    catch { /* Storage opcional não bloqueia a sincronização. */ }
+    if (canReuseHomeSync(lastSyncAt, Date.now(), pendingVerified, pendingCount)) {
+      setAttemptedScope(startupScope)
+      return
     }
-  }, [
-    user?.id,
-    isOnline,
-    isClient,
-    syncAttempted,
-    reconcileBalance,
-    forceSync,
-  ])
+    // Preserve a reconciliação rápida de saldo e o pull completo já autorizado.
+    // Mudanças da fila durante a mesma abertura não disparam novas cadeias.
+    void reconcileBalance()
+      .then(() => currentStartupScope.current === startupScope ? forceSync({ silentSuccess: true }) : null)
+      .then(result => {
+        if (currentStartupScope.current !== startupScope) return
+        if (result?.success) {
+          try { window.sessionStorage.setItem(storageKey, String(Date.now())) }
+          catch { /* A confirmação remota não depende do storage da visita. */ }
+        }
+        setAttemptedScope(startupScope)
+      })
+      .catch(err => {
+        if (currentStartupScope.current !== startupScope) return
+        console.error('Home: erro na sincronização de abertura:', err)
+        setAttemptedScope(startupScope)
+      })
+  }, [user?.id, startupScope, isOnline, isClient, syncAttempted,
+    pendingCount, pendingVerified, reconcileBalance, forceSync])
 
   useEffect(() => {
     if (!isDataLoading) {
@@ -327,7 +349,7 @@ function HomeContent() {
       window.removeEventListener('pageshow', refreshDay)
     }
   }, [])
-  const today = useMemo(() => new Date(), [])
+  const today = useMemo(() => new Date(todayIso + 'T12:00:00'), [todayIso])
 
   const getCardDueDate = useCallback((
     dueDay: number | null | undefined,
@@ -386,26 +408,6 @@ function HomeContent() {
     return dueDate
   }, [getCardDueDate])
 
-  const getDaysUntilCardDue = useCallback((
-    dueDay: number | null | undefined,
-    referenceDate: Date = new Date()
-  ) => {
-    const reference = new Date(
-      referenceDate.getFullYear(),
-      referenceDate.getMonth(),
-      referenceDate.getDate(),
-      12,
-      0,
-      0,
-      0
-    )
-
-    return differenceInDays(
-      getNextCardDueDate(dueDay, reference),
-      reference
-    )
-  }, [getNextCardDueDate])
-
   const categoryById = useMemo(
     () => new Map(localCategories.map((category: any) => [category.id, category])),
     [localCategories]
@@ -448,13 +450,16 @@ function HomeContent() {
     [localTransactions, currentDate, effectiveContext]
   )
 
-  const recentTransactions = useMemo(() => monthTransactions.slice(0, 4), [monthTransactions])
+  const monthMovementView = useMemo(() => groupLedgerMovements(monthTransactions).map(({row}) => row), [monthTransactions])
+  const recentTransactions = useMemo(() => monthMovementView.slice(0, 4), [monthMovementView])
 
+  const balanceEvidence=useMemo(()=>getAccountBalanceEvidence(localAccountsData,localTransactions,effectiveContext),[localAccountsData,localTransactions,effectiveContext])
   const pendingByAccount = useMemo(() => {
     const result = new Map<string, { income: number; expense: number }>()
 
     for (const tx of monthTransactions) {
-      if (!tx.account_id || tx.status !== 'pending') continue
+      const state=getFinancialTransactionState(tx,{today:todayIso})
+      if (!tx.account_id || !state.pending || state.ambiguousCash || !state.economic || state.cardPurchase) continue
 
       const pendingDate = String(tx.date || '').slice(0, 10)
       if (!pendingDate || pendingDate > todayIso) continue
@@ -484,10 +489,15 @@ function HomeContent() {
 
   const cards = useMemo(() => {
     return localCards.map((card: any) => {
-      const invoice = getOpenCardInvoiceSnapshot(card, localTransactions, currentDate)
-      return { ...card, faturaAtual: invoice.amount, billingCycle: invoice.billingCycle }
+      const cycle = getCardCycleFinancialSnapshot(card, localTransactions, localCreditInvoices, currentDate)
+      return {
+        ...card,
+        faturaAtual: cycle.openAmount,
+        invoiceStatus: cycle.status,
+        billingCycle: cycle.billingCycle,
+      }
     })
-  }, [localCards, localTransactions, currentDate])
+  }, [localCards, localTransactions, localCreditInvoices, currentDate])
 
   const debtPaymentsById = useMemo(
     () => buildDebtPaymentTotals(localTransactions),
@@ -624,169 +634,76 @@ function HomeContent() {
     }
   }, [localTransactions, cards, debtsList, todayIso])
 
-  const inboxSummary = useMemo(
-    () => homeInboxSummary(pendings.actionableCount, pendings.reviewCount),
-    [pendings.actionableCount, pendings.reviewCount]
+  const knownCommitments = useMemo(
+    () =>
+      resolveKnownCommitments(
+        effectiveContext,
+        localTransactions,
+        {
+          creditCards: localCards,
+          creditInvoices: localCreditInvoices,
+          debts: localDebts,
+          loans: localLoans,
+          financings: localFinancings,
+          subscriptions: localSubscriptions,
+        },
+        today
+      ),
+    [
+      effectiveContext,
+      localTransactions,
+      localCards,
+      localCreditInvoices,
+      localDebts,
+      localLoans,
+      localFinancings,
+      localSubscriptions,
+      today,
+    ]
   )
 
-  const homePriorityAlerts = useMemo(() => {
-    type HomePriorityAlert = {
-      id: string
-      kind: 'debt' | 'card' | 'transaction'
-      direction: 'receivable' | 'payable' | 'invoice'
-      title: string
-      subtitle: string
-      amount: number
-      severity: number
-      targetId: string
-    }
+  const canonicalOverdueCount = useMemo(
+    () =>
+      knownCommitments.entries.filter((e) => e.direction === 'expense' && e.overdue).length,
+    [knownCommitments]
+  )
 
-    const alerts: HomePriorityAlert[] = []
+  const futureObligationsTotal = useMemo(
+    () =>
+      knownCommitments.entries
+        .filter((e) => e.direction === 'expense' && e.date > todayIso)
+        .reduce((sum, e) => sum + e.amount, 0),
+    [knownCommitments, todayIso]
+  )
 
-    for (const debt of debtsList) {
-      const dueState = getDebtDueState(debt.due_date)
+  const inboxSummary = useMemo(
+    () =>
+      homeInboxSummary(
+        pendings.actionableCount,
+        pendings.reviewCount,
+        typeof pendingCount === 'number' ? pendingCount : 0,
+        {
+          overdueCount: canonicalOverdueCount,
+          openInvoiceTotal: pendings.faturas,
+          upcomingObligationsTotal: futureObligationsTotal,
+        }
+      ),
+    [
+      pendings.actionableCount,
+      pendings.reviewCount,
+      pendings.faturas,
+      pendingCount,
+      canonicalOverdueCount,
+      futureObligationsTotal,
+    ]
+  )
 
-      if (
-        !dueState.isOverdue &&
-        !dueState.isToday &&
-        !dueState.isNearDue
-      ) {
-        continue
-      }
-
-      const remaining = getDebtRemainingAmount(
-        safeNumber(debt.total_amount),
-        safeNumber(debt.paid_amount)
-      )
-
-      if (remaining <= 0) continue
-
-      const daysOverdue = Math.abs(
-        dueState.daysUntilDue || 0
-      )
-
-      const dueLabel = dueState.isToday
-        ? 'Vence hoje'
-        : dueState.isOverdue
-          ? `Atrasado há ${daysOverdue} dia${daysOverdue === 1 ? '' : 's'}`
-          : dueState.daysUntilDue === 1
-            ? 'Vence amanhã'
-            : `Vence em ${dueState.daysUntilDue} dias`
-
-      alerts.push({
-        id: `debt-${debt.id}`,
-        kind: 'debt',
-        direction: 'receivable',
-        title: debt.person_name || 'Valor a receber',
-        subtitle: `A receber · ${dueLabel}`,
-        amount: remaining,
-        severity: dueState.isOverdue
-          ? 0
-          : dueState.isToday
-            ? 1
-            : 2,
-        targetId: debt.id,
-      })
-    }
-
-    for (const tx of localTransactions) {
-      const direction = getPendingDirection(tx)
-
-      if (!direction) continue
-
-      if (
-        direction === 'receivable' &&
-        tx.debt_id
-      ) {
-        continue
-      }
-
-      const dueState = getDueDateState(tx.due_date || tx.date)
-
-      if (
-        !dueState.isOverdue &&
-        !dueState.isToday &&
-        !(
-          dueState.daysUntilDue !== null &&
-          dueState.daysUntilDue > 0 &&
-          dueState.daysUntilDue <= 3
-        )
-      ) {
-        continue
-      }
-
-      const daysOverdue = Math.abs(
-        dueState.daysUntilDue || 0
-      )
-
-      const dueLabel = dueState.isToday
-        ? 'Vence hoje'
-        : dueState.isOverdue
-          ? `Atrasado há ${daysOverdue} dia${daysOverdue === 1 ? '' : 's'}`
-          : dueState.daysUntilDue === 1
-            ? 'Vence amanhã'
-            : `Vence em ${dueState.daysUntilDue} dias`
-
-      alerts.push({
-        id: `transaction-${tx.id}`,
-        kind: 'transaction',
-        direction,
-        title:
-          tx.description ||
-          (direction === 'receivable'
-            ? 'Receita pendente'
-            : 'Despesa pendente'),
-        subtitle: `${getPendingLabel(tx)} · ${dueLabel}`,
-        amount: safeNumber(tx.amount),
-        severity: dueState.isOverdue
-          ? 0
-          : dueState.isToday
-            ? 1
-            : 2,
-        targetId: tx.id,
-      })
-    }
-
-    for (const card of cards) {
-      const amount = safeNumber(card.faturaAtual)
-
-      if (amount <= 0) continue
-
-      const days = getDaysUntilCardDue(
-        card.due_day,
-        today
-      )
-
-      if (days < 0 || days > 5) continue
-
-      alerts.push({
-        id: `card-${card.id}`,
-        kind: 'card',
-        direction: 'invoice',
-        title: card.name || 'Cartão',
-        subtitle:
-          days === 0
-            ? 'Fatura · Vence hoje'
-            : days === 1
-              ? 'Fatura · Vence amanhã'
-              : `Fatura · Vence em ${days} dias`,
-        amount,
-        severity:
-          days === 0
-            ? 1
-            : days <= 2
-              ? 2
-              : 3,
-        targetId: card.id,
-      })
-    }
-
-    return alerts.sort(
-      (a, b) =>
-        a.severity - b.severity ||
-        b.amount - a.amount
-    )
-  }, [debtsList, localTransactions, cards, today, getDaysUntilCardDue])
+  const homePriorityAlerts = useMemo(() => buildHomePriorityAlerts(
+    knownCommitments.entries,
+    { transactions: localTransactions, debts: debtsList, cards: localCards, invoices: localCreditInvoices,
+      loans: localLoans, financings: localFinancings },
+    today
+  ), [knownCommitments, localTransactions, debtsList, localCards, localCreditInvoices, localLoans, localFinancings, today])
 
   const visiblePriorityAlerts = useMemo(
     () =>
@@ -872,10 +789,17 @@ function HomeContent() {
   }, [localLoans])
 
   const notificationsMap = useMemo(() => {
+    const contextCardIds = new Set(localCards.map((c: any) => String(c.id)))
     return localNotifications
+      .filter((n: any) => {
+        if (n.context && n.context !== effectiveContext) return false
+        const cardId = n.card_id || n.cardId
+        if (cardId && !contextCardIds.has(String(cardId))) return false
+        return true
+      })
       .map((n: any) => ({ ...n, isRead: n.is_read || n.isRead, cardId: n.card_id || n.cardId }))
       .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-  }, [localNotifications])
+  }, [localNotifications, localCards, effectiveContext])
 
   const unreadNotifications = useMemo(() => notificationsMap.filter((n: any) => !isNotificationRead(n)).length, [notificationsMap])
   const criticalCount = useMemo(() => notificationsMap.filter((n: any) => n.severity === 'critical' && !isNotificationRead(n)).length, [notificationsMap])
@@ -887,8 +811,8 @@ function HomeContent() {
       const now = new Date()
 
       const realCards = localCards.map((card: any) => {
-        const invoice = getOpenCardInvoiceSnapshot(card, localTransactions, now)
-        return { ...card, faturaAtual: invoice.amount, billingCycle: invoice.billingCycle }
+        const cycle = getCardCycleFinancialSnapshot(card, localTransactions, localCreditInvoices, now)
+        return { ...card, faturaAtual: cycle.openAmount, billingCycle: cycle.billingCycle }
       })
 
       let addedNew = false
@@ -925,6 +849,7 @@ function HomeContent() {
         const notifData = {
           id: `invoice-soon-${card.id}-${dueKey}`,
           user_id: user.id,
+          context: effectiveContext,
           type: 'invoice_soon',
           title: `Fatura próxima: ${card.name}`,
           subtitle:
@@ -965,6 +890,8 @@ function HomeContent() {
   }, [
     localCards,
     localTransactions,
+    localCreditInvoices,
+    effectiveContext,
     user?.id,
     reloadNotifs
   ])
@@ -1026,10 +953,14 @@ function HomeContent() {
       vibrate(10)
       try {
         const result = await forceSync()
-        if (result.success && result.pendingCount === 0) {
-          // O próprio hook de sincronização já apresenta a confirmação.
+        const actionablePending = result.actionablePendingCount ?? result.pendingCount
+        const reviewPending = result.reviewRequiredCount ?? 0
+        if (result.success && actionablePending === 0) {
           hapticSuccess()
-        } else if (!result.success && result.pendingCount === 0) {
+          if (reviewPending > 0) {
+            showToast(`Dados financeiros confirmados · ${reviewPending} item(ns) de conversa aguardam revisão.`, 'info')
+          }
+        } else if (!result.success && actionablePending === 0) {
           showToast('Não foi possível confirmar a atualização. Seus dados locais foram preservados.', 'warning')
         }
       } catch (error) {
@@ -1084,8 +1015,6 @@ function HomeContent() {
       ),
     [accounts]
   )
-
-  const knownCommitments = useMemo(() => resolveKnownCommitments(effectiveContext, localTransactions, {creditCards:localCards, creditInvoices:localCreditInvoices, debts:localDebts, loans:localLoans, financings:localFinancings, subscriptions:localSubscriptions}, currentDate), [effectiveContext,localTransactions,localCards,localCreditInvoices,localDebts,localLoans,localFinancings,localSubscriptions,currentDate])
 
   const operationalCommitted = useMemo(() => knownCommitments.entries.filter(e => e.direction === 'expense' && e.date <= todayIso).reduce((sum,e) => sum + e.amount,0), [knownCommitments,todayIso])
 
@@ -1193,7 +1122,17 @@ function HomeContent() {
                   <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-300">
                     Saldo total
                   </span>
-                  {isOnline && (isBalanceReconciling || !balanceVerifiedAt) ? (
+                  {!balanceEvidence.reconciled ? <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">Saldo registrado · {balanceEvidence.ambiguous.length} pendência(s) com efeito de caixa ambíguo. Revise no Extrato antes de conciliar.</p> : hasSyncFailure ? (
+                    <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-rose-600 dark:text-rose-400">
+                      Falha na confirmação remota · saldo local ({pendingCount || 0} na fila)
+                    </p>
+                  ) : !pendingVerified ? (
+                    <p className="mt-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">Conferindo fila local…</p>
+                  ) : (typeof pendingCount === 'number' && pendingCount > 0) ? (
+                    <p className="mt-1 text-[10px] font-semibold normal-case tracking-normal text-amber-700 dark:text-amber-300">
+                      {Math.max(0,pendingCount-reviewRequiredCount)} aguardando confirmação{reviewRequiredCount > 0 ? ` · ${reviewRequiredCount} de conversa em revisão` : ''}
+                    </p>
+                  ) : isOnline && (isBalanceReconciling || !balanceVerifiedAt) ? (
                     <p className="mt-1 text-[10px] font-medium normal-case tracking-normal text-teal-600 dark:text-teal-400">
                       Atualizando saldo…
                     </p>
@@ -1203,7 +1142,7 @@ function HomeContent() {
                     </p>
                   ) : showBalanceUpdated ? (
                     <p className="mt-1 text-[10px] font-medium normal-case tracking-normal text-emerald-600 dark:text-emerald-400">
-                      Saldo atualizado
+                      Saldo confirmado
                     </p>
                   ) : null}
                 </div>
@@ -1585,14 +1524,18 @@ function HomeContent() {
                     {hasPriorities ? 'O que precisa de você' : 'Seu financeiro agora'}
                   </h3>
 
-                  {pendings.actionableCount > 0 && (
-                    <p className="mt-1 text-[10.5px] font-medium text-gray-400 dark:text-gray-500">
-                      {pendings.overdueCount > 0
-                        ? `${pendings.overdueCount} atrasada${pendings.overdueCount === 1 ? '' : 's'}`
-                        : 'Nada atrasado'}
+                  {(pendings.actionableCount > 0 || canonicalOverdueCount > 0 || futureObligationsTotal > 0) && (
+                    <p className="mt-1 text-[10.5px] font-medium text-gray-500 dark:text-gray-400">
+                      {canonicalOverdueCount > 0
+                        ? `${canonicalOverdueCount} vencida${canonicalOverdueCount === 1 ? '' : 's'}`
+                        : 'Sem atrasos hoje'}
 
                       {pendings.dueTodayCount > 0
                         ? ` • ${pendings.dueTodayCount} para hoje`
+                        : ''}
+
+                      {canonicalOverdueCount === 0 && pendings.dueTodayCount === 0 && futureObligationsTotal > 0
+                        ? ' • Compromissos futuros em aberto'
                         : ''}
                     </p>
                   )}
@@ -1602,7 +1545,7 @@ function HomeContent() {
                   <div role="status" aria-label={`${homePriorityAlerts.length} prioridades identificadas`} className="flex h-8 min-w-8 items-center justify-center rounded-full bg-orange-50 px-2 text-[11px] font-bold text-orange-500 dark:bg-orange-500/10 dark:text-orange-400">
                     {homePriorityAlerts.length}
                   </div>
-                ) : hasPendingItems ? (
+                ) : hasPendingItems || canonicalOverdueCount > 0 || futureObligationsTotal > 0 ? (
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-50 text-amber-500 dark:bg-amber-500/10 dark:text-amber-400">
                     <Clock size={15} />
                   </div>
@@ -1619,13 +1562,13 @@ function HomeContent() {
                   onClick={() => router.push('/accounts')}
                   aria-label={hideBalance
                     ? 'Ver contas. Valor operacional oculto'
-                    : `Ver contas. Disponível operacional: ${formatCurrency(operationalAvailable)}`}
+                    : `Ver contas. Disponível hoje: ${formatCurrency(operationalAvailable)}`}
                   className="min-w-0 rounded-[17px] bg-teal-50/70 p-3 text-left transition active:scale-[0.985] dark:bg-teal-500/10"
                 >
-                  <p className="text-[9px] font-black uppercase tracking-[0.1em] text-teal-700/70 dark:text-teal-400/70">
-                    Disponível operacional
+                  <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-teal-700/70 dark:text-teal-400/70">
+                    Disponível hoje
                   </p>
-                  <p className={`mt-1 break-words text-[clamp(0.82rem,3.5vw,0.94rem)] font-black leading-tight tabular-nums ${
+                  <p className={`mt-1 break-words text-[clamp(0.82rem,3.5vw,0.94rem)] font-bold leading-tight tabular-nums ${
                     operationalAvailable < 0
                       ? 'text-red-600 dark:text-red-400'
                       : 'text-teal-800 dark:text-teal-300'
@@ -1634,8 +1577,8 @@ function HomeContent() {
                   </p>
                   <p className="mt-1 text-[9.5px] leading-4 text-teal-700/60 dark:text-teal-400/60">
                     {operationalAvailable < 0
-                      ? 'Compromissos imediatos superam o saldo disponível'
-                      : 'Saldo menos compromissos imediatos'}
+                      ? 'Vencidos e de hoje superam o saldo'
+                      : 'Saldo menos vencidos e de hoje'}
                   </p>
                 </button>
 
@@ -1645,10 +1588,10 @@ function HomeContent() {
                   aria-label={inboxSummary.accessible}
                   className="min-w-0 rounded-[17px] bg-violet-50/70 p-3 text-left transition active:scale-[0.985] dark:bg-violet-500/10"
                 >
-                  <p className="text-[9px] font-black uppercase tracking-[0.1em] text-violet-700/70 dark:text-violet-400/70">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-violet-700/70 dark:text-violet-400/70">
                     Inbox financeira
                   </p>
-                  <p className="mt-1 truncate text-[15px] font-black text-violet-800 dark:text-violet-300">
+                  <p className="mt-1 break-words text-[13.5px] font-bold leading-tight text-violet-800 dark:text-violet-300">
                     {inboxSummary.title}
                   </p>
                   <p className="mt-1 text-[9.5px] leading-4 text-violet-700/60 dark:text-violet-400/60">
@@ -1679,26 +1622,33 @@ function HomeContent() {
                     className="space-y-2 rounded-xl bg-gray-50 px-3 py-3 text-xs dark:bg-slate-800/70"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-gray-500 dark:text-gray-400">Saldo das contas</span>
+                      <span className="text-gray-500 dark:text-gray-400">Saldo das contas (caixa)</span>
                       <strong className="tabular-nums text-gray-800 dark:text-gray-100">
                         {hideBalance ? '••••' : formatCurrency(totalAccountsBalance)}
                       </strong>
                     </div>
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-gray-500 dark:text-gray-400">Compromissos imediatos</span>
+                      <span className="text-gray-500 dark:text-gray-400">Compromissos vencidos e de hoje</span>
                       <strong className="tabular-nums text-gray-800 dark:text-gray-100">
                         {hideBalance ? '••••' : formatCurrency(operationalCommitted)}
                       </strong>
                     </div>
                     <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-2 dark:border-slate-700">
-                      <span className="font-bold text-gray-700 dark:text-gray-200">Disponível operacional</span>
+                      <span className="font-bold text-gray-700 dark:text-gray-200">Disponível operacional hoje</span>
                       <strong className="tabular-nums text-teal-700 dark:text-teal-300">
                         {hideBalance ? '••••' : formatCurrency(operationalAvailable)}
                       </strong>
                     </div>
+                    {futureObligationsTotal > 0 && (
+                      <div className="flex items-center justify-between gap-3 border-t border-dashed border-gray-200 pt-2 dark:border-slate-700">
+                        <span className="text-gray-500 dark:text-gray-400">Faturas e obrigações futuras</span>
+                        <strong className="tabular-nums text-amber-700 dark:text-amber-300">
+                          {hideBalance ? '••••' : formatCurrency(futureObligationsTotal)}
+                        </strong>
+                      </div>
+                    )}
                     <p className="leading-relaxed text-gray-500 dark:text-gray-400">
-                      Considera o saldo das contas e os compromissos imediatos identificados.
-                      Receitas previstas não aumentam o disponível antes de serem recebidas.
+                      Caixa vs. competência: compras no cartão entram na fatura do ciclo e só saem do disponível quando a fatura vence ou é paga. Receitas previstas não aumentam o disponível antes do recebimento.
                     </p>
                     <p
                       role="status"
@@ -1756,6 +1706,8 @@ function HomeContent() {
                             return
                           }
 
+                          if (alert.kind === 'loan') return goToLoan(alert.targetId)
+                          if (alert.kind === 'financing') return goToFinancing(alert.targetId)
                           goToCard(alert.targetId)
                         }}
                         className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-50 active:bg-gray-100 dark:hover:bg-slate-700/50 ${
@@ -1863,6 +1815,8 @@ function HomeContent() {
               )}
 
               {hasPendingItems && (
+                <div className="px-3 pb-2">
+                  <p className="px-2 pt-2 text-xs leading-relaxed text-gray-500 dark:text-gray-400">A pagar até hoje; a receber inclui dívidas abertas. Faturas: competência de {monthLabel}.</p>
                 <div
                   className={`grid grid-cols-3 gap-1 px-2 pb-2 pt-2 ${
                     hasPriorities
@@ -1875,11 +1829,11 @@ function HomeContent() {
                     onClick={() => router.push('/transactions?filter=pending&kind=payable')}
                     className="min-w-0 rounded-[16px] px-2 py-2.5 text-left transition-colors hover:bg-red-50/60 active:scale-[0.97] dark:hover:bg-red-500/5"
                   >
-                    <p className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-500 dark:text-gray-400">
-                      A pagar
+                    <p className="text-[11px] font-semibold leading-tight text-gray-500 dark:text-gray-400">
+                      A pagar até hoje
                     </p>
                     <p
-                      className={`mt-1 truncate text-[12px] font-bold ${
+                      className={`mt-1 break-words text-[12px] font-bold ${
                         safeNumber(pendings.toPay) > 0
                           ? 'text-red-500 dark:text-red-400'
                           : 'text-gray-300 dark:text-gray-600'
@@ -1894,11 +1848,11 @@ function HomeContent() {
                     onClick={() => router.push('/transactions?filter=pending&kind=receivable')}
                     className="min-w-0 rounded-[16px] px-2 py-2.5 text-left transition-colors hover:bg-emerald-50/60 active:scale-[0.97] dark:hover:bg-emerald-500/5"
                   >
-                    <p className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-500 dark:text-gray-400">
-                      A receber
+                    <p className="text-[11px] font-semibold leading-tight text-gray-500 dark:text-gray-400">
+                      A receber em aberto
                     </p>
                     <p
-                      className={`mt-1 truncate text-[12px] font-bold ${
+                      className={`mt-1 break-words text-[12px] font-bold ${
                         safeNumber(pendings.toReceive) > 0
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-gray-300 dark:text-gray-600'
@@ -1913,11 +1867,11 @@ function HomeContent() {
                     onClick={() => router.push('/cards')}
                     className="min-w-0 rounded-[16px] px-2 py-2.5 text-left transition-colors hover:bg-orange-50/60 active:scale-[0.97] dark:hover:bg-orange-500/5"
                   >
-                    <p className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-gray-500 dark:text-gray-400">
-                      Faturas
+                    <p className="text-[11px] font-semibold leading-tight text-gray-500 dark:text-gray-400">
+                      Faturas do mês
                     </p>
                     <p
-                      className={`mt-1 truncate text-[12px] font-bold ${
+                      className={`mt-1 break-words text-[12px] font-bold ${
                         safeNumber(pendings.faturas) > 0
                           ? 'text-orange-500 dark:text-orange-400'
                           : 'text-gray-300 dark:text-gray-600'
@@ -1927,14 +1881,39 @@ function HomeContent() {
                     </p>
                   </button>
                 </div>
+                </div>
               )}
 
               {!hasPriorities && !hasPendingItems && (
                 <div className="border-t border-gray-100 px-4 py-3 dark:border-slate-700/60">
-                  <div className="flex items-center gap-2 rounded-[16px] bg-emerald-50/60 px-3 py-3 dark:bg-emerald-500/5">
-                    <Check size={15} className="shrink-0 text-emerald-500" />
-                    <p className="text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                      Tudo em dia. Nenhuma prioridade financeira aberta.
+                  <div className={`flex items-center gap-2 rounded-[16px] px-3 py-3 ${
+                    canonicalOverdueCount > 0
+                      ? 'bg-orange-50/70 dark:bg-orange-500/10'
+                      : futureObligationsTotal > 0
+                        ? 'bg-amber-50/60 dark:bg-amber-500/10'
+                        : 'bg-emerald-50/60 dark:bg-emerald-500/5'
+                  }`}>
+                    {canonicalOverdueCount > 0 || futureObligationsTotal > 0 ? (
+                      <Clock size={15} className={`shrink-0 ${canonicalOverdueCount > 0 ? 'text-orange-500' : 'text-amber-500'}`} />
+                    ) : (
+                      <Check size={15} className="shrink-0 text-emerald-500" />
+                    )}
+                    <p className={`text-[12px] font-medium ${
+                      canonicalOverdueCount > 0
+                        ? 'text-orange-800 dark:text-orange-300'
+                        : futureObligationsTotal > 0
+                          ? 'text-amber-800 dark:text-amber-300'
+                          : 'text-emerald-700 dark:text-emerald-400'
+                    }`}>
+                      {canonicalOverdueCount > 0
+                        ? canonicalOverdueCount === 1
+                          ? 'Há 1 obrigação vencida neste contexto. Revise suas contas e faturas.'
+                          : `Há ${canonicalOverdueCount} obrigações vencidas neste contexto. Revise suas contas e faturas.`
+                        : typeof pendingCount === 'number' && pendingCount > 0
+                          ? `Sem prioridades vencendo. Há ${pendingCount} ${pendingCount === 1 ? 'registro local aguardando revisão ou confirmação' : 'registros locais aguardando revisão ou confirmação'}.`
+                          : futureObligationsTotal > 0
+                            ? 'Sem atrasos hoje, mas há faturas ou compromissos futuros em aberto.'
+                            : 'Tudo em dia. Nenhuma prioridade financeira aberta.'}
                     </p>
                   </div>
                 </div>
@@ -2269,7 +2248,7 @@ function HomeContent() {
                             {acc.name}
                           </p>
                           <p className="mt-0.5 text-[12px] font-medium text-gray-400 dark:text-gray-500">
-                            Saldo previsto
+                            Previsto com pendências até hoje
                           </p>
                         </div>
                       </div>
@@ -2390,6 +2369,7 @@ function HomeContent() {
               >
                 <h3 className="text-[15px] font-semibold text-gray-900 dark:text-gray-100">
                   Transações Recentes
+                  <span className="mt-0.5 block text-xs font-normal text-gray-500 dark:text-gray-400">{monthMovementView.length} movimentações no mês · até 4 recentes</span>
                 </h3>
                 <ChevronRight size={18} className="shrink-0 text-gray-400 dark:text-gray-500" />
               </button>
@@ -2405,7 +2385,8 @@ function HomeContent() {
                   </div>
                 ) : (
                   recentTransactions.map((tx: any, index: number) => {
-                    const isPending = tx.status === "pending";
+                    const isPending = getFinancialTransactionState(tx,{today:todayIso,paidInvoiceIds:new Set(localCreditInvoices.filter(i=>i.status==='paid').map(i=>i.id))}).pending;
+                    const isVirtualReserve = Boolean(tx.goal_id);
                     const IconComp = tx.type === "transfer" ? ArrowRightLeft : getDynamicIcon(tx.categories?.icon);
 
                     const attachmentIcon = getAttachmentIcon(tx.receipt_url);
@@ -2417,7 +2398,11 @@ function HomeContent() {
                     let amountPrefix = "";
                     let defaultName = "Transação";
 
-                    if (isIncome) {
+                    if (isVirtualReserve) {
+                      amountColorClass = "text-[#0F766E] dark:text-[#50C9A0]";
+                      amountPrefix = "";
+                      defaultName = "Reserva de meta";
+                    } else if (isIncome) {
                       amountColorClass = "text-emerald-600 dark:text-emerald-400";
                       amountPrefix = "+";
                       defaultName = "Receita";
@@ -2426,8 +2411,13 @@ function HomeContent() {
                       amountPrefix = "-";
                       defaultName = "Despesa";
                     } else if (isTransfer) {
-                      amountColorClass = "text-blue-500 dark:text-blue-400";
-                      amountPrefix = tx.description?.toLowerCase().includes("de") ? "+" : "-";
+                      const isIncoming =
+                        tx.transfer_direction === "in" ||
+                        (!tx.transfer_direction && /\b(entrada|recebida|de)\b/i.test(String(tx.description || "")));
+                      amountColorClass = isIncoming
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-sky-600 dark:text-sky-400";
+                      amountPrefix = isIncoming ? "+" : "-";
                       defaultName = "Transferência";
                     }
 
@@ -2436,7 +2426,7 @@ function HomeContent() {
                         key={tx.id}
                         onClick={() => goToTransaction(tx.id)}
                         className={`flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer transition-colors active:bg-gray-100 hover:bg-gray-50 dark:hover:bg-slate-700/50 ${
-                          isPending ? "bg-amber-50/50 dark:bg-amber-900/10" : ""
+                          isPending ? "bg-amber-50/50 dark:bg-amber-900/10" : isVirtualReserve ? "bg-[#0F766E]/[0.04] dark:bg-[#50C9A0]/[0.06]" : ""
                         } ${
                           index !== recentTransactions.length - 1 ? "border-b border-gray-100 dark:border-slate-700/50" : ""
                         }`}
@@ -2444,30 +2434,36 @@ function HomeContent() {
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <div className="flex h-10 w-10 items-center justify-center rounded-[12px] shrink-0"
                             style={{
-                              backgroundColor: tx.categories?.color ? `${tx.categories.color}15` : "#94a3b815",
-                              color: tx.categories?.color || "#64748b",
+                              backgroundColor: isVirtualReserve ? "rgba(15, 118, 110, 0.12)" : tx.categories?.color ? `${tx.categories.color}15` : "#94a3b815",
+                              color: isVirtualReserve ? "#0F766E" : tx.categories?.color || "#64748b",
                             }}
                           >
                             <IconComp size={18} />
                           </div>
 
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <p className="truncate text-[14px] font-semibold text-gray-900 dark:text-gray-100">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="min-w-0 break-words text-[14px] font-semibold text-gray-900 dark:text-gray-100">
                                 {tx.description || tx.categories?.name || defaultName}
                               </p>
+                              {isPending && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">Pendente</span>}
+                              {isVirtualReserve && (
+                                <span className="shrink-0 rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[#0F766E] dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]">
+                                  Reserva
+                                </span>
+                              )}
                               {attachmentIcon && <span className="shrink-0">{attachmentIcon}</span>}
                             </div>
 
-                            <p className="mt-0.5 truncate text-[12px] font-medium text-gray-400 dark:text-gray-500">
+                            <p className="mt-0.5 break-words text-[12px] font-medium text-gray-400 dark:text-gray-500">
                               {safeFormatDate(tx.date, "dd 'de' MMM")} •{" "}
-                              {tx.categories?.name || "Geral"}
+                              {isVirtualReserve ? "Reserva virtual" : tx.categories?.name || "Geral"}
                             </p>
                           </div>
                         </div>
 
-                        <p className={`shrink-0 whitespace-nowrap text-[15px] font-bold ${amountColorClass}`}>
-                          {amountPrefix} {hideBalance ? "••••" : formatCurrency(safeNumber(tx.amount))}
+                        <p className={`max-w-[46%] break-words text-right text-[15px] font-bold tabular-nums ${amountColorClass}`}>
+                          {amountPrefix}{amountPrefix ? " " : ""}{hideBalance ? "••••" : formatCurrency(safeNumber(tx.amount))}
                         </p>
                       </div>
                     );
@@ -2487,7 +2483,7 @@ function HomeContent() {
   }
 
   return (
-    <div ref={containerRef} className="relative mx-auto min-h-[100dvh] w-full max-w-2xl bg-gray-50 px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-3 font-sans transition-colors duration-300 sm:px-4 dark:bg-slate-900">
+    <div ref={containerRef} className="relative mx-auto min-h-[100dvh] w-full max-w-2xl bg-[#F7F6F2] px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-3 font-sans transition-colors duration-300 sm:px-4 dark:bg-[#0E151B]">
       {undoToast && (
         <UndoToast
           message={undoToast.message}
@@ -2552,16 +2548,16 @@ function HomeContent() {
         )}
       </header>
 
-      <section aria-label="DFL Comando financeiro" className="mb-3.5">
+      <section aria-label="Certim financeiro" className="mb-3.5">
         <ContextualCommandBar scope="home" />
       </section>
 
       <div className="mb-2.5 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase tracking-[0.12em] text-teal-700 dark:text-teal-400">
-            {isCurrentMonth ? 'Seu financeiro, agora' : 'Seu financeiro, no período'}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-700 dark:text-[#50C9A0]">
+            {isCurrentMonth ? 'Pulso do mês' : 'Resumo do período'}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#9DB4CA]">
             {isCurrentMonth ? 'Primeiro as decisões, depois os detalhes.' : 'Histórico completo durante a navegação mensal.'}
           </p>
         </div>
@@ -2577,7 +2573,7 @@ function HomeContent() {
         hideValues={hideBalance}
         userId={user?.id ?? null}
         context={effectiveContext}
-        transactions={localTransactions}
+        transactions={homeChangeRows}
         isDataReady={!isDataLoading}
         upcomingAlerts={homePriorityAlerts.filter(item => item.severity >= 2).length}
         isOnline={!!isOnline}
@@ -2690,7 +2686,7 @@ function HomeContent() {
 export default function HomePage() {
   const [isClient, setIsClient] = useState(false)
   useEffect(() => setIsClient(true), [])
-  if (!isClient) return <div className="min-h-screen bg-gray-50 dark:bg-slate-900" />
+  if (!isClient) return <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B]" />
   return (
     <HomeContent />
   )

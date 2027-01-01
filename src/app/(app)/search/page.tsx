@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '@/lib/db'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
@@ -45,12 +47,20 @@ import { resolveFinancialNavigationIntent } from '@/lib/financialNavigationInten
 import { financialSearchRequestKey, financialSearchPhase } from '@/lib/financialSearchContinuity'
 import FinancialCommandHub from '@/components/FinancialCommandHub'
 import { isFinancialCommandOnlyQuery } from '@/lib/financialCommandOnly'
-import { interpretFinancialReadOnlyQuestion } from '@/lib/financialReadOnlyQuestions'
+import { detectExplicitCertimContext, detectLocalFinancialIntentGuard, interpretFinancialReadOnlyQuestion, replayCertimContinuation } from '@/lib/financialReadOnlyQuestions'
 import { interpretFinancialQuestion360 } from '@/lib/financialQuestion360'
 import { interpretScopedFinancialQuestion } from '@/lib/financialScopedQuestions'
 import FinancialScopedAnswer from '@/components/FinancialScopedAnswer'
 import FinancialQuestion360Answer from '@/components/FinancialQuestion360Answer'
+import {
+  initialCertimMemory,
+  rememberCertimTurn,
+  resolveCertimFollowUp,
+  resolveCertimNavigationIntent,
+  type CertimConversationMemory,
+} from '@/lib/certimConversation'
 import FinancialReadOnlyAnswer from '@/components/FinancialReadOnlyAnswer'
+import { HmlEnvironmentBadge } from '@/components/HmlEnvironmentBadge'
 import { stageAssistantQuestionHandoff } from '@/lib/assistantChatHandoff'
 import { resolveFinancialHelp } from '@/lib/financialCommandHelp'
 import FinancialCommandHelp from '@/components/FinancialCommandHelp'
@@ -209,7 +219,7 @@ function SearchCommandRow({
         <Icon size={18} />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-extrabold text-slate-800 dark:text-slate-100">
+        <p className="truncate text-[13px] font-semibold text-slate-800 dark:text-slate-100">
           {command.title}
         </p>
         <p className="mt-0.5 truncate text-[10.5px] font-medium text-slate-400">
@@ -298,13 +308,13 @@ function SearchResultRow({
 
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 truncate text-[14px] font-extrabold tracking-[-0.01em] text-slate-900 dark:text-slate-50">
+          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-50">
             {item.title}
           </p>
 
           {typeof item.amount === 'number' && (
             <span
-              className={`shrink-0 text-[13px] font-black tabular-nums tracking-[-0.02em] ${amountClass}`}
+              className={`shrink-0 text-[13px] font-bold tabular-nums tracking-[-0.02em] ${amountClass}`}
             >
               {amountPrefix}
               {money.format(Math.abs(item.amount))}
@@ -356,7 +366,7 @@ function SearchResultRow({
 export default function Page() {
   const router = useRouter()
   const { user } = useAuth()
-  const { effectiveContext: context } = useContext_()
+  const { effectiveContext: context, setContext, appMode } = useContext_()
   const { vibrate } = useHapticFeedback()
 
   const [query, setQuery] = useState('')
@@ -439,30 +449,105 @@ export default function Page() {
   }
 
   const trimmedQuery = query.trim()
-  const requestKey = financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', trimmedQuery, searchAttempt)
+  const certimMemoryRef = useRef<CertimConversationMemory>(initialCertimMemory(context as 'dfl' | 'personal'))
+  const ownerScope = `${user?.id || ''}:${context}`
+  const memoryScope = useRef(ownerScope)
+  if (memoryScope.current !== ownerScope) {
+    memoryScope.current = ownerScope
+    certimMemoryRef.current = initialCertimMemory(context as 'dfl' | 'personal')
+  }
+  const followUp = useMemo(
+    () => trimmedQuery && memoryScope.current === ownerScope ? resolveCertimFollowUp(certimMemoryRef.current, trimmedQuery, context as 'dfl' | 'personal') : null,
+    [trimmedQuery, context, ownerScope]
+  )
+  const previousLocalQuery = useRef<{scope:string; query:string}>({scope:ownerScope,query:''})
+  const querySeqRef = useRef<{key:string; seq:number}>({key:'',seq:0})
+  const rawQueryIdentityKey = `${ownerScope}|${trimmedQuery}|${searchAttempt}`
+  if (querySeqRef.current.key !== rawQueryIdentityKey) {
+    querySeqRef.current = { key: rawQueryIdentityKey, seq: querySeqRef.current.seq + 1 }
+  }
+  const queryId = `${ownerScope}:${searchAttempt}:${querySeqRef.current.seq}`
+  const activeQueryIdRef = useRef(queryId)
+  activeQueryIdRef.current = queryId
+  const names=useLiveQuery(async()=>{if(!user?.id)return {scope:ownerScope,categories:[] as any[],entities:[] as any[]};const [cats,accounts,cards]=await Promise.all([db.categories.where('[user_id+context]').equals([user.id,context]).toArray(),db.accounts.where('[user_id+context]').equals([user.id,context]).toArray(),db.credit_cards.where('[user_id+context]').equals([user.id,context]).toArray()]);return {scope:ownerScope,categories:cats,entities:[...cats,...accounts.filter(a=>!a.is_archived),...cards]}},[ownerScope])
+  const scopedEntities = useMemo(() => (names?.scope===ownerScope ? names.entities : []), [names, ownerScope])
+  const scopedCategories = useMemo(() => (names?.scope===ownerScope ? names.categories : []), [names, ownerScope])
+  const explicitRequestedContext = useMemo(
+    () => (trimmedQuery ? detectExplicitCertimContext(trimmedQuery, scopedEntities) : null),
+    [trimmedQuery, scopedEntities]
+  )
+  const blockedCrossContext = Boolean(
+    explicitRequestedContext === 'both' || (explicitRequestedContext && explicitRequestedContext !== context)
+  )
+  const queryRefKey = `${queryId}|${trimmedQuery}|${context}|${searchAttempt}`
+  const queryRef = useMemo(() => new Date(queryRefKey.length >= 0 ? Date.now() : 0), [queryRefKey])
+  const expanded = useMemo(() => blockedCrossContext ? trimmedQuery : replayCertimContinuation(trimmedQuery, previousLocalQuery.current.scope === ownerScope && previousLocalQuery.current.query ? [previousLocalQuery.current.query] : [], queryRef, scopedEntities), [trimmedQuery,ownerScope,scopedEntities,blockedCrossContext,queryRef])
+  const effectiveQuery = blockedCrossContext
+    ? trimmedQuery
+    : followUp?.targetContext && followUp.targetContext !== context
+      ? `${followUp.rewrittenQuery} em ${followUp.targetContext === 'dfl' ? 'empresa' : 'pessoal'}`
+      : expanded !== trimmedQuery ? expanded : followUp ? followUp.rewrittenQuery : trimmedQuery
+  const requestKey = financialSearchRequestKey(user?.id, context as 'dfl' | 'personal', effectiveQuery, searchAttempt)
   const searchPhase = financialSearchPhase(requestKey, resolvedSearchKey, failedSearchKey, loading)
   const smartDraft = useMemo(() => interpretFinancialInput(trimmedQuery), [trimmedQuery])
   const navigationIntent = useMemo(() => resolveFinancialNavigationIntent(trimmedQuery), [trimmedQuery])
+  const certimNavIntent = useMemo(
+    () => smartDraft || navigationIntent || !trimmedQuery ? null : resolveCertimNavigationIntent(trimmedQuery),
+    [smartDraft, navigationIntent, trimmedQuery]
+  )
+  const localCompoundIntent = useMemo(() => {
+    if (smartDraft || navigationIntent || !effectiveQuery) return false
+    if (blockedCrossContext) return true
+    const intent = detectLocalFinancialIntentGuard(effectiveQuery, scopedCategories)
+    const normalized = effectiveQuery.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    return intent.topics.length > 0 || /\b(?:autoridade financeira|fonte dos valores|origem dos valores|criterio financeiro|o que (?:voce|certim) (?:faz|pode|consegue)|legad[oa]s?|status\s+completed|completed|sem\s+categorias?|nao\s+categorizad[oa]s?)\b/.test(normalized)
+  }, [effectiveQuery, smartDraft, navigationIntent, blockedCrossContext, scopedCategories])
   // R433: entidades nomeadas e janelas especificas sem consultar IA.
-  const scopedIntent = useMemo(() => smartDraft || navigationIntent || !trimmedQuery ? null
-    : interpretScopedFinancialQuestion(trimmedQuery), [trimmedQuery, smartDraft, navigationIntent])
+  const scopedIntent = useMemo(() => smartDraft || navigationIntent || localCompoundIntent || !effectiveQuery ? null
+    : interpretScopedFinancialQuestion(effectiveQuery, queryRef), [effectiveQuery, smartDraft, navigationIntent, localCompoundIntent, queryRef])
   // R430: consultas mensais simples mantidas, R433 evita confundir conta com categoria.
-  const readOnlyIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || !trimmedQuery ? null
-    : interpretFinancialReadOnlyQuestion(trimmedQuery), [trimmedQuery, smartDraft, navigationIntent, scopedIntent])
+  const readOnlyIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || localCompoundIntent || !effectiveQuery ? null
+    : interpretFinancialReadOnlyQuestion(effectiveQuery, queryRef), [effectiveQuery, smartDraft, navigationIntent, scopedIntent, localCompoundIntent, queryRef])
 
   // R432: consultas financeiras verificaveis sem competir com o Gemini.
   // O motor R430 tem prioridade; consultas abertas nunca produzem totais presumidos.
-  const question360 = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || !trimmedQuery
-    ? null : interpretFinancialQuestion360(trimmedQuery),
-    [trimmedQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent])
+  const question360 = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || localCompoundIntent || !effectiveQuery
+    ? null : interpretFinancialQuestion360(effectiveQuery, queryRef),
+    [effectiveQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent, localCompoundIntent, queryRef])
+
+  const certimContextRef = useRef(context as 'dfl' | 'personal')
+  useEffect(() => {
+    if (certimContextRef.current !== (context as 'dfl' | 'personal')) {
+      certimContextRef.current = context as 'dfl' | 'personal'
+      certimMemoryRef.current = initialCertimMemory(context as 'dfl' | 'personal')
+      previousLocalQuery.current = { scope: ownerScope, query: '' }
+    }
+  }, [context, ownerScope])
+
+  const handleLocalQueryResolved = useCallback((resolvedQueryId: string, accepted: boolean) => {
+    if (resolvedQueryId !== activeQueryIdRef.current || !accepted || blockedCrossContext) return
+    if (followUp?.targetContext && followUp.targetContext !== context) return
+    previousLocalQuery.current = { scope: ownerScope, query: effectiveQuery }
+    certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')
+  }, [blockedCrossContext, followUp?.targetContext, context, ownerScope, effectiveQuery])
+
+  useEffect(() => {
+    if (blockedCrossContext || !(scopedIntent || question360) || (followUp?.targetContext && followUp.targetContext !== context)) return
+    const timer = setTimeout(() => {
+      if (activeQueryIdRef.current !== queryId) return
+      previousLocalQuery.current = {scope:ownerScope,query:effectiveQuery}
+      certimMemoryRef.current = rememberCertimTurn(certimMemoryRef.current, effectiveQuery, context as 'dfl' | 'personal')
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [blockedCrossContext, scopedIntent, question360, effectiveQuery, context, ownerScope, followUp?.targetContext, queryId])
 
   const extendedCommands = useMemo(() => navigationIntent || !trimmedQuery
     ? [] : resolveExtendedFinancialCommands(trimmedQuery), [trimmedQuery, navigationIntent])
   // R434: complementa apenas pedidos explicitos de cadastro nao reconhecidos pela R429.
   // Nenhum dado nomeado na frase e transferido silenciosamente ao formulario.
-  const demoIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || question360 || !trimmedQuery || extendedCommands.length
+  const demoIntent = useMemo(() => smartDraft || navigationIntent || scopedIntent || readOnlyIntent || question360 || localCompoundIntent || !trimmedQuery || extendedCommands.length
     ? null : resolveFinancialDemoIntent(trimmedQuery),
-    [trimmedQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent, question360, extendedCommands])
+    [trimmedQuery, smartDraft, navigationIntent, scopedIntent, readOnlyIntent, question360, localCompoundIntent, extendedCommands])
   const commands = useMemo(() => navigationIntent || !trimmedQuery ? []
     : [...extendedCommands, ...(demoIntent ? [demoIntent] : []), ...resolveFinancialCommands(trimmedQuery)].slice(0, 3),
     [trimmedQuery, navigationIntent, extendedCommands, demoIntent])
@@ -471,9 +556,9 @@ export default function Page() {
   const commandOnly = useMemo(() =>
     isFinancialCommandOnlyQuery(trimmedQuery, commands.map(command => command.id)) || extendedCommands.length > 0 || !!demoIntent,
     [trimmedQuery, commands, extendedCommands, demoIntent])
-  const helpIntent = useMemo(() => smartDraft || navigationIntent || commandOnly || scopedIntent || readOnlyIntent || question360
+  const helpIntent = useMemo(() => smartDraft || navigationIntent || commandOnly || scopedIntent || readOnlyIntent || question360 || localCompoundIntent
     ? null : resolveFinancialHelp(trimmedQuery),
-    [trimmedQuery, smartDraft, navigationIntent, commandOnly, scopedIntent, readOnlyIntent, question360])
+    [trimmedQuery, smartDraft, navigationIntent, commandOnly, scopedIntent, readOnlyIntent, question360, localCompoundIntent])
   const recoveryActions = useMemo(() => suggestFinancialRecovery(trimmedQuery, hubScope), [trimmedQuery, hubScope])
 
   const visibleItems = useMemo(() => {
@@ -495,9 +580,9 @@ export default function Page() {
   // Nada é sugerido enquanto o teclado estiver ativo ou durante edição de lançamentos.
   const resultGuidance = useMemo(() => {
     if (searchPhase !== 'ready' || loading || smartDraft || navigationIntent || !trimmedQuery || inputFocused) return null
-    if (helpIntent || question360 || scopedIntent) return null
+    if (helpIntent || question360 || scopedIntent || localCompoundIntent) return null
     return buildFinancialResultGuidance(items, resultFacets, preferredFinancialSearchKind(trimmedQuery), activeFilters)
-  }, [searchPhase, loading, smartDraft, navigationIntent, helpIntent, question360, scopedIntent, trimmedQuery, inputFocused, items, resultFacets, activeFilters])
+  }, [searchPhase, loading, smartDraft, navigationIntent, helpIntent, question360, scopedIntent, localCompoundIntent, trimmedQuery, inputFocused, items, resultFacets, activeFilters])
 
   // Ao trocar usuario/contexto, filtros anteriores nao devem causar lista vazia enganosa.
   useEffect(() => { setActiveFilters([]) }, [user?.id, context])
@@ -538,6 +623,9 @@ export default function Page() {
       setLoading(false)
       setSearchError(false)
       return
+    }
+    if (localCompoundIntent) {
+      setItems([]); setResolvedQuery(''); setResolvedSearchKey(''); setFailedSearchKey(''); setLoading(false); setSearchError(false); return
     }
     if (question360) {
       // R432: cada pergunta usa somente as tabelas necessarias no contexto atual.
@@ -599,7 +687,7 @@ export default function Page() {
       clearTimeout(timer)
     }
   // R428 baseline dependency tail: navigationIntent, commandOnly])
-  }, [trimmedQuery, user?.id, context, searchAttempt, requestKey, smartDraft, navigationIntent, commandOnly, readOnlyIntent, helpIntent, question360, scopedIntent])
+  }, [trimmedQuery, user?.id, context, searchAttempt, requestKey, smartDraft, navigationIntent, commandOnly, readOnlyIntent, helpIntent, question360, scopedIntent, localCompoundIntent])
 
   const openResult = (item: GlobalSearchResult) => {
     vibrate([10])
@@ -668,6 +756,9 @@ export default function Page() {
   return (
     <div className="app-premium-page flex flex-col px-4 pb-5 pt-3">
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col">
+        <div className="mb-1 flex w-full empty:hidden">
+          <HmlEnvironmentBadge className="px-2 py-0.5 text-[10px]" />
+        </div>
         <header className="app-premium-header mb-5">
           <button
             type="button"
@@ -691,7 +782,7 @@ export default function Page() {
           </div>
         </header>
 
-        <div className="sticky top-0 z-20 -mx-1 bg-slate-50/95 px-1 pb-3 backdrop-blur-xl dark:bg-slate-950/95">
+        <div className="sticky top-0 z-20 -mx-1 bg-[#F7F6F2]/95 px-1 pb-3 backdrop-blur-xl dark:bg-[#0E151B]/95">
           <div className="app-premium-search dfl-command-search">
             {loading ? (
               <LoaderCircle
@@ -763,7 +854,7 @@ export default function Page() {
             >
               <SlidersHorizontal size={16} />
               {activeFilters.length > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-slate-950 px-1 text-[9px] font-black text-white dark:border-slate-900 dark:bg-white dark:text-slate-950">
+                <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-slate-950 px-1 text-[9px] font-bold text-white dark:border-slate-900 dark:bg-white dark:text-slate-950">
                   {activeFilters.length}
                 </span>
               )}
@@ -775,7 +866,7 @@ export default function Page() {
               <button
                 type="button"
                 onClick={() => setFiltersOpen(true)}
-                className="shrink-0 rounded-full bg-teal-50 px-3 py-1.5 text-[11px] font-extrabold text-teal-700 active:scale-[0.98] dark:bg-teal-950/40 dark:text-teal-300"
+                className="shrink-0 rounded-full bg-teal-50 px-3 py-1.5 text-[11px] font-semibold text-teal-700 active:scale-[0.98] dark:bg-teal-950/40 dark:text-teal-300"
               >
                 {activeFilterLabels.length === 1
                   ? activeFilterLabels[0]
@@ -801,7 +892,7 @@ export default function Page() {
         {!smartDraft && navigationIntent && (
           <section aria-label="Navegacao financeira reconhecida" className="mb-4 rounded-[22px] border border-amber-400/25 bg-white p-3.5 shadow-sm dark:border-amber-400/20 dark:bg-slate-900/90">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <span className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Comando de navegação entendido</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-700 dark:text-amber-300">Comando de navegação entendido</span>
               <span className="text-[10px] font-semibold text-slate-400">Sem alterações financeiras</span>
             </div>
             <p className="text-[13px] leading-5 text-slate-500 dark:text-slate-400">{navigationIntent.description}</p>
@@ -812,22 +903,68 @@ export default function Page() {
           </section>
         )}
 
+        {!smartDraft && !navigationIntent && certimNavIntent && (
+          <section aria-label="Atalho de navegação do Certim" className="mb-4 rounded-[22px] border border-emerald-500/25 bg-white p-3.5 shadow-sm dark:border-[#50C9A0]/25 dark:bg-[#131C24]">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 dark:text-[#50C9A0]">Certim · Navegação rápida</span>
+              <span className="text-[10px] font-medium text-slate-400">Sem alterações financeiras</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                vibrate([8])
+                rememberKnownHubRoute(user?.id ?? null, context, certimNavIntent.href)
+                router.push(certimNavIntent.href)
+              }}
+              className="flex min-h-11 w-full items-center justify-between rounded-[15px] bg-[#0F766E] px-3.5 py-2 text-left text-[13px] font-semibold text-white shadow-sm transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#50C9A0] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+            >
+              <span>{certimNavIntent.label}</span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </section>
+        )}
+
+        {!smartDraft && followUp?.targetContext && followUp.targetContext !== context && appMode !== 'personal_only' && (
+          <section aria-label="Troca de contexto sugerida pelo Certim" className="mb-4 rounded-[22px] border border-emerald-500/25 bg-white p-3.5 shadow-sm dark:border-[#50C9A0]/25 dark:bg-[#131C24]">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-700 dark:text-[#50C9A0]">Certim · Continuidade de contexto</span>
+              <span className="text-[10px] font-medium text-slate-400">{followUp.targetContext === 'dfl' ? 'Empresa' : 'Pessoal'}</span>
+            </div>
+            <p className="text-[13px] leading-5 text-slate-600 dark:text-slate-300">{followUp.reason}</p>
+            <button
+              type="button"
+              onClick={() => {
+                vibrate([8])
+                certimMemoryRef.current = followUp.memory
+                setContext(followUp.targetContext!)
+                setQuery(followUp.rewrittenQuery)
+              }}
+              className="mt-3 flex min-h-11 w-full items-center justify-between rounded-[15px] bg-[#0F766E] px-3.5 py-2 text-left text-[13px] font-semibold text-white shadow-sm transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#50C9A0] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+            >
+              <span>
+                Alternar para {followUp.targetContext === 'dfl' ? 'Empresa' : 'Pessoal'} e ver &ldquo;{followUp.rewrittenQuery}&rdquo;
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </section>
+        )}
+
         {smartDraft && (
           <section aria-label="Previa de lancamento inteligente" className="mb-4 rounded-[23px] border border-teal-500/25 bg-white p-4 shadow-sm dark:bg-slate-800/90">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-teal-700 dark:text-teal-300">
+              <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
                 <CircleDollarSign size={15} /> Lancamento entendido
               </span>
               <span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">Nao salvo</span>
             </div>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-[15px] font-extrabold text-slate-900 dark:text-slate-100">{smartDraft.description}</p>
+                <p className="truncate text-[15px] font-semibold text-slate-900 dark:text-slate-100">{smartDraft.description}</p>
                 <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {smartDraft.type === 'income' ? 'Receita' : 'Despesa'} • {smartDraft.paid ? 'Realizada' : 'Pendente'} • {formatDate(smartDraft.date)}
                 </p>
               </div>
-              <span className={`shrink-0 text-[17px] font-black tabular-nums ${smartDraft.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+              <span className={`shrink-0 text-[17px] font-bold tabular-nums ${smartDraft.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                 {money.format(smartDraft.amount)}
               </span>
             </div>
@@ -839,7 +976,7 @@ export default function Page() {
             <button
               type="button"
               onClick={() => { vibrate([10]); router.push(smartDraftUrl(smartDraft)) }}
-              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[15px] bg-teal-700 px-4 text-[12px] font-extrabold text-white transition active:scale-[0.98] dark:bg-teal-600"
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[15px] bg-teal-700 px-4 text-[12px] font-semibold text-white transition active:scale-[0.98] dark:bg-teal-600"
             >
               Revisar no cadastro completo <ChevronRight size={16} />
             </button>
@@ -847,7 +984,7 @@ export default function Page() {
         )}
 
         <div className="sr-only" aria-live="polite" aria-atomic="true">
-          {scopedIntent ? 'Consulta financeira combinada disponível' : question360 ? 'Consulta financeira local disponível' : navigationIntent ? 'Comando de navegação disponível'
+          {localCompoundIntent || scopedIntent ? 'Consulta financeira combinada disponível' : question360 ? 'Consulta financeira local disponível' : navigationIntent ? 'Comando de navegação disponível'
             : commandOnly ? 'Ação pronta para abrir após confirmação'
             : searchPhase === 'loading' && trimmedQuery.length >= 2 && !smartDraft ? 'Buscando'
             : searchPhase === 'error' ? 'A busca falhou'
@@ -869,7 +1006,7 @@ export default function Page() {
         {!trimmedQuery && (
           <section aria-label="Ideias para experimentar" className="mb-4 rounded-[23px] border border-teal-500/15 bg-white/90 p-3.5 shadow-[0_8px_28px_rgba(13,148,136,0.06)] dark:border-teal-400/15 dark:bg-slate-900/90">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-[11px] font-extrabold text-slate-800 dark:text-slate-200">Experimente um comando de verdade</p>
+              <p className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">Experimente um comando de verdade</p>
               <button type="button" onClick={() => { vibrate([4]); setStarterOffset(value => (value + 3) % 12) }}
                 className="min-h-8 rounded-lg px-2 text-[10px] font-bold text-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:text-teal-300">
                 Outras ideias
@@ -890,7 +1027,7 @@ export default function Page() {
         {commands.length > 0 && (
           <section className="mt-1 mb-4">
             <div className="mb-2 flex items-center justify-between px-1">
-              <p className="text-[10px] font-black uppercase tracking-[0.12em] text-teal-600 dark:text-teal-400">
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-teal-600 dark:text-teal-400">
                 {trimmedQuery ? 'Ações entendidas' : 'Ações rápidas'}
               </p>
               <p className="text-[9.5px] font-semibold text-slate-400">
@@ -919,9 +1056,15 @@ export default function Page() {
         )}
 
         {readOnlyIntent && !smartDraft && !navigationIntent && !commandOnly && (
-          <FinancialReadOnlyAnswer question={readOnlyIntent} userId={user?.id ?? null}
-            context={context as 'dfl' | 'personal'} onTalk={continueWithGemini}
+          <FinancialReadOnlyAnswer key={queryId} queryId={queryId} question={readOnlyIntent} query={effectiveQuery} userId={user?.id ?? null}
+            context={context as 'dfl' | 'personal'} reference={queryRef} onResolved={handleLocalQueryResolved} onTalk={continueWithGemini}
             onView={() => { vibrate([6]); router.push(`/transactions?month=${readOnlyIntent.month}&filter=${readOnlyIntent.kind === 'income' ? 'income' : readOnlyIntent.kind === 'flow' ? 'all' : 'expense'}`) }} />
+        )}
+
+        {localCompoundIntent && !smartDraft && !navigationIntent && !commandOnly && (
+          <FinancialReadOnlyAnswer key={queryId} queryId={queryId} question={null} query={effectiveQuery} userId={user?.id ?? null}
+            context={context as 'dfl' | 'personal'} reference={queryRef} onResolved={handleLocalQueryResolved} onTalk={continueWithGemini}
+            onView={() => { vibrate([6]); router.push('/transactions') }} />
         )}
 
         {question360 && !smartDraft && !navigationIntent && !commandOnly && (
@@ -960,12 +1103,12 @@ export default function Page() {
           </section>
         )}
 
-        {scopedIntent ? null : helpIntent || readOnlyIntent || question360 ? null : smartDraft || navigationIntent || commandOnly || !trimmedQuery ? null : trimmedQuery.length < 2 ? (
+        {scopedIntent ? null : helpIntent || readOnlyIntent || question360 || localCompoundIntent ? null : smartDraft || navigationIntent || commandOnly || !trimmedQuery ? null : trimmedQuery.length < 2 ? (
           <div className="mt-10 flex flex-col items-center px-7 text-center">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-[20px] bg-teal-50 text-teal-600 dark:bg-teal-950/40 dark:text-teal-400">
               <Search size={24} />
             </div>
-            <p className="text-[15px] font-extrabold text-slate-800 dark:text-slate-200">
+            <p className="text-[15px] font-semibold text-slate-800 dark:text-slate-200">
               Seu Command Center financeiro
             </p>
             <p className="mt-1.5 max-w-xs text-[12px] leading-5 text-slate-500 dark:text-slate-500">
@@ -978,7 +1121,7 @@ export default function Page() {
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-[20px] bg-amber-500/10 text-amber-500">
               <Search size={24} />
             </div>
-            <p className="text-[15px] font-extrabold text-slate-800 dark:text-slate-200">
+            <p className="text-[15px] font-semibold text-slate-800 dark:text-slate-200">
               A busca não respondeu
             </p>
             <p className="mt-1.5 text-[12px] text-slate-500">
@@ -987,7 +1130,7 @@ export default function Page() {
             <button
               type="button"
               onClick={() => setSearchAttempt((current) => current + 1)}
-              className="mt-4 rounded-full bg-teal-600 px-5 py-2.5 text-[12px] font-extrabold text-white active:scale-95"
+              className="mt-4 rounded-full bg-teal-600 px-5 py-2.5 text-[12px] font-semibold text-white active:scale-95"
             >
               Tentar novamente
             </button>
@@ -1004,13 +1147,13 @@ export default function Page() {
                 <Search size={20} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <h2 className="text-[14px] font-extrabold text-slate-900 dark:text-slate-100">
+                <h2 className="text-[14px] font-semibold text-slate-900 dark:text-slate-100">
                   {items.length > 0 && activeFilters.length > 0 ? 'Vamos ajustar os filtros' : 'Não encontrei registros para esta frase'}
                 </h2>
                 <p className="mt-1 text-[11.5px] leading-[1.6] text-slate-500 dark:text-slate-400">
                   {items.length > 0 && activeFilters.length > 0
                     ? 'Existem resultados na consulta, mas nenhum com os filtros atuais.'
-                    : `A pesquisa por “${trimmedQuery}” não retornou registros locais. Experimente um cadastro como “novo cartão”, escolha uma área abaixo ou continue com o Gemini.`}
+                    : `A pesquisa por “${trimmedQuery}” não retornou registros locais. Experimente um cadastro como “novo cartão”, escolha uma área abaixo ou continue no Certim.`}
                 </p>
               </div>
             </div>
@@ -1021,13 +1164,13 @@ export default function Page() {
               </button>
             ) : (
               <div className="mt-4">
-                <p className="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">Caminhos que podem ajudar</p>
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">Caminhos que podem ajudar</p>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {recoveryActions.map(action => (
                     <button key={action.id} type="button" onClick={() => { vibrate([8]); router.push(action.href) }}
                       className="flex min-h-[55px] items-center gap-2.5 rounded-[14px] border border-slate-200/70 bg-slate-50/70 px-3 text-left transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-slate-700/70 dark:bg-slate-800/60">
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[12px] font-extrabold text-slate-800 dark:text-slate-100">{action.title}</span>
+                        <span className="block text-[12px] font-semibold text-slate-800 dark:text-slate-100">{action.title}</span>
                         <span className="mt-0.5 block truncate text-[10px] text-slate-500 dark:text-slate-400">{action.detail}</span>
                       </span>
                       <ChevronRight size={15} className="shrink-0 text-teal-600 dark:text-teal-400" aria-hidden="true" />
@@ -1036,16 +1179,16 @@ export default function Page() {
                 </div>
                 <button type="button" onClick={continueWithGemini}
                   className="mt-3 flex min-h-11 w-full items-center justify-between gap-2 rounded-[14px] border border-teal-500/25 bg-teal-50 px-3.5 text-left text-[12px] font-bold text-teal-800 transition active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-teal-500/20 dark:bg-teal-950/35 dark:text-teal-200">
-                  <span>Conversar com Gemini sobre esta pergunta</span><ChevronRight size={16} aria-hidden="true" />
+                  <span>Continuar no Certim sobre esta pergunta</span><ChevronRight size={16} aria-hidden="true" />
                 </button>
-                <p className="mt-2.5 text-[10px] leading-4 text-slate-400 dark:text-slate-500">Sugestões de navegação, não resultados encontrados. O envio ao Gemini ocorre só no chat, após sua confirmação, incluindo o contexto estruturado do Assistente. Dados não são alterados.</p>
+                <p className="mt-2.5 text-[10px] leading-4 text-slate-400 dark:text-slate-500">Sugestões de navegação, não resultados encontrados. O chat recebe o texto apenas após sua confirmação. Consultas locais não exigem um provedor externo. Dados não são alterados.</p>
               </div>
             )}
           </section>
         ) : (
           <section className="mt-1">
             <div className="mb-2.5 flex items-center justify-between px-1">
-              <p className="text-[11px] font-black uppercase tracking-[0.12em] text-slate-400 dark:text-slate-600">
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-600">
                 Resultados
                 {searchElapsedMs !== null && <span className="ml-1 font-medium normal-case tracking-normal text-teal-600 dark:text-teal-400">· busca local em {searchElapsedMs} ms</span>}
               </p>
@@ -1068,7 +1211,7 @@ export default function Page() {
 
         <div className="mt-auto flex items-center justify-center gap-2 pt-8 text-[10px] font-semibold text-slate-400 dark:text-slate-700">
           <PiggyBank size={13} />
-          DFL Comando · dados locais · ações sempre revisadas
+          Certim · dados locais · ações sempre revisadas
         </div>
       </div>
 
@@ -1086,7 +1229,7 @@ export default function Page() {
 
             <div className="mb-4 flex items-start justify-between gap-3 px-1">
               <div>
-                <h2 className="text-[18px] font-black tracking-[-0.025em] text-slate-950 dark:text-white">
+                <h2 className="text-[18px] font-bold tracking-[-0.025em] text-slate-950 dark:text-white">
                   Onde buscar?
                 </h2>
                 <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
@@ -1098,7 +1241,7 @@ export default function Page() {
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-extrabold text-slate-600 active:scale-95 dark:bg-slate-800 dark:text-slate-300"
+                  className="rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-600 active:scale-95 dark:bg-slate-800 dark:text-slate-300"
                 >
                   Limpar
                 </button>
@@ -1131,7 +1274,7 @@ export default function Page() {
                     >
                       <FilterIcon size={17} />
                     </span>
-                    <span className="min-w-0 flex-1 text-[12px] font-extrabold leading-tight">
+                    <span className="min-w-0 flex-1 text-[12px] font-semibold leading-tight">
                       {option.label}
                     </span>
                     {selected && <Check size={15} className="shrink-0 text-teal-600 dark:text-teal-400" />}
@@ -1146,7 +1289,7 @@ export default function Page() {
                 vibrate([8])
                 setFiltersOpen(false)
               }}
-              className="mt-4 flex h-12 w-full items-center justify-center rounded-[17px] bg-slate-950 text-[13px] font-black text-white transition active:scale-[0.99] dark:bg-white dark:text-slate-950"
+              className="mt-4 flex h-12 w-full items-center justify-center rounded-[17px] bg-slate-950 text-[13px] font-bold text-white transition active:scale-[0.99] dark:bg-white dark:text-slate-950"
             >
               Ver {visibleItems.length} {visibleItems.length === 1 ? 'resultado' : 'resultados'}
             </button>

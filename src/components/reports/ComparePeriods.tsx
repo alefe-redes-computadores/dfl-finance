@@ -114,7 +114,7 @@ export default function ComparePeriods({ filters }: ComparePeriodsProps) {
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-white dark:bg-slate-800 p-5 rounded-[24px] shadow-sm border border-gray-50 dark:border-slate-700/50">
               <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1">Receitas Atuais</p>
-              <p className="text-[18px] font-black text-emerald-600">R$ {curInc.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+              <p className="text-[18px] font-bold text-emerald-600">R$ {curInc.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
               <div className={`mt-3 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold ${incDiff >= 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600' : 'bg-red-50 dark:bg-red-500/10 text-red-500'}`}>
                 {incDiff >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
                 {incDiff >= 0 ? '+' : ''}{incPerc.toFixed(1)}% vs anterior
@@ -123,7 +123,7 @@ export default function ComparePeriods({ filters }: ComparePeriodsProps) {
 
             <div className="bg-white dark:bg-slate-800 p-5 rounded-[24px] shadow-sm border border-gray-50 dark:border-slate-700/50">
               <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1">Despesas Atuais</p>
-              <p className="text-[18px] font-black text-red-500">R$ {curExp.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
+              <p className="text-[18px] font-bold text-red-500">R$ {curExp.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</p>
               <div className={`mt-3 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold ${expDiff <= 0 ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600' : 'bg-red-50 dark:bg-red-500/10 text-red-500'}`}>
                 {expDiff <= 0 ? <TrendingDown size={12} /> : <TrendingUp size={12} />}
                 {expDiff > 0 ? '+' : ''}{expPerc.toFixed(1)}% vs anterior
@@ -149,7 +149,7 @@ export default function ComparePeriods({ filters }: ComparePeriodsProps) {
               <div className="h-px bg-gray-200 dark:bg-slate-600 my-2" />
               <div className="flex justify-between items-center">
                 <span className="text-[12px] font-bold text-gray-500 dark:text-gray-400">Saldo atual</span>
-                <span className={`text-[15px] font-black ${curInc - curExp >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                <span className={`text-[15px] font-bold ${curInc - curExp >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
                   R$ {(curInc - curExp).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </span>
               </div>

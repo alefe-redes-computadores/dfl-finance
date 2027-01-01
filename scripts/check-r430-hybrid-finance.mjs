@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import ts from 'typescript'
+import pathModule from 'node:path'
+import { createRequire } from 'node:module'
 
 const read = p => fs.readFileSync(p, 'utf8')
 let checks = 0
@@ -32,11 +34,31 @@ const metrics = {
     return { income, expense, balance: income - expense, count: rows.length }
   },
 }
+// Load the real new projection dependency, including its canonical financial
+// sources, rather than replacing projection behavior with a stub.
+const nodeRequire = createRequire(import.meta.url)
+const realModules = new Map()
+function loadReal(base) {
+  const file = [base, base + '.ts', base + '/index.ts'].find(p => fs.existsSync(p) && fs.statSync(p).isFile())
+  assert.ok(file, 'Missing real finance module: ' + base)
+  if (realModules.has(file)) return realModules.get(file)
+  const value = transpile(file, name => name.startsWith('@/') ? loadReal('src/' + name.slice(2)) :
+    name.startsWith('.') ? loadReal(pathModule.join(pathModule.dirname(file), name)) : nodeRequire(name))
+  realModules.set(file, value)
+  return value
+}
 const path = 'src/lib/financialReadOnlyQuestions.ts'
 const source = read(path)
 const engine = transpile(path, name => {
-  eq('So importa a fonte de metricas', name, '@/lib/financialMetrics')
-  return metrics
+  if (name === '@/lib/financialMetrics') { checks++; return metrics }
+  if (name === '@/lib/cardOperations') { checks++; return { getCardLimitSnapshot: () => ({ currentInvoiceAmount: 0, committedLimit: 0, availableLimit: 0, futureExposure: 0 }) } }
+  if (name === '@/lib/financialProjection') return loadReal('src/lib/financialProjection')
+  if (name === '@/lib/financialCommitments') return loadReal('src/lib/financialCommitments')
+  if (name === '@/lib/financialForecast') return loadReal('src/lib/financialForecast')
+  if (name === '@/lib/transactionCategoryOperations') return loadReal('src/lib/transactionCategoryOperations')
+  if (name === '@/lib/financialScopedQuestions') return loadReal('src/lib/financialScopedQuestions')
+  if (name === '@/lib/financialQuestion360') return loadReal('src/lib/financialQuestion360')
+  assert.fail('Import nao esperado: ' + name)
 })
 const query = (phrase, date = new Date(2026, 10, 3, 12)) => engine.interpretFinancialReadOnlyQuestion(phrase, date)
 const cases = [
@@ -116,17 +138,18 @@ const chat=read('src/app/(app)/assistant/chat/page.tsx')
 const ui=read('src/components/FinancialReadOnlyAnswer.tsx')
 const ci=read('.github/workflows/android-build.yml')
 for(const [label,pass] of [
-  ['Pergunta so local se inequivoca',screen.includes('interpretFinancialReadOnlyQuestion(trimmedQuery)')],
+  ['Pergunta so local se inequivoca',(screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery, queryRef)') || screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)')) && screen.includes('expanded !== trimmedQuery ? expanded : followUp ? followUp.rewrittenQuery : trimmedQuery') && screen.includes('previousLocalQuery.current.scope === ownerScope') && screen.includes('followUp.targetContext !== context')],
   ['Busca preserva motor R429',screen.includes('resolveExtendedFinancialCommands(trimmedQuery)')],
   ['Busca preserva motor R428',screen.includes('isFinancialCommandOnlyQuery(trimmedQuery, commands.map(command => command.id))')],
   ['Busca preserva isolamento R424',screen.includes("if (searchPhase !== 'ready') return []")],
   ['Busca nao varre tables para resposta local',screen.includes('if (readOnlyIntent) {')],
-  ['Resposta local e componente dedicado',screen.includes('<FinancialReadOnlyAnswer question={readOnlyIntent}')],
+  ['Resposta local e componente dedicado',screen.includes('<FinancialReadOnlyAnswer key={queryId} queryId={queryId} question={readOnlyIntent}') || screen.includes('<FinancialReadOnlyAnswer question={readOnlyIntent}')],
   ['Chat Gemini so com gesto explicito',screen.includes('const continueWithGemini = () => {') && screen.includes("router.push('/assistant/chat')")],
   ['Chat nao recebe query na URL',!screen.includes('/assistant/chat?q=')],
   ['Handoff isolado ao contexto atual',chat.includes('consumeAssistantQuestionHandoff(user.id, effectiveContext)')],
   ['Handoff nao dispara envio',!chat.match(/consumeAssistantQuestionHandoff[^}]*handleSend\(/)],
-  ['Chat existente preserva opcao ligada/desligada',chat.includes('if (!aiEnabled) {')],
+  // GOLD-F10 / GF13: deterministic local questions & fallbacks answer without Gemini; open Gemini chat stays strictly gated by aiEnabled
+  ['Chat existente preserva opcao ligada/desligada',chat.includes('if (localQuestion || localFallback || !aiEnabled) {') && chat.includes('await persistMessage(userPayload, assistantPayload)') && chat.includes('await requestAssistant(history, currentSessionId)')],
   ['Chat respeita envio manual',chat.includes('const handleSend = async () => {')],
   ['UI consulta indice por usuario/contexto/data',ui.includes("where('[user_id+context+date]')")],
   ['UI consulta categorias por usuario e contexto',ui.includes("where('[user_id+context]')")],

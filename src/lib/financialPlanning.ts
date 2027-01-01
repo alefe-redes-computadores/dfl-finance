@@ -1,6 +1,7 @@
 import type { FinancialIntelligenceOutput, IntelligenceTransactionLike } from '@/lib/financial-intelligence'
 import { resolveKnownCommitments, type CommitmentSources, type KnownCashCommitment } from '@/lib/financialCommitments'
 import { addCivilDays, civilISO, buildForecastBasis } from '@/lib/financialForecast'
+import { getFinancialStateBreakdown } from '@/lib/financialMetrics'
 
 const n = (value: unknown) => {
   const parsed = Number(value)
@@ -28,6 +29,8 @@ export interface FinancialPlanSnapshot {
   realizedIncome: number
   realizedExpense: number
   realizedNet: number
+  competenceExpense: number
+  competenceNet: number
   committedPayables: number
   probableReceivables: number
   estimatedRemainingExpense: number
@@ -112,6 +115,9 @@ export function projectKnownAndEstimatedCash(balance:number, entries:KnownCashCo
 
 export function buildFinancialPlan(intelligence:FinancialIntelligenceOutput, transactions:IntelligenceTransactionLike[], now=new Date(), sources:CommitmentSources={}):FinancialPlanSnapshot {
   const snapshot=intelligence.snapshot,today=iso(now),end=monthEnd(now)
+  const settled = getFinancialStateBreakdown(transactions, {context:intelligence.context,start:`${today.slice(0,7)}-01`,end:today,
+    invoices:sources.creditInvoices,
+    paidInvoiceIds:new Set((sources.creditInvoices||[]).filter(i=>i.status==='paid').map(i=>String(i.id)))}).realized
   const known=resolveKnownCommitments(intelligence.context,transactions,sources,now)
   const monthly=known.entries.filter(e=>e.date<=end)
   const committedPayables=sumEntries(monthly,'expense'),probableReceivables=sumEntries(monthly,'income')
@@ -131,7 +137,8 @@ export function buildFinancialPlan(intelligence:FinancialIntelligenceOutput, tra
     baselineCash30:p30.points[29].balance,baselineCash90:p90.points[89].balance,
     monthlyCashTrend:money((cashBasis.dailyIncome-cashBasis.dailyExpense)*30),remainingMonthDays,
     overduePayables:sumEntries(monthly.filter(e=>e.overdue),'expense'),
-    realizedIncome:money(snapshot.currentMonthIncome),realizedExpense:money(snapshot.currentMonthExpense),realizedNet:money(snapshot.currentMonthNet),
+    realizedIncome:settled.income,realizedExpense:settled.expense,realizedNet:money(settled.income-settled.expense),
+    competenceExpense:money(snapshot.currentMonthExpense),competenceNet:money(snapshot.currentMonthNet),
     committedPayables,probableReceivables,estimatedRemainingExpense:money(estimatedRemainingExpense),estimatedRemainingIncome:money(estimatedRemainingIncome),
     knownCommitmentNet:money(probableReceivables-committedPayables),recurringMonthly:money(snapshot.recurringMonthlyEquivalent),
     cardExposure:sumEntries(known.entries.filter(e=>e.source==='invoice'),'expense'),
@@ -185,7 +192,7 @@ export function buildFinancialDiscoveries(
     discoveries.push({
       id: 'negative-month-trend',
       tone: 'warning',
-      title: 'Ritmo do mês está negativo',
+      title: 'Fluxo previsto do mês negativo',
       message: 'A projeção atual indica que o mês pode terminar consumindo caixa.',
       evidence: `Resultado projetado do mês: ${money(plan.projectedMonthNet).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`,
     })

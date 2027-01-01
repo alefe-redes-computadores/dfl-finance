@@ -132,7 +132,7 @@ export default function FixedVsVariable({
                     Fixas
                   </p>
                 </div>
-                <p className="text-[18px] font-black text-amber-600">
+                <p className="text-[18px] font-bold text-amber-600">
                   R$ {totalFixed.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
                 <p className="text-[11px] font-bold text-amber-600/60 mt-0.5">
@@ -147,7 +147,7 @@ export default function FixedVsVariable({
                     Variáveis
                   </p>
                 </div>
-                <p className="text-[18px] font-black text-blue-600">
+                <p className="text-[18px] font-bold text-blue-600">
                   R$ {totalVar.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                 </p>
                 <p className="text-[11px] font-bold text-blue-600/60 mt-0.5">

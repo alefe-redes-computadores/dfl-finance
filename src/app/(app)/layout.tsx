@@ -9,6 +9,7 @@ import { ContextProvider } from '@/components/ContextToggle'
 import { useBottomNavVisible } from '@/hooks/useBottomNavVisible'
 import NativeNotificationManager from '@/components/NativeNotificationManager'
 import AppUpdateBanner from '@/components/AppUpdateBanner'
+import { FinancialPrivacyProvider, FinancialPrivacySurface } from '@/components/FinancialPrivacy'
 import ExperiencePreferencesBridge from '@/components/ExperiencePreferencesBridge'
 
 // Exact routes audited with a slate-950 premium root. Editors and nested details
@@ -22,14 +23,13 @@ function AppContent({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
   const router = useRouter()
   const pathname = usePathname() || ''
+  // Local session and theme may be available synchronously in the browser.
+  // Preserve identical server/first-client markup until hydration has completed.
   const [mounted, setMounted] = useState(false)
+  useEffect(() => { setMounted(true) }, [])
 
   const bottomNavVisible = useBottomNavVisible()
   const premiumSurface = premiumSurfaceRoutes.has(pathname)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   useEffect(() => {
     document.documentElement.style.overflow = ''
@@ -39,12 +39,12 @@ function AppContent({ children }: { children: React.ReactNode }) {
   }, [pathname])
 
   useEffect(() => {
-    if (!loading && !user && mounted) {
+    if (mounted && !loading && !user) {
       router.replace('/login')
     }
   }, [user, loading, router, mounted])
 
-  if (loading || !mounted) {
+  if (!mounted || loading || !user) {
     return (
       <div className="app-page flex items-center justify-center px-6">
         <div className="flex max-w-sm flex-col items-center gap-6 text-center" role="status" aria-live="polite">
@@ -54,8 +54,6 @@ function AppContent({ children }: { children: React.ReactNode }) {
       </div>
     )
   }
-
-  if (!user) return null
 
   return (
     <div
@@ -71,7 +69,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
       <NativeNotificationManager userId={user.id} />
       <AppUpdateBanner />
       <div className="page-transition flex w-full flex-1 shrink-0 flex-col">
-        {children}
+        <FinancialPrivacySurface pathname={pathname}>{children}</FinancialPrivacySurface>
       </div>
       {bottomNavVisible && (
         <div
@@ -89,7 +87,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <ContextProvider>
-      <AppContent>{children}</AppContent>
+      <FinancialPrivacyProvider><AppContent>{children}</AppContent></FinancialPrivacyProvider>
     </ContextProvider>
   )
 }

@@ -41,7 +41,7 @@ assert.ok(app('contacts').includes('Relação: {filterOptions.find'))
 assert.ok(app('transactions').includes('empty:hidden'))
 assert.ok(app('debts').includes('shadow-sm p-3.5'))
 assert.ok(app('budgets').includes("router.push('/planning')"))
-assert.ok(app('goals').includes('text-[20px] font-semibold'))
+assert.ok(app('goals').includes('<PageHeader') && read('src/components/PageHeader.tsx').includes('text-[20px] font-semibold'))
 assert.ok(app('cards').includes('text-[24px] leading-none'))
 
 for(const name of [

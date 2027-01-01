@@ -23,3 +23,75 @@ export function buildUnifiedCashProjection(input: BuildFinancialIntelligenceInpu
     dayZero:first>=0?first+1:null,recommendation,sampleSize:basis.sampleSize,sampleDays:basis.sampleDays,
     confidence:basis.confidence,outlierCap:basis.cap,cappedDays:basis.cappedDays}
 }
+
+export type CashScenario = 'realistic' | 'optimistic' | 'pessimistic'
+
+/** Calendar extension of the same cash authority: model residuals are not
+ * additional obligations and each dated commitment enters exactly one window. */
+export function buildMonthlyCashProjection(input: BuildFinancialIntelligenceInput, months: number, scenario: CashScenario = 'realistic') {
+  const now = input.now || new Date()
+  const today = civilISO(now)
+  const basis = buildForecastBasis(input.transactions, input.context, now, true)
+  const commitments = resolveKnownCommitments(input.context, input.transactions, input, now)
+  const accounts = input.accounts.filter(a => a.context === input.context && !a.is_archived)
+  let balance = accounts.reduce((sum, a) => sum + Math.round((Number(a.balance) || 0) * 100), 0) / 100
+  const incomeFactor = scenario === 'optimistic' ? 1.1 : scenario === 'pessimistic' ? .9 : 1
+  const expenseFactor = scenario === 'optimistic' ? .9 : scenario === 'pessimistic' ? 1.1 : 1
+  const points = [{month: today, label: 'Hoje', openingBalance: balance, income: 0, expense: 0, balance, knownIncome: 0, knownExpense: 0, estimatedIncome: 0, estimatedExpense: 0}]
+  for (let offset = 0; offset <= Math.max(0, Math.min(12, months)); offset++) {
+    const start = offset === 0 ? now : new Date(now.getFullYear(), now.getMonth() + offset, 1, 12)
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 0, 12)
+    const days = end.getDate() - start.getDate() + 1
+    const startIso = civilISO(start), endIso = civilISO(end)
+    const entries = commitments.entries.filter(e => e.date <= endIso && (offset === 0 || e.date >= startIso))
+    // Today is already represented in the saved account balances; estimate only its remaining days.
+    const share = offset === 0 ? (days - 1) / days : 1
+    const result = projectKnownAndEstimatedCash(balance, entries, basis.dailyIncome * incomeFactor * share, basis.dailyExpense * expenseFactor * share, days, start)
+    const openingCents = Math.round(balance * 100)
+    const knownIncomeCents = Math.round(result.knownIncome * 100)
+    const knownExpenseCents = Math.round(result.knownExpense * 100)
+    const estIncomeCents = Math.round(result.estimatedIncome * 100)
+    const estExpenseCents = Math.round(result.estimatedExpense * 100)
+    const incomeCents = knownIncomeCents + estIncomeCents
+    const expenseCents = knownExpenseCents + estExpenseCents
+    const closingCents = openingCents + incomeCents - expenseCents
+    balance = closingCents / 100
+    points.push({
+      month: endIso.slice(0, 7),
+      label: offset === 0 ? 'Fim do mês' : end.toLocaleDateString('pt-BR', {month:'short', year:'2-digit'}),
+      openingBalance: openingCents / 100,
+      income: incomeCents / 100,
+      expense: expenseCents / 100,
+      balance,
+      knownIncome: knownIncomeCents / 100,
+      knownExpense: knownExpenseCents / 100,
+      estimatedIncome: estIncomeCents / 100,
+      estimatedExpense: estExpenseCents / 100,
+    })
+  }
+  return {points, hasFinancialBasis: accounts.length > 0 || points.some(p => p.knownIncome > 0 || p.knownExpense > 0 || p.estimatedIncome > 0 || p.estimatedExpense > 0), confidence: basis.confidence, sampleSize: basis.sampleSize, accountCount: accounts.length, scenarioHasResidual: basis.dailyIncome > 0 || basis.dailyExpense > 0, warnings: commitments.warnings}
+}
+
+/** Analysis is a presentation of the very same scenarios as Projections. */
+export function buildAnalysisCashSeries(input: BuildFinancialIntelligenceInput, months = 12) {
+  const realistic = buildMonthlyCashProjection(input, months, 'realistic')
+  if (!realistic.hasFinancialBasis) return {projections: [], dailyProjection: [], accountCount: realistic.accountCount}
+  const optimistic = buildMonthlyCashProjection(input, months, 'optimistic')
+  const pessimistic = buildMonthlyCashProjection(input, months, 'pessimistic')
+  return {
+    accountCount: realistic.accountCount,
+    projections: realistic.points.map((point, index) => ({
+      name: point.label,
+      knownIncome: point.knownIncome,
+      knownExpense: point.knownExpense,
+      estimatedIncome: point.estimatedIncome,
+      estimatedExpense: point.estimatedExpense,
+      realista: point.balance,
+      otimista: optimistic.points[index].balance,
+      pessimista: pessimistic.points[index].balance,
+    })),
+    dailyProjection: buildUnifiedCashProjection(input).dailyProjection.map(point => ({
+      projection_date: point.day, projected_balance: point.balance,
+    })),
+  }
+}

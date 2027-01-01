@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom'
 
 import { Suspense, useEffect, useState, useRef, useMemo, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import PageHeader from '@/components/PageHeader'
 import NotificationGroupPanel from '@/components/NotificationGroupPanel'
 import { readReminderGroup } from '@/lib/nativeNotificationScope'
 import { useAuth } from '@/lib/hooks/useAuth'
 import {
   ChevronLeft, Bell, Check, X, RefreshCw,
-  AlertTriangle, Info, CheckCircle, Trash2
+  AlertTriangle, Info, CheckCircle, Trash2, Clock3, CheckCheck, RotateCcw
 } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -22,6 +23,16 @@ import {
   isNotificationRead,
   normalizeNotificationReadState,
 } from '@/lib/notificationUtils'
+import {
+  loadNotificationLifecycle,
+  saveNotificationLifecycle,
+  mergeNotificationLifecycle,
+  resolveLifecycleState,
+  snoozeNotificationEntry,
+  resolveNotificationEntry,
+  reopenNotificationEntry,
+  type NotificationLifecycleMap,
+} from '@/lib/notificationLifecycle'
 import { useIsAdmin } from '@/hooks/useAdmin'
 import NotificationPreferencesCard from '@/components/NotificationPreferencesCard'
 import NotificationCommitmentsPanel from '@/components/NotificationCommitmentsPanel'
@@ -66,10 +77,52 @@ function NotificationsContent() {
   const [refreshing, setRefreshing] = useState(false)
   const [showClearAllSheet, setShowClearAllSheet] = useState(false)
   const [tab, setTab] = useState<'commitments' | 'notices' | 'preferences'>('commitments')
-  const [filter, setFilter] = useState<'all' | 'unread' | 'critical'>('all')
+  const [filter, setFilter] = useState<'all' | 'unread' | 'critical' | 'snoozed' | 'resolved'>('all')
+  const [lifecycleMap, setLifecycleMap] = useState<NotificationLifecycleMap>(() => loadNotificationLifecycle(user?.id))
   const [notifications, setNotifications] = useState<any[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [processing, setProcessing] = useState(false)
+
+  useEffect(() => {
+    setLifecycleMap(loadNotificationLifecycle(user?.id))
+    if (!user?.id || typeof window === 'undefined') return
+    const storageKey = `dfl_notif_lifecycle_v1_${user.id}`
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== storageKey) return
+      setLifecycleMap((prev) =>
+        mergeNotificationLifecycle(prev, loadNotificationLifecycle(user.id))
+      )
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [user?.id])
+
+  const handleSnooze = useCallback((id: string) => {
+    const latest = mergeNotificationLifecycle(lifecycleMap, loadNotificationLifecycle(user?.id))
+    const next = snoozeNotificationEntry(latest, id, 24)
+    setLifecycleMap(next)
+    saveNotificationLifecycle(user?.id, next)
+    vibrate([8])
+    showToast('Notificação adiada por 24 horas.', 'info')
+  }, [lifecycleMap, user?.id, vibrate, showToast])
+
+  const handleResolve = useCallback((id: string) => {
+    const latest = mergeNotificationLifecycle(lifecycleMap, loadNotificationLifecycle(user?.id))
+    const next = resolveNotificationEntry(latest, id)
+    setLifecycleMap(next)
+    saveNotificationLifecycle(user?.id, next)
+    vibrate([10])
+    showToast('Notificação marcada como resolvida.', 'success')
+  }, [lifecycleMap, user?.id, vibrate, showToast])
+
+  const handleReopen = useCallback((id: string) => {
+    const latest = mergeNotificationLifecycle(lifecycleMap, loadNotificationLifecycle(user?.id))
+    const next = reopenNotificationEntry(latest, id)
+    setLifecycleMap(next)
+    saveNotificationLifecycle(user?.id, next)
+    vibrate([8])
+    showToast('Notificação reaberta.', 'info')
+  }, [lifecycleMap, user?.id, vibrate, showToast])
   const readFlight = useRef(false)
   const readOwner = useRef(user?.id)
   readOwner.current = user?.id
@@ -283,18 +336,23 @@ function NotificationsContent() {
   }
 
   const filteredNotifications = useMemo(() => {
+    const nowMs = Date.now()
     const filtered = notifications.filter((n: any) => {
+      const state = resolveLifecycleState(lifecycleMap[n.id], nowMs)
+      if (filter === 'snoozed') return state === 'snoozed'
+      if (filter === 'resolved') return state === 'resolved'
+      if (state !== 'active') return false
       if (filter === 'unread') return !isNotificationRead(n)
       if (filter === 'critical') return n.severity === 'critical'
       return true
     })
     return filtered.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-  }, [notifications, filter])
+  }, [notifications, filter, lifecycleMap])
 
   return (
     <div
       ref={containerRef}
-      className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300"
+      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans transition-colors duration-300"
     >
       {loadingPulse && (
         <div className="fixed top-20 right-4 z-50">
@@ -312,50 +370,38 @@ function NotificationsContent() {
       )}
 
       {/* HEADER UNIFICADO */}
-      <div className="relative z-10 bg-[#f8f9fa]/92 dark:bg-slate-900/92 px-4 pt-4 pb-3 border-b border-gray-200/60 dark:border-slate-800">
-        <div className="rounded-[24px] border border-gray-200/70 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 shadow-sm px-4 py-4">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
+      <PageHeader
+        variant="internal"
+        title="Notificações"
+        subtitle="Compromissos, avisos e preferências"
+        onBack={() => router.push('/more')}
+        rightSlot={
+          <div className="flex items-center gap-2 shrink-0">
+            {tab === 'notices' && isAdmin && (
               <button
-                onClick={() => router.push('/more')}
-                className="h-10 w-10 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98] shrink-0"
+                onClick={handleClearAll}
+                disabled={processing}
+                aria-label="Limpar notificações"
+                className="h-10 w-10 rounded-[14px] border border-red-200/70 dark:border-red-900/40 bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors active:scale-[0.98]"
               >
-                <ChevronLeft size={20} />
+                <Trash2 size={16} />
               </button>
+            )}
 
-              <div className="min-w-0">
-                <h2 className="text-[22px] font-semibold text-gray-900 dark:text-gray-100 tracking-tight">
-                  Notificações
-                </h2>
-                <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                  Compromissos, avisos e preferências
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {tab === 'notices' && isAdmin && (
-                <button
-                  onClick={handleClearAll}
-                  disabled={processing}
-                  className="h-10 w-10 rounded-[16px] border border-red-200/70 dark:border-red-900/40 bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors active:scale-[0.98]"
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-
-              {tab === 'notices' && unreadCount > 0 && (
-                <button
-                  disabled={processing}
-                  onClick={markAllAsRead}
-                  className="h-10 px-3 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 text-[12px] font-semibold text-teal-700 dark:text-teal-400 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
-                >
-                  Marcar todas
-                </button>
-              )}
-            </div>
+            {tab === 'notices' && unreadCount > 0 && (
+              <button
+                disabled={processing}
+                onClick={markAllAsRead}
+                className="h-10 px-3 rounded-[14px] border border-black/5 dark:border-white/10 bg-white dark:bg-[#131C24] text-[12px] font-semibold text-teal-700 dark:text-teal-400 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98]"
+              >
+                Marcar todas
+              </button>
+            )}
           </div>
-
+        }
+      />
+      <div className="relative z-10 bg-[#F7F6F2] dark:bg-[#0E151B] px-4 pt-3 pb-3 border-b border-black/5 dark:border-white/[0.07]">
+        <div>
           <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-slate-900" role="group" aria-label="Seções de notificações">{([['commitments', 'Compromissos'], ['notices', 'Avisos'], ['preferences', 'Preferências']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)} className={`min-h-11 rounded-xl px-1 text-[11px] font-semibold ${tab === key ? 'bg-white shadow-sm text-slate-900 dark:bg-slate-700 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>{label}</button>)}</div>
           {tab === 'notices' && <div className="mt-3 flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
             {[
@@ -440,26 +486,64 @@ function NotificationsContent() {
                           </p>
                         )}
 
-                        <div className="flex items-center justify-between gap-3 mt-2">
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[11px] text-gray-400 dark:text-gray-500">
                             {format(new Date(notif.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                           </span>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {isUnread && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {resolveLifecycleState(lifecycleMap[notif.id]) === 'active' ? (
+                              <>
+                                {isUnread && (
+                                  <button
+                                    type="button"
+                                    aria-label="Marcar notificação como lida"
+                                    disabled={processing}
+                                    onClick={() => markAsRead(notif.id)}
+                                    className="inline-flex h-8 items-center gap-1 rounded-full bg-teal-50 px-2.5 text-[11px] font-semibold text-teal-700 transition-colors hover:bg-teal-100 active:scale-[0.95] disabled:opacity-50 dark:bg-teal-900/25 dark:text-teal-300 dark:hover:bg-teal-900/40"
+                                  >
+                                    <Check size={13} aria-hidden="true" />
+                                    <span>Ler</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  aria-label="Adiar notificação por 24 horas"
+                                  onClick={() => handleSnooze(notif.id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full bg-amber-50 px-2.5 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 active:scale-[0.95] dark:bg-amber-900/25 dark:text-amber-300 dark:hover:bg-amber-900/40"
+                                >
+                                  <Clock3 size={13} aria-hidden="true" />
+                                  <span>Adiar 24h</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Marcar notificação como resolvida"
+                                  onClick={() => handleResolve(notif.id)}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 active:scale-[0.95] dark:bg-emerald-900/25 dark:text-emerald-300 dark:hover:bg-emerald-900/40"
+                                >
+                                  <CheckCheck size={13} aria-hidden="true" />
+                                  <span>Resolver</span>
+                                </button>
+                              </>
+                            ) : (
                               <button
-                                disabled={processing}
-                                onClick={() => markAsRead(notif.id)}
-                                className="h-8 w-8 rounded-full flex items-center justify-center text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors active:scale-[0.95]"
+                                type="button"
+                                aria-label="Reabrir notificação"
+                                onClick={() => handleReopen(notif.id)}
+                                className="inline-flex h-8 items-center gap-1 rounded-full bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-700 transition-colors hover:bg-sky-100 active:scale-[0.95] dark:bg-sky-900/25 dark:text-sky-300 dark:hover:bg-sky-900/40"
                               >
-                                <Check size={14} />
+                                <RotateCcw size={13} aria-hidden="true" />
+                                <span>Reabrir</span>
                               </button>
                             )}
                             <button
+                              type="button"
+                              aria-label="Dispensar notificação"
                               onClick={() => deleteNotification(notif.id)}
-                              className="h-8 w-8 rounded-full flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors active:scale-[0.95]"
+                              className="inline-flex h-8 items-center gap-1 rounded-full bg-gray-100 px-2.5 text-[11px] font-semibold text-gray-600 transition-colors hover:bg-red-50 hover:text-red-600 active:scale-[0.95] dark:bg-slate-700/70 dark:text-gray-300 dark:hover:bg-red-900/25 dark:hover:text-red-400"
                             >
-                              <X size={14} />
+                              <X size={13} aria-hidden="true" />
+                              <span>Dispensar</span>
                             </button>
                           </div>
                         </div>

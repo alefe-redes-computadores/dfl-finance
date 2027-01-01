@@ -1,4 +1,6 @@
 // src/components/ProjectionChart.tsx
+// Projeção diária de caixa usada na Home (via useProjection).
+// Distinto de `src/components/dashboard/ProjectionChart.tsx`, que exibe cenários de 12 meses em Análises.
 'use client'
 
 import { useMemo } from 'react'

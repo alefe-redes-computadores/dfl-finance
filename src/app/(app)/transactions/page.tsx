@@ -1,6 +1,10 @@
 // src/app/(app)/transactions/page.tsx
 'use client'
 
+import { isInboxCandidate } from '@/lib/inboxPolicy'
+import { getFinancialTransactionState, classifyTemporalStatus, formatCivilDateBR } from '@/lib/financialMetrics'
+import { groupLedgerMovements } from '@/lib/ledgerMovementView'
+
 import { normalizeFinancialSearch } from '@/lib/financialSearchNormalization'
 import SelectField from '@/components/SelectField'
 import TransferModal from '@/components/TransferModal'
@@ -15,7 +19,7 @@ import {
   Search, ChevronLeft, ChevronRight, ReceiptText, Loader2,
   ArrowLeftRight, Download, ArrowDown, ArrowUp, Clock, ChevronDown,
   Check, Image as ImageIcon, Paperclip, CheckCircle, X, SortDesc, SortAsc,
-  Filter, User
+  Filter, User, Target
 } from 'lucide-react'
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, isToday, isYesterday } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -47,7 +51,7 @@ import { repairFutureScheduledTransactions } from '@/lib/futureTransactionOperat
 import {
   filterTransactionCategories,
 } from '@/lib/transactionCategoryOperations'
-type QuickFilter = 'all' | 'income' | 'expense' | 'transfer' | 'pending'
+type QuickFilter = 'all' | 'income' | 'expense' | 'transfer' | 'pending' | 'reserves'
 type PendingKind = 'all' | 'payable' | 'receivable'
 
 interface AdvFilters {
@@ -152,7 +156,7 @@ function ExportFeedbackOverlay({ status, onClose }: { status: 'idle' | 'exportin
             <div className="w-20 h-20 bg-emerald-50 dark:bg-emerald-900/30 rounded-full flex items-center justify-center mb-6 shadow-lg shadow-emerald-500/20">
               <CheckCircle size={40} className="text-emerald-500 animate-bounce" />
             </div>
-            <h3 className="font-black text-2xl text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Extrato Gerado!</h3>
+            <h3 className="font-bold text-2xl text-gray-800 dark:text-gray-100 mb-2 text-center tracking-tight">Extrato Gerado!</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 text-center max-w-[250px] mb-8 font-medium">
               Acesse a <strong className="text-emerald-600 dark:text-emerald-400">pasta de downloads</strong> do seu celular para abrir o arquivo.
             </p>
@@ -334,7 +338,7 @@ function PendingCard({
 function TransactionItem({ transaction, index, totalItems, hideValues=false }: { transaction: any; index: number; totalItems: number; hideValues?:boolean }) {
   const router = useRouter()
 
-  const isPending = transaction.status === 'pending'
+  const isPending = transaction.financialState?.pending ?? transaction.status === 'pending'
   const amount = safeNum(transaction.amount)
   const IconComp =
     transaction.type === 'transfer'
@@ -348,16 +352,40 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
     transaction.type === 'expense' ||
     transaction.type === 'sangria'
   const isTransfer = transaction.type === 'transfer'
-  const pendingLabel = isPending
-    ? getPendingLabel(transaction)
-    : ''
+  const isVirtualReserve = Boolean(transaction.goal_id)
+  const pendingLabel = (() => {
+    if (!isPending) return ''
+    const dueIso = transaction.financialState?.dueDate || transaction.due_date || ''
+    const dueBr = formatCivilDateBR(dueIso)
+    const status = transaction.financialState?.temporalStatus || classifyTemporalStatus({
+      dueDate: dueIso,
+      settled: false,
+      pending: true,
+      today: format(new Date(), 'yyyy-MM-dd'),
+    })
+    if (transaction.financialState?.obligationComponent) {
+      if (!dueBr) return 'Na fatura · vencimento a conferir'
+      if (status === 'overdue') return `Na fatura · vencida em ${dueBr}`
+      if (status === 'due_today') return `Na fatura · vence hoje (${dueBr})`
+      return `Na fatura · vence ${dueBr}`
+    }
+    if (status === 'overdue') return dueBr ? `Vencida (${dueBr})` : 'Pendente vencido'
+    if (status === 'due_today') return dueBr ? `Vence hoje (${dueBr})` : 'Vence hoje'
+    const base = getPendingLabel(transaction)
+    return dueBr ? `${base} · vence ${dueBr}` : base
+  })()
 
   let amountColorClass = 'text-gray-900 dark:text-gray-100'
   let amountPrefix = ''
   let defaultName = 'Transação'
   let typeLabel = 'Movimentação'
 
-  if (isIncome) {
+  if (isVirtualReserve) {
+    amountColorClass = 'text-teal-700 dark:text-teal-300'
+    amountPrefix = ''
+    defaultName = 'Reserva de meta'
+    typeLabel = 'Reserva virtual'
+  } else if (isIncome) {
     amountColorClass = 'text-emerald-600 dark:text-emerald-400'
     amountPrefix = '+'
     defaultName = 'Receita'
@@ -400,7 +428,7 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
             <p className="mt-1 truncate text-[11px] font-medium text-gray-400 dark:text-gray-500">Transferência · {transaction.description || 'Movimentação entre contas'}</p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-[14px] font-black tabular-nums text-gray-900 dark:text-gray-100">{hideValues?'••••':formatCurrency(amount)}</p>
+            <p className="text-[14px] font-bold tabular-nums text-gray-900 dark:text-gray-100">{hideValues?'••••':formatCurrency(amount)}</p>
             <div className="mt-1 flex items-center justify-end gap-2 text-[10px] font-bold"><span className="text-rose-500">− saída</span><ArrowLeftRight size={11} className="text-gray-400"/><span className="text-emerald-500">+ entrada</span></div>
           </div>
         </div>
@@ -420,7 +448,9 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
       className={`group relative w-full px-4 py-3.5 text-left transition-colors active:bg-gray-100/80 dark:active:bg-slate-700/70 ${
         isPending
           ? 'bg-amber-50/45 dark:bg-amber-950/10'
-          : 'bg-transparent hover:bg-gray-50/80 dark:hover:bg-slate-700/35'
+          : isVirtualReserve
+            ? 'bg-teal-50/35 dark:bg-teal-950/10'
+            : 'bg-transparent hover:bg-gray-50/80 dark:hover:bg-slate-700/35'
       } ${
         index !== totalItems - 1
           ? 'border-b border-gray-100 dark:border-slate-700/55'
@@ -432,8 +462,8 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
           <div
             className="flex h-11 w-11 items-center justify-center rounded-[15px]"
             style={{
-              backgroundColor: `${categoryColor}14`,
-              color: categoryColor,
+              backgroundColor: isVirtualReserve ? 'rgba(15, 118, 110, 0.12)' : `${categoryColor}14`,
+              color: isVirtualReserve ? '#0F766E' : categoryColor,
             }}
           >
             <IconComp size={20} strokeWidth={2.15} />
@@ -458,6 +488,12 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
               </span>
             )}
 
+            {isVirtualReserve && (
+              <span className="shrink-0 rounded-full bg-teal-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
+                Reserva
+              </span>
+            )}
+
             {transaction.source === 'whatsapp' && (
               <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
                 WhatsApp
@@ -465,8 +501,12 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
             )}
           </div>
 
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-gray-400 dark:text-gray-500">
-            {secondaryParts.length > 0 ? (
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-[11.5px] text-gray-400 dark:text-gray-500">
+            {isVirtualReserve ? (
+              <span className="truncate font-medium text-teal-700/85 dark:text-teal-300/85">
+                Reserva virtual · Sem movimentação de caixa
+              </span>
+            ) : secondaryParts.length > 0 ? (
               <>
                 <span className="truncate">
                   {secondaryParts.join(' · ')}
@@ -477,15 +517,15 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
                     <span className="shrink-0 text-gray-300 dark:text-slate-600">
                       ·
                     </span>
-                    <span className="shrink-0 font-medium text-amber-600 dark:text-amber-400">
-                      Pendente
-                    </span>
+                    <span className="min-w-0 break-words font-medium text-amber-600 dark:text-amber-400">
+                      {pendingLabel}
+                    </span>{transaction.financialState?.ambiguousCash && <span className="font-medium text-amber-700 dark:text-amber-300">Revisar saldo</span>}
                   </>
                 )}
               </>
             ) : (
               <span className={isPending ? 'text-amber-600 dark:text-amber-400' : ''}>
-                {isPending ? pendingLabel : typeLabel}
+                {isPending ? pendingLabel : transaction.financialState?.settled && transaction.credit_card_id ? 'Fatura liquidada' : typeLabel}{transaction.financialState?.ambiguousCash && ' · Revisar saldo'}
               </span>
             )}
           </div>
@@ -500,15 +540,11 @@ function TransactionItem({ transaction, index, totalItems, hideValues=false }: {
             {hideValues?'••••':amountPrefix+formatCurrency(amount)}
           </p>
 
-          {(isPending || isTransfer) && (
+          {(isTransfer && !isPending) && (
             <p
-              className={`mt-0.5 text-[10.5px] font-medium ${
-                isPending
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-blue-500 dark:text-blue-400'
-              }`}
+              className="mt-0.5 text-[10.5px] font-medium text-blue-500 dark:text-blue-400"
             >
-              {isPending ? pendingLabel : 'Transferência'}
+              Transferência
             </p>
           )}
         </div>
@@ -536,8 +572,8 @@ export default function TransactionsPage() {
   const { effectiveContext } = useContext_()
   const { showToast } = useToast()
   const { pendingCount } = useLocalSync()
-  const {settings:privacySettings,loading:privacyLoading}=useUserSettings()
-  const hideValues=privacyLoading||!privacySettings||privacySettings.preferences.hide_overview_values
+  const {settings:privacySettings,loading:privacyLoading,unverified:privacyUnverified}=useUserSettings()
+  const hideValues=privacyUnverified||(privacyLoading||!privacySettings||privacySettings.preferences.hide_overview_values)
 
   const [quickFilter, setQuickFilter] =
     useState<QuickFilter>('all')
@@ -630,6 +666,9 @@ export default function TransactionsPage() {
     table: 'accounts' as any,
     filters: { context: effectiveContext },
   })
+
+  const {data:localInvoices}=useLocalData({table:'credit_invoices' as any,filters:{context:effectiveContext}})
+  const paidInvoiceIds=useMemo(()=>new Set<string>((localInvoices||[]).filter((i:any)=>i.status==='paid').map((i:any)=>String(i.id))),[localInvoices])
 
   // ✅ useMemo para consolidar dados
   const filterCategoryType =
@@ -767,6 +806,7 @@ export default function TransactionsPage() {
 
       return {
         ...tx,
+        financialState:getFinancialTransactionState(tx,{today:todayIso,paidInvoiceIds,invoices:localInvoices||[]}),
         categories: category
           ? {
               name: category.name,
@@ -785,7 +825,7 @@ export default function TransactionsPage() {
   }, [
     transactions,
     categoryById,
-    accountById,
+    accountById, paidInvoiceIds, todayIso, localInvoices,
   ])
 
   const debtPaymentsById = useMemo(
@@ -857,19 +897,21 @@ export default function TransactionsPage() {
       transactionsWithJoin.filter((t: any) => {
     if (t.date < startMonth || t.date > endMonth) return false
 
-    if (quickFilter === 'income' && t.type !== 'income') return false
-    if (quickFilter === 'expense' && t.type !== 'expense' && t.type !== 'sangria') return false
+    const isVirtualReserve = Boolean(t.goal_id)
+    if (quickFilter === 'reserves' && !isVirtualReserve) return false
+    if (quickFilter === 'income' && (t.type !== 'income' || isVirtualReserve)) return false
+    if (quickFilter === 'expense' && ((t.type !== 'expense' && t.type !== 'sangria') || isVirtualReserve)) return false
     if (quickFilter === 'transfer' && t.type !== 'transfer') return false
     if (
       quickFilter === 'pending' &&
-      t.status !== 'pending'
+      !(t.financialState?.pending ?? t.status === 'pending')
     ) {
       return false
     }
 
     if (
       quickFilter === 'pending' &&
-      String(t.date || '').slice(0, 10) > todayIso
+      (!isInboxCandidate(t) || String(t.financialState?.dueDate || t.date || '').slice(0, 10) > todayIso)
     ) {
       return false
     }
@@ -892,7 +934,7 @@ export default function TransactionsPage() {
       }
     }
 
-    if (advFilters.status !== 'all' && t.status !== advFilters.status) return false
+    if (advFilters.status !== 'all' && (t.financialState?.pending ? 'pending' : t.financialState?.settled ? 'done' : t.status) !== advFilters.status) return false
     if (advFilters.accountId && t.account_id !== advFilters.accountId) return false
     if (effectiveCategoryFilter && t.category_id !== effectiveCategoryFilter) return false
     if (advFilters.minAmount && safeNum(t.amount) < safeNum(advFilters.minAmount)) return false
@@ -954,8 +996,9 @@ export default function TransactionsPage() {
       if (
         tx.date < startMonth ||
         tx.date > endMonth ||
-        tx.date > todayIso ||
-        tx.status !== 'pending'
+        !isInboxCandidate(tx) ||
+        (tx.financialState?.dueDate || tx.date) > todayIso ||
+        !(tx.financialState?.pending ?? tx.status === 'pending')
       ) {
         return false
       }
@@ -1043,36 +1086,21 @@ export default function TransactionsPage() {
   )
   const pendingTxs = useMemo(
     () => filtered.filter(
-      (tx: any) => tx.status === 'pending'
+      (tx: any) => isInboxCandidate(tx) && (tx.financialState?.dueDate || tx.date) <= todayIso
     ),
-    [filtered]
+    [filtered,todayIso]
   )
   // V80 — o ledger preserva duas pernas; o extrato apresenta uma transferência.
-  const displayTxs = useMemo(() => {
-    const seen = new Set<string>()
-    const byGroup = new Map<string, any[]>()
-    filtered.forEach((tx: any) => {
-      if (tx.type === 'transfer' && tx.transfer_group_id) {
-        const rows = byGroup.get(tx.transfer_group_id) || []
-        rows.push(tx)
-        byGroup.set(tx.transfer_group_id, rows)
-      }
-    })
-    return filtered.flatMap((tx: any) => {
-      if (tx.type !== 'transfer' || !tx.transfer_group_id) return [tx]
-      if (seen.has(tx.transfer_group_id)) return []
-      seen.add(tx.transfer_group_id)
-      const legs = byGroup.get(tx.transfer_group_id) || [tx]
-      const out = legs.find((leg: any) => leg.transfer_direction === 'out') || legs.find((leg: any) => String(leg.idempotency_key || '').endsWith(':out')) || legs.find((leg: any) => /^Transferência para\b/i.test(String(leg.description || ''))) || legs[0]
-      const incoming = legs.find((leg: any) => leg.id !== out.id)
-      return [{
-        ...out,
-        _transferView: true,
-        _fromAccount: accountById.get(out.account_id) || null,
-        _toAccount: accountById.get(out.to_account_id) || accountById.get(incoming?.account_id) || null,
-      }]
-    })
-  }, [filtered, accountById])
+  const displayTxs = useMemo(() => groupLedgerMovements(filtered).map(({ row: out, legs, transfer }) => {
+    if (!transfer) return out
+    const incoming = legs.find((leg: any) => leg.id !== out.id)
+    return {
+      ...out,
+      _transferView: true,
+      _fromAccount: accountById.get(out.account_id) || null,
+      _toAccount: accountById.get(out.to_account_id) || accountById.get(incoming?.account_id) || null,
+    }
+  }), [filtered, accountById])
   // V189: agrupar apenas quando os lancamentos exibidos mudarem.
   const grouped = useMemo(
     () => groupByDate(displayTxs),
@@ -1299,7 +1327,7 @@ export default function TransactionsPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans relative transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans relative transition-colors duration-300">
       <TransferModal isOpen={commandTransferOpen} onClose={closeCommandTransfer} context={effectiveContext} />
 
       {(pageLoading || pendingCount > 0) && (
@@ -1310,7 +1338,7 @@ export default function TransactionsPage() {
 
       <ExportFeedbackOverlay status={exportStatus} onClose={() => setExportStatus('idle')} />
 
-      <div data-r463-scroll="normal" className="relative z-30 border-b border-gray-200/70 bg-[#f8f9fa] px-4 pb-3 pt-3 dark:border-slate-800 dark:bg-slate-900">
+      <div data-r463-scroll="normal" className="relative z-30 border-b border-gray-200/70 bg-[#F7F6F2] px-4 pb-3 pt-3 dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto max-w-md">
           <div className="mb-3 flex items-center justify-between">
             <div className="min-w-0">
@@ -1410,7 +1438,7 @@ export default function TransactionsPage() {
               <Filter size={17} />
 
               {hasAdvancedFilters && (
-                <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#f8f9fa] bg-amber-500 dark:border-slate-900" />
+                <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[#F7F6F2] bg-amber-500 dark:border-[#0E151B]" />
               )}
             </button>
           </div>
@@ -1470,7 +1498,7 @@ export default function TransactionsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-5 gap-1 rounded-[16px] bg-gray-100 p-1 dark:bg-slate-800/80">
+          <div className="grid grid-cols-3 gap-1 rounded-[16px] bg-gray-100 p-1 sm:grid-cols-6 dark:bg-slate-800/80">
             {[
               {
                 key: 'all',
@@ -1501,6 +1529,12 @@ export default function TransactionsPage() {
                 label: 'Pend.',
                 icon: Clock,
                 active: 'bg-amber-50 text-amber-700 shadow-sm dark:bg-amber-500/15 dark:text-amber-400',
+              },
+              {
+                key: 'reserves',
+                label: 'Reservas',
+                icon: Target,
+                active: 'bg-teal-50 text-teal-700 shadow-sm dark:bg-teal-500/15 dark:text-teal-300',
               },
             ].map(f => {
               const QuickIcon = f.icon
@@ -1534,7 +1568,9 @@ export default function TransactionsPage() {
             {hasActiveView && <button type="button" onClick={resetVisibleView} className="min-h-10 rounded-xl border border-teal-200 px-3 text-[11px] font-bold text-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:border-teal-800 dark:text-teal-300">Limpar visualização</button>}
           </div>
           {quickFilter === 'pending' && (
-            <div className="mt-2 grid grid-cols-3 gap-1 rounded-[14px] border border-gray-200/70 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
+            <div className="mt-2">
+            <p className="mb-1.5 px-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">Pendências de {format(currentDate, 'MMMM yyyy', { locale: ptBR })} até hoje{isCurrentMonth ? '; dívidas vencidas ou de hoje incluídas' : ''}. Não inclui faturas futuras.</p>
+            <div className="grid grid-cols-3 gap-1 rounded-[14px] border border-gray-200/70 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
               {[
                 {
                   key: 'all',
@@ -1581,11 +1617,12 @@ export default function TransactionsPage() {
                   <span className="block text-[10px] font-bold">
                     {option.label}
                   </span>
-                  <span className="mt-0.5 block truncate text-[9px] font-semibold tabular-nums opacity-80">
+                  <span className="mt-0.5 block break-words text-[11px] font-semibold tabular-nums opacity-80">
                     {option.display}
                   </span>
                 </button>
               ))}
+            </div>
             </div>
           )}
 
@@ -1708,7 +1745,7 @@ export default function TransactionsPage() {
               )}
 
             <div aria-busy={searchUpdating}
-              className="space-y-4 animate-in fade-in duration-500">
+              className="space-y-4 pb-24 animate-in fade-in duration-500">
               {sortedDates.map(date => (
                 <div
                   key={date}

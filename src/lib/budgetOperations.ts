@@ -16,6 +16,11 @@ export type BudgetTransactionLike = {
   user_id?: string
   context?: string
   category_id?: string | null
+  goal_id?: string | null
+  transfer_group_id?: string | null
+  credit_card_id?: string | null
+  invoice_id?: string | null
+  affects_balance?: boolean | null
   type?: string
   status?: string
   date?: string
@@ -259,6 +264,14 @@ const transactionBelongsToBudget = (
 ) => {
   if (!tx?.date) return false
 
+  if (tx.goal_id || tx.transfer_group_id) {
+    return false
+  }
+
+  if (tx.invoice_id && !tx.credit_card_id) {
+    return false
+  }
+
   if (
     tx.type !== 'expense' &&
     tx.type !== 'sangria'
@@ -267,6 +280,10 @@ const transactionBelongsToBudget = (
   }
 
   if (tx.status !== 'done') {
+    return false
+  }
+
+  if (!tx.credit_card_id && tx.affects_balance === false) {
     return false
   }
 
@@ -302,10 +319,11 @@ const transactionsInCycle = (
 const totalTransactions = (
   transactions: BudgetTransactionLike[]
 ) => {
-  return transactions.reduce(
-    (sum, tx) => sum + safeNumber(tx.amount),
+  const cents = transactions.reduce(
+    (sum, tx) => sum + Math.round(safeNumber(tx.amount) * 100),
     0
   )
+  return cents / 100
 }
 
 export type BudgetTransactionIndex = Map<string, LocalTransaction[]>

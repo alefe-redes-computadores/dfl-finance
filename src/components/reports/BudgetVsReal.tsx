@@ -274,7 +274,7 @@ export default function BudgetVsReal({ filters }: BudgetVsRealProps) {
                   </div>
 
                   <span
-                    className={`text-[12px] font-black px-2.5 py-1 rounded-full shrink-0 ${
+                    className={`text-[12px] font-bold px-2.5 py-1 rounded-full shrink-0 ${
                       item.status === 'exceeded'
                         ? 'bg-red-50 dark:bg-red-500/10 text-red-600'
                         : item.status === 'warning'

@@ -71,8 +71,11 @@ export async function safeAdd<T extends Record<string, any>>(
       })
     }
 
+    // A remote column default must not decide whether money moved.
+    if(table==='transactions' && data.status==='pending' && data.affects_balance===true) throw new Error('Uma pendência não pode nascer com efeito de saldo.')
     const finalRecord = {
       ...data,
+      ...(table==='transactions' && data.status==='pending'?{affects_balance:false}:{}),
       id: recordId,
       user_id: userId,
       created_at: data.created_at ?? new Date().toISOString(),
@@ -136,9 +139,14 @@ export async function safeUpdate(
       throw new Error('Uma transferência não pode ser alterada como uma transação isolada.')
     }
 
+    const nextStatus=data.status ?? existing.status
+    const nextAffectsBalance=Object.prototype.hasOwnProperty.call(data,'affects_balance')?data.affects_balance:existing.affects_balance
+    if(table==='transactions' && existing.status==='pending' && existing.affects_balance===true && !existing.credit_card_id && ['status','affects_balance','amount','account_id','date','type','context'].some(key=>Object.prototype.hasOwnProperty.call(data,key)&&data[key]!==existing[key])) throw new Error('Preserve a pendência histórica com efeito de caixa ambíguo para revisão.')
+    if(table==='transactions' && nextStatus==='pending' && nextAffectsBalance===true && !(existing.status==='pending' && existing.affects_balance===true)) throw new Error('Uma pendência não pode adquirir efeito de saldo sem liquidação.')
     const finalRecord = {
       ...existing,
       ...data,
+      ...(table==='transactions' && nextStatus==='pending' && nextAffectsBalance==null?{affects_balance:false}:{}),
       id,
       user_id: userId,
       updated_at: new Date().toISOString(),
@@ -294,6 +302,8 @@ export async function safeDelete(
         id,
       })
     }
+
+    if(table==='transactions' && existing.status==='pending' && existing.affects_balance===true && !existing.credit_card_id) throw new Error('Preserve a pendência histórica com efeito de caixa ambíguo para revisão antes da exclusão.')
 
     if (table === 'transactions' && isTransferMovement(existing)) {
       throw new Error('Uma perna de transferência não pode ser excluída isoladamente.')

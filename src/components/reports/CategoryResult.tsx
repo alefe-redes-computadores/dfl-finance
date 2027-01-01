@@ -137,7 +137,7 @@ export default function CategoryResult({ filters }: CategoryResultProps) {
                         </p>
                       </div>
                     </div>
-                    <p className="text-[15px] font-black text-red-500 shrink-0 ml-3">
+                    <p className="text-[15px] font-bold text-red-500 shrink-0 ml-3">
                       R$ {cat.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </p>
                   </div>

@@ -48,7 +48,7 @@ assert.ok(search.includes('useFinancialSpeech()'))
 assert.ok(fs.readFileSync('src/hooks/useFinancialSpeech.ts', 'utf8').includes("recognizer.lang = 'pt-BR'"))
 assert.ok(search.includes('smartDraftUrl(smartDraft)'))
 assert.ok(search.includes('Nao salvo'))
-assert.ok(home.includes('aria-label="DFL Comando financeiro"'))
+assert.ok(home.includes('aria-label="Certim financeiro"'))
 assert.ok(form.includes("searchParams.get('intent') !== 'smart'"))
 assert.ok(form.includes('submitLockRef.current'))
 for(const filename of [

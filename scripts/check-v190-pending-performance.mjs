@@ -1,3 +1,4 @@
+import { checksLedgerMovementView } from './check-ledger-view-contract.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -57,10 +58,11 @@ test('Valores considerados',()=>{
   assert.ok(region.includes('advFilters.maxAmount,'))
 })
 test('Pendencias continuam limitadas ao dia',()=>{
-  assert.ok(region.includes('tx.date > todayIso'))
+  assert.ok(region.includes('(tx.financialState?.dueDate || tx.date) > todayIso'))
+  assert.ok(region.includes('!isInboxCandidate(tx)'))
 })
 test('Transferencias preservadas',()=>{
-  assert.ok(source.includes('transfer_group_id'))
+  assert.ok(checksLedgerMovementView(source))
 })
 test('Agrupamento V189 preservado',()=>{
   assert.ok(source.includes('const grouped = useMemo('))

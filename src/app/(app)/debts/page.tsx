@@ -1,11 +1,13 @@
 // src/app/(app)/debts/page.tsx
 'use client'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
-import { Plus, Users, Wallet, RefreshCw, AlertTriangle, Clock, Check, ChevronLeft } from 'lucide-react'
+import { Plus, Users, Wallet, RefreshCw, AlertTriangle, Clock, Check } from 'lucide-react'
 import {
   getDebtDueState,
   getDebtLedgerState,
@@ -178,7 +180,7 @@ function DebtsContent() {
   return (
     <div
       ref={containerRef}
-      className="max-w-md mx-auto min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28 font-sans transition-colors duration-300"
+      className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 font-sans transition-colors duration-300"
     >
       {refreshing && (
         <div className="fixed top-0 left-0 right-0 z-50 flex justify-center pt-6 pointer-events-none">
@@ -189,50 +191,41 @@ function DebtsContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 bg-[#f8f9fa]/92 dark:bg-slate-900/92 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-gray-200/60 dark:border-slate-800">
-        <div className="rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 shadow-sm px-4 py-4">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  vibrate(5)
-                  router.push('/more')
-                }}
-                className="h-10 w-10 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98] shrink-0"
-              >
-                <ChevronLeft size={20} />
-              </button>
+      <PageHeader
+        variant="internal"
+        title="Quem me deve"
+        subtitle="Controle de valores a receber"
+        onBack={() => { vibrate(5); router.push('/more') }}
+        certimHref="/search"
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => { vibrate(10); router.push('/debts/new') }}
+            aria-label="Novo valor a receber"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-[0.98] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+          >
+            <Plus size={19} />
+          </button>
+        }
+      />
 
-              <div className="min-w-0">
-                <h1 className="text-[22px] font-semibold text-gray-900 dark:text-gray-100 tracking-tight">
-                  Quem me deve
-                </h1>
-                <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                  Controle de valores a receber
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                vibrate(10)
-                router.push('/debts/new')
-              }}
-              className="h-11 w-11 rounded-[18px] bg-teal-600 hover:bg-teal-700 text-white flex items-center justify-center shadow-sm shadow-teal-600/20 transition-all active:scale-[0.98] shrink-0"
-            >
-              <Plus size={20} />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
+      <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
               <ContextToggle />
             </div>
           </div>
+          {activeDebts.length > 0 && (
+            <CertimContextualCard
+              className="mb-3"
+              form="contextual"
+              title={`${formatCurrency(totalToReceiveState)} em aberto para receber`}
+              evidence={`${activeDebts.length} ${activeDebts.length === 1 ? 'registro ativo' : 'registros ativos'} distribuídos entre ${activePeopleCount} ${activePeopleCount === 1 ? 'contato' : 'contatos'}.`}
+              actionLabel="Ver contatos"
+              onAction={() => router.push('/contacts')}
+            />
+          )}
         </div>
-      </div>
 
       <div className="px-4 pt-3">
         <div className="grid grid-cols-2 gap-3 mb-4">
@@ -444,7 +437,7 @@ export default function DebtsPage() {
   }, [])
 
   if (!isClient) {
-    return <div className="min-h-screen bg-[#f8f9fa] dark:bg-slate-900" />
+    return <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B]" />
   }
 
   return (

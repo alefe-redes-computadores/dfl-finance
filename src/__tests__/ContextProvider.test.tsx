@@ -108,3 +108,16 @@ test('nested route providers preserve the global session context', () => {
   fireEvent.click(screen.getAllByTestId('set-mode-personal-only')[1])
   expect(screen.getAllByTestId('appmode-value').map(node => node.textContent)).toEqual(['personal_only','personal_only'])
 })
+
+test('persiste contexto Pessoal entre recarregamentos no modo full', () => {
+  localStorage.clear()
+  localStorage.setItem('dfl_app_mode', 'full')
+  const { unmount } = render(<ContextProvider><TestConsumer /></ContextProvider>)
+  fireEvent.click(screen.getByTestId('set-personal'))
+  expect(screen.getByTestId('context-value').textContent).toBe('personal')
+  expect(localStorage.getItem('dfl_active_context')).toBe('personal')
+  unmount()
+
+  render(<ContextProvider><TestConsumer /></ContextProvider>)
+  expect(screen.getByTestId('context-value').textContent).toBe('personal')
+})

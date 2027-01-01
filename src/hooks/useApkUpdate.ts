@@ -42,7 +42,7 @@ export function useApkUpdate(includeWeb = false) {
     setAndroid(nativeAndroid)
     if (nativeAndroid) {
       void App.getInfo().then(info => {
-        if (mountedRef.current && info.id === 'com.dflfinance.app') {
+        if (mountedRef.current && info.id === (process.env.NEXT_PUBLIC_APP_ENV === 'hml' ? 'com.dflfinance.app.hml' : 'com.dflfinance.app')) {
           setInstalledBuild(parseInstalledBuild(info.build))
         }
       }).catch(() => { /* Sem versão verificável, não sugerir instalação. */ })

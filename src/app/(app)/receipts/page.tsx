@@ -1,4 +1,8 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
+import { useContext_ } from '@/components/ContextToggle'
+import { useLocalData } from '@/hooks/useLocalData'
+import { downloadSettlementReceipt, formatSettlementMoney, isSettlementReceiptRecord, settlementSyncLabel } from '@/lib/settlementReceipt'
 
 
 import {
@@ -14,7 +18,6 @@ import {
   AlertCircle,
   ArrowLeft,
   CalendarDays,
-  ChevronLeft,
   ChevronRight,
   Download,
   ExternalLink,
@@ -51,7 +54,7 @@ import {
 } from '@/lib/receiptPresentation'
 import { removeReceiptFile, resolveReceiptUrl, uploadReceiptFile } from '@/lib/receiptOperations'
 
-type ReceiptFilter = 'all' | 'image' | 'pdf'
+type ReceiptFilter = 'all' | 'image' | 'pdf' | 'settlement'
 type LinkFilter = 'all' | 'linked' | 'loose'
 
 interface ReceiptFile {
@@ -62,6 +65,7 @@ interface ReceiptFile {
   size: number
   kind: 'image' | 'pdf' | 'file'
   transaction_id?: string
+  transaction_context?: string
   transaction_desc?: string
   transaction_date?: string
   transaction_amount?: number
@@ -314,6 +318,8 @@ function ReceiptViewer({
 export default function ReceiptsPage() {
   const router = useRouter()
   const { user } = useAuth()
+  const { effectiveContext } = useContext_()
+  const { data: settlementTransactions = [] } = useLocalData({ table: 'transactions', filters: { context: effectiveContext } })
   const { showToast } = useToast()
   const { safeUpdate } = useSafeDb()
   const { vibrate, success, error: hapticError } = useHapticFeedback()
@@ -329,6 +335,18 @@ export default function ReceiptsPage() {
   const [viewerReceipt, setViewerReceipt] = useState<ReceiptFile | null>(null)
   const [receiptToDelete, setReceiptToDelete] = useState<ReceiptFile | null>(null)
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({})
+
+  const allSettlementReceipts = useMemo(() => settlementTransactions.filter(record =>
+    isSettlementReceiptRecord(record, user?.id, effectiveContext)), [settlementTransactions, user?.id, effectiveContext])
+  const scopedReceipts = useMemo(() => receipts.filter(receipt =>
+    !receipt.transaction_id || receipt.transaction_context === effectiveContext), [receipts, effectiveContext])
+  const settlementReceipts = useMemo(() => {
+    if ((filter !== 'all' && filter !== 'settlement') || linkFilter === 'loose') return []
+    const query = search.trim().toLocaleLowerCase('pt-BR')
+    return allSettlementReceipts
+      .filter(record => !query || [record.description, record.id, record.date, formatSettlementMoney(record.amount)].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(query)))
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+  }, [allSettlementReceipts, filter, linkFilter, search])
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -392,6 +410,7 @@ export default function ReceiptsPage() {
             size: Number(file.metadata?.size || 0),
             kind: getReceiptKind(file.name),
             transaction_id: transaction?.id,
+            transaction_context: transaction?.context,
             transaction_desc: transaction?.description,
             transaction_date: transaction?.date,
             transaction_amount: transaction?.amount,
@@ -411,7 +430,15 @@ export default function ReceiptsPage() {
 
       setReceipts(hydrated)
     } catch (loadError) {
-      console.error('Erro ao carregar comprovantes:', loadError)
+      const msg = loadError instanceof Error ? `${loadError.name}: ${loadError.message}` : String(loadError)
+      const isExpectedOffline =
+        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        /StorageUnknownError|Failed to fetch|NetworkError|AbortError|ERR_BLOCKED_BY_CLIENT/i.test(msg)
+      if (isExpectedOffline) {
+        console.warn('Comprovantes indisponíveis (conectividade/offline):', loadError)
+      } else {
+        console.error('Erro inesperado ao carregar comprovantes:', loadError)
+      }
       setError('Não foi possível carregar seus comprovantes.')
     } finally {
       setLoading(false)
@@ -571,7 +598,7 @@ export default function ReceiptsPage() {
   const filteredReceipts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('pt-BR')
 
-    return receipts.filter((receipt) => {
+    return scopedReceipts.filter((receipt) => {
       const typeMatches =
         filter === 'all' ||
         (filter === 'image' && receipt.kind === 'image') ||
@@ -597,7 +624,7 @@ export default function ReceiptsPage() {
 
       return typeMatches && linkMatches && (!query || haystack.includes(query))
     })
-  }, [filter, linkFilter, receipts, search])
+  }, [filter, linkFilter, scopedReceipts, search])
 
   const groupedReceipts = useMemo(() => {
     const groups = new Map<string, ReceiptFile[]>()
@@ -616,53 +643,44 @@ export default function ReceiptsPage() {
     )
   }, [filteredReceipts])
 
-  const totalImages = receipts.filter((item) => item.kind === 'image').length
-  const totalPdfs = receipts.filter((item) => item.kind === 'pdf').length
-  const linkedCount = receipts.filter((item) => item.transaction_id).length
+  const totalImages = scopedReceipts.filter((item) => item.kind === 'image').length
+  const totalPdfs = scopedReceipts.filter((item) => item.kind === 'pdf').length
+  const linkedCount = scopedReceipts.filter((item) => item.transaction_id).length + allSettlementReceipts.length
+  const totalReceipts = scopedReceipts.length + allSettlementReceipts.length
+  const looseCount = totalReceipts - linkedCount
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] pb-28 font-sans dark:bg-slate-900">
-      <header className="sticky top-0 z-30 border-b border-gray-200/60 bg-[#f8f9fa]/94 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/94">
-        <div className="rounded-[26px] border border-gray-200/70 bg-white/95 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/95">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] border border-gray-200/70 bg-gray-50 text-gray-500 active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/50 dark:text-gray-300"
-              aria-label="Voltar"
-            >
-              <ChevronLeft size={20} />
-            </button>
-
-            <div className="min-w-0 flex-1">
-              <h1 className="text-[21px] font-bold tracking-tight text-gray-950 dark:text-white">
-                Comprovantes
-              </h1>
-              <p className="mt-0.5 text-[11px] text-gray-400">
-                Seu arquivo financeiro pesquisável
-              </p>
-            </div>
-
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-28 font-sans dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Comprovantes"
+        subtitle={`Vinculados · ${effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'} · Avulsos da conta`}
+        onBack={() => router.back()}
+        certimHref="/search"
+        rightSlot={
+          <>
             <button
               type="button"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] bg-teal-600 text-white shadow-lg shadow-teal-600/20 active:scale-[0.98] disabled:opacity-50"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[#0F766E] text-white active:scale-[0.98] disabled:opacity-50 dark:bg-[#50C9A0] dark:text-[#0E151B]"
               aria-label="Adicionar comprovante"
             >
-              <Upload size={18} />
+              <Upload size={17} />
             </button>
-
             <button
               type="button"
               disabled={refreshing}
               onClick={handleRefresh}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] border border-gray-200/70 bg-gray-50 text-gray-500 active:scale-[0.98] disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900/50 dark:text-gray-300"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 active:scale-[0.98] disabled:opacity-50 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
               aria-label="Atualizar"
             >
-              <RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} />
+              <RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} />
             </button>
-          </div>
+          </>
+        }
+      />
+      <div className="px-4 pt-3">
 
           <div className="relative mt-3">
             <Search
@@ -687,11 +705,13 @@ export default function ReceiptsPage() {
             )}
           </div>
 
-          <div className="mt-3 flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
+          <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">Totais do contexto e avulsos antes dos filtros. Baixas geradas não são anexos; cada via é contada uma vez.</p>
+          <div className="mt-1 flex gap-2 overflow-x-auto pb-0.5 scrollbar-hide">
             {([
-              ['all', 'Todos', receipts.length],
+              ['all', 'Todos', totalReceipts],
               ['image', 'Imagens', totalImages],
-              ['pdf', 'PDFs', totalPdfs],
+              ['pdf', 'PDFs anexados', totalPdfs],
+              ['settlement', 'Baixas', allSettlementReceipts.length],
             ] as const).map(([id, label, count]) => (
               <button
                 key={id}
@@ -735,7 +755,6 @@ export default function ReceiptsPage() {
             </div>
           </details>
         </div>
-      </header>
 
       {/* Importação cria um lançamento para revisão; upload avulso continua independente. */}
       <div className="px-4 pt-3">
@@ -757,6 +776,26 @@ export default function ReceiptsPage() {
       />
 
       <main className="px-4 pt-4">
+        {settlementReceipts.length > 0 && (
+          <section aria-label="Comprovantes de baixa" className="mb-5 overflow-hidden rounded-2xl border border-[#0F766E]/15 bg-white dark:border-[#50C9A0]/20 dark:bg-[#131C24]">
+            <div className="px-4 py-3">
+              <h2 className="text-sm font-semibold text-[#0F766E] dark:text-[#50C9A0]">Baixas financeiras · {effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'}</h2>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Vias informativas dos lançamentos salvos, mesmo sem anexos.</p>
+            </div>
+            <div className="divide-y divide-gray-100 dark:divide-white/10">
+              {settlementReceipts.map(record => (
+                <div key={record.id} className="flex items-center gap-2 px-4 py-3">
+                  <button type="button" onClick={() => router.push(`/transactions/details?id=${encodeURIComponent(record.id)}`)} className="min-w-0 flex-1 text-left">
+                    <p className="break-words text-sm font-semibold text-gray-900 dark:text-white">{record.description || 'Lançamento'}</p>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{record.date ? new Date(`${record.date.slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : 'Sem data'} · {formatSettlementMoney(record.amount)}</p>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{settlementSyncLabel(record.sync_status)}</p>
+                  </button>
+                  <button type="button" onClick={() => { void downloadSettlementReceipt(record).then(message => showToast(message, 'success')).catch(() => showToast('Não foi possível disponibilizar o comprovante.', 'error')) }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300" aria-label={`Exportar comprovante de ${record.description || 'lançamento'}`}><Download size={18} /></button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {loading ? (
           <div className="grid grid-cols-2 gap-3">
             <Skeleton variant="card" height="210px" count={4} />
@@ -775,13 +814,13 @@ export default function ReceiptsPage() {
               Tentar novamente
             </button>
           </div>
-        ) : filteredReceipts.length === 0 ? (
+        ) : filteredReceipts.length === 0 && settlementReceipts.length === 0 ? (
           <div className="rounded-[26px] border border-gray-200/70 bg-white p-9 text-center shadow-sm dark:border-slate-700 dark:bg-slate-800">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[22px] bg-gray-50 text-gray-400 dark:bg-slate-700/50">
               <ImageIcon size={30} />
             </div>
             <h2 className="mt-4 text-[15px] font-bold text-gray-900 dark:text-white">
-              {receipts.length ? 'Nenhum resultado' : 'Nenhum comprovante'}
+              {receipts.length ? 'Nenhum anexo encontrado' : 'Nenhum anexo documental'}
             </h2>
             <p className="mx-auto mt-1 max-w-[250px] text-[12px] leading-5 text-gray-400">
               {receipts.length
@@ -793,19 +832,20 @@ export default function ReceiptsPage() {
           <div className="space-y-7">
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-[18px] border border-gray-200/70 bg-white px-3 py-3 dark:border-slate-700 dark:bg-slate-800">
-                <p className="text-[18px] font-bold text-gray-950 dark:text-white">{receipts.length}</p>
-                <p className="text-[10px] text-gray-400">arquivos</p>
+                <p className="text-[18px] font-bold text-gray-950 dark:text-white">{totalReceipts}</p>
+                <p className="text-[10px] text-gray-400">comprovantes</p>
               </div>
               <div className="rounded-[18px] border border-gray-200/70 bg-white px-3 py-3 dark:border-slate-700 dark:bg-slate-800">
                 <p className="text-[18px] font-bold text-teal-600 dark:text-teal-400">{linkedCount}</p>
                 <p className="text-[10px] text-gray-400">vinculados</p>
               </div>
               <div className="rounded-[18px] border border-gray-200/70 bg-white px-3 py-3 dark:border-slate-700 dark:bg-slate-800">
-                <p className="text-[18px] font-bold text-amber-600 dark:text-amber-400">{receipts.length - linkedCount}</p>
+                <p className="text-[18px] font-bold text-amber-600 dark:text-amber-400">{looseCount}</p>
                 <p className="text-[10px] text-gray-400">avulsos</p>
               </div>
             </div>
 
+            <p className="text-xs text-gray-500 dark:text-gray-400" aria-live="polite">{filteredReceipts.length + settlementReceipts.length} comprovante(s) nesta visualização.</p>
             {groupedReceipts.map(([month, monthReceipts]) => (
               <section key={month}>
                 <div className="mb-2.5 flex items-center justify-between px-1">

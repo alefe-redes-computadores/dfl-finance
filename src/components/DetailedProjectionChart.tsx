@@ -45,7 +45,7 @@ const formatDate = (dateStr: string) => {
 export default function DetailedProjectionChart({
   data = [],
   title = 'Projeção de Saldo (30 dias)',
-  subtitle = 'Estimativa baseada na média financeira recente. Não representa garantia de saldo futuro.',
+  subtitle = 'A partir de hoje, considera compromissos registrados e tendência estimada. Não é garantia de saldo.',
 }: DetailedProjectionChartProps) {
   const safeData = useMemo(
     () =>

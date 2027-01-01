@@ -2,6 +2,7 @@
 'use client'
 
 import { formatCivilDateBR } from '@/lib/civilDate'
+import PageHeader from '@/components/PageHeader'
 
 import { Suspense, useState, useRef, useMemo, useCallback, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -123,7 +124,7 @@ function AccountDetailContent() {
   //  TRATAMENTO DE ID AUSENTE - MAIS ROBUSTO
   if (!accountId) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f8f9fa] p-6 dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F6F2] p-6 dark:bg-slate-950">
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-[20px] border border-red-100 bg-red-50 text-red-500 shadow-sm dark:border-red-900/30 dark:bg-red-500/10">
             <X size={32} />
@@ -144,7 +145,7 @@ function AccountDetailContent() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[100dvh] flex-col bg-[#f6f7f8] dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] dark:bg-slate-950">
         <div className="sticky top-0 z-30 border-b border-gray-200/60 bg-white/90 px-4 pb-4 pt-5 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/90">
           <div className="h-10 w-10 animate-pulse rounded-[16px] bg-gray-200 dark:bg-slate-800" />
         </div>
@@ -157,7 +158,7 @@ function AccountDetailContent() {
 
   if (notFound || !accountData) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#f8f9fa] p-6 dark:bg-slate-950">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-[#F7F6F2] p-6 dark:bg-slate-950">
         <div className="max-w-sm text-center">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-[20px] border border-red-100 bg-red-50 text-red-500 shadow-sm dark:border-red-900/30 dark:bg-red-500/10">
             <X size={32} />
@@ -307,7 +308,7 @@ function AccountDetailContent() {
   const targetAccounts = sortAccountsByBalance((allAccounts || []).filter((a: any) => a.id !== accountId && !isAccountArchived(a)))
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#f8f9fa] dark:bg-slate-950">
+    <div className="flex min-h-[100dvh] flex-col bg-[#F7F6F2] dark:bg-slate-950">
       {(loading || pendingCount > 0) && (
         <div className="fixed right-4 top-20 z-50">
           <div className="h-3 w-3 animate-pulse rounded-full bg-teal-500 shadow-[0_0_12px_rgba(20,184,166,0.45)]" />
@@ -325,49 +326,36 @@ function AccountDetailContent() {
         </div>
       )}
 
-      <div className="sticky top-0 z-30 border-b border-black/5 bg-[#f6f7f8]/92 px-4 pb-3 pt-3 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/92">
-        <div className="mx-auto flex w-full max-w-2xl items-center justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              onClick={() => {
-                vibrate([5])
-                router.push('/accounts')
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-600 shadow-sm transition-transform active:scale-95 dark:border-white/10 dark:bg-slate-900 dark:text-gray-300"
-            >
-              <ArrowLeft size={20} />
-            </button>
-
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-gray-400 dark:text-gray-500">
-                Detalhes da conta
-              </p>
-              <h1 className="truncate text-[18px] font-semibold tracking-tight text-gray-950 dark:text-white">
-                {account.name}
-              </h1>
-            </div>
-          </div>
-
+      <PageHeader
+        variant="internal"
+        title={account.name}
+        subtitle="Detalhes da conta"
+        onBack={() => router.push('/accounts')}
+        rightSlot={
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => {
                 vibrate([5])
                 router.push(`/accounts/new?edit=${accountId}`)
               }}
-              className="flex h-9 w-9 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-600 shadow-sm transition-all active:scale-95 dark:border-white/10 dark:bg-slate-900 dark:text-gray-300"
+              aria-label="Editar conta"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-gray-600 shadow-sm transition-all active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-gray-300"
             >
               <Pencil size={17} />
             </button>
 
             <button
+              type="button"
               onClick={() => { vibrate([10]); setShowDeleteModal(true) }}
-              className="flex h-9 w-9 items-center justify-center rounded-[14px] border border-red-100 bg-white text-red-500 shadow-sm transition-all active:scale-95 dark:border-red-900/30 dark:bg-slate-900"
+              aria-label="Excluir conta"
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-red-100 bg-white text-red-500 shadow-sm transition-all active:scale-95 dark:border-red-900/30 dark:bg-[#131C24]"
             >
               <Trash2 size={17} />
             </button>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       <div
         ref={scrollRef}
@@ -407,7 +395,7 @@ function AccountDetailContent() {
                     } catch { showToast('Não foi possível atualizar a conta padrão.', 'error') }
                     finally { setSavingDefault(false) }
                   }} className="rounded-full border border-teal-400/20 bg-teal-500/20 px-3 py-1.5 text-[11px] font-semibold text-teal-100 transition active:scale-[0.98] disabled:opacity-50">
-                    {settings?.preferences.default_accounts?.[account.context === 'personal' ? 'personal' : 'dfl'] === account.id ? '★ Conta padrão · Remover' : '☆ Definir como padrão'}
+                    {settings?.preferences.default_accounts?.[account.context === 'personal' ? 'personal' : 'dfl'] === account.id ? 'Conta padrão · Remover' : 'Definir como padrão'}
                   </button>
                   <span className="rounded-full bg-white/10 px-3 py-1.5 text-[11px] font-medium text-slate-300">
                     {getAccountTypeLabel(account.type)}

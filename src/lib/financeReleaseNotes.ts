@@ -73,7 +73,7 @@ export const FINANCE_RELEASE_NOTES: readonly FinanceReleaseNote[] = [
   },
   {
     version: 'R460 · APK #1047',
-    title: 'DFL Comando Turbo',
+    title: 'Certim — busca e comandos',
     changes: [
       'Busca financeira mais eficiente, com 13 fontes preservadas.',
       'Autocompletar melhorado e comparação de nomes com acentos.',

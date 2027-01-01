@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { Bell } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { Capacitor } from '@capacitor/core'
+import { isHmlRuntime } from '@/components/HmlEnvironmentBadge'
 
 function urlBase64ToUint8Array(base64String: string) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
@@ -18,7 +20,7 @@ function urlBase64ToUint8Array(base64String: string) {
 }
 
 async function subscribeUser(userId: string) {
-  if (!userId) return
+  if (!userId || isHmlRuntime()) return
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
 
   const registration = await navigator.serviceWorker.ready
@@ -82,7 +84,7 @@ export default function PushNotificationManager({ userId }: { userId: string }) 
   useEffect(() => {
     // Web Push é responsabilidade do PWA.
     // No app nativo o contrato é tratado pela ponte Capacitor.
-    if (Capacitor.isNativePlatform()) {
+    if (Capacitor.isNativePlatform() || isHmlRuntime()) {
       return
     }
 
@@ -117,7 +119,9 @@ export default function PushNotificationManager({ userId }: { userId: string }) 
       <div className="fixed bottom-24 left-4 right-4 z-50">
         <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-xl border border-gray-100 dark:border-slate-700 animate-in slide-in-from-bottom-10">
           <div className="flex items-center gap-3">
-            <span className="text-2xl">🔔</span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-teal-500/10 text-teal-700 dark:text-teal-300">
+              <Bell size={20} aria-hidden="true" />
+            </span>
             <div className="flex-1">
               <p className="font-bold text-sm text-gray-800 dark:text-gray-200">Ativar notificações</p>
               <p className="text-xs text-gray-500 mt-0.5">Receba alertas de vencimentos e metas</p>

@@ -2,6 +2,20 @@ name: DFL Finance Android
 
 on:
   workflow_dispatch:
+    inputs:
+      target_env:
+        description: 'Destino da compilacao Android (hml isolado ou production para instalacao real autorizada)'
+        required: false
+        default: 'hml'
+        type: choice
+        options:
+          - hml
+          - production
+      confirm_real_install:
+        description: 'Para target_env=production fora da main, digite exatamente: SIM_ATUALIZAR_APP_REAL'
+        required: false
+        default: ''
+        type: string
   push:
     branches:
       - main
@@ -12,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dfl-finance-android-${{ github.ref }}
+  group: dfl-finance-android-${{ github.ref }}-${{ inputs.target_env || 'default' }}
   cancel-in-progress: true
 
 jobs:
@@ -27,13 +41,66 @@ jobs:
     timeout-minutes: 30
 
     env:
-      NEXT_PUBLIC_DFL_SERVER_ORIGIN: https://dfl-finance.vercel.app
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_DFL_SERVER_ORIGIN: ${{ (github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && !(inputs.target_env == 'production' && inputs.confirm_real_install == 'SIM_ATUALIZAR_APP_REAL')) && 'https://dfl-finance-hml.vercel.app' || 'https://dfl-finance.vercel.app' }}
+      NEXT_PUBLIC_APP_ENV: ${{ (github.ref == 'refs/heads/finance/gold-360-evolution-20261224' && !(inputs.target_env == 'production' && inputs.confirm_real_install == 'SIM_ATUALIZAR_APP_REAL')) && 'hml' || 'production' }}
+      NEXT_PUBLIC_COMMIT_SHA: ${{ github.sha }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Guard explicit real-install dispatch target
+        if: github.event_name == 'workflow_dispatch' && inputs.target_env == 'production' && github.ref != 'refs/heads/main'
+        run: |
+          set -Eeuo pipefail
+          test "${{ inputs.confirm_real_install }}" = "SIM_ATUALIZAR_APP_REAL" || {
+            echo "Confirmacao explicita ausente para build production fora da main."
+            exit 1
+          }
+          test "$NEXT_PUBLIC_APP_ENV" = "production"
+          test "$NEXT_PUBLIC_DFL_SERVER_ORIGIN" = "https://dfl-finance.vercel.app"
+          echo "PROD_REAL_INSTALL_GUARD: PASS (nenhuma release publica sera criada fora da main)"
+
+      - name: Configure existing production-target builds
+        if: env.NEXT_PUBLIC_APP_ENV != 'hml'
+        env:
+          CONFIGURED_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          CONFIGURED_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          set -Eeuo pipefail
+          test -n "$CONFIGURED_URL" || { echo 'Production Supabase URL missing'; exit 1; }
+          test -n "$CONFIGURED_ANON_KEY" || { echo 'Production Supabase anon key missing'; exit 1; }
+          test "$CONFIGURED_URL" != 'https://lsjlbssmasghzrbfnlkl.supabase.co' || {
+            echo 'HML Supabase URL forbidden in production build'; exit 1;
+          }
+          printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$CONFIGURED_URL" "$CONFIGURED_ANON_KEY" >> "$GITHUB_ENV"
+
+      - name: Isolate HML Android target before any build
+        if: env.NEXT_PUBLIC_APP_ENV == 'hml'
+        env:
+          HML_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_HML_URL }}
+          HML_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_HML_ANON_KEY }}
+        run: |
+          set -Eeuo pipefail
+          test "$HML_URL" = 'https://lsjlbssmasghzrbfnlkl.supabase.co' || {
+            echo 'HML Supabase target missing or invalid'; exit 1;
+          }
+          test -n "$HML_ANON_KEY" || { echo 'HML public anon key missing'; exit 1; }
+          python3 - <<'PYTHON'
+          import base64, json, os
+          try:
+              parts = os.environ["HML_ANON_KEY"].split(".")
+              assert len(parts) == 3
+              payload = parts[1]
+              claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+              assert claims.get("role") == "anon"
+              assert claims.get("ref") == "lsjlbssmasghzrbfnlkl"
+          except Exception:
+              raise SystemExit("HML key must be the public anon JWT for the isolated project") from None
+          PYTHON
+          test "$NEXT_PUBLIC_DFL_SERVER_ORIGIN" = 'https://dfl-finance-hml.vercel.app'
+          test "$GITHUB_RUN_NUMBER" -gt 1084
+          printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$HML_URL" "$HML_ANON_KEY" >> "$GITHUB_ENV"
 
       - name: Node
         uses: actions/setup-node@v4
@@ -322,6 +389,7 @@ jobs:
           python3 <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
+          import os
 
           path = Path("android/app/src/main/AndroidManifest.xml")
 
@@ -338,6 +406,14 @@ jobs:
           application = root.find("application")
           if application is None:
               raise SystemExit("AndroidManifest sem <application>")
+
+          # FCM fallback branding; no registration/service activation.
+          for name, resource in (
+              ("com.google.firebase.messaging.default_notification_icon", "@drawable/ic_stat_dfl_finance"),
+              ("com.google.firebase.messaging.default_notification_color", "@color/dfl_finance_notification_color"),
+          ):
+              if not any(m.get(android_ns + "name") == name for m in application.findall("meta-data")):
+                  ET.SubElement(application, "meta-data", {android_ns + "name": name, android_ns + "resource": resource})
 
           # WebView getUserMedia (QR and receipt camera): Android requests
           # permission only when the user opens the camera. No startup grant.
@@ -361,6 +437,7 @@ jobs:
           if activity is None:
               raise SystemExit("MainActivity não encontrada")
 
+          callback_scheme = "dfl-hml" if os.environ.get("NEXT_PUBLIC_APP_ENV") == "hml" else "dfl"
           exists = False
 
           for intent_filter in activity.findall("intent-filter"):
@@ -368,7 +445,7 @@ jobs:
                   scheme = data.get(android_ns + "scheme")
                   host = data.get(android_ns + "host")
 
-                  if scheme == "dfl" and host == "callback":
+                  if scheme == callback_scheme and host == "callback":
                       exists = True
 
           if not exists:
@@ -403,7 +480,7 @@ jobs:
               )
 
               data = ET.SubElement(intent_filter, "data")
-              data.set(android_ns + "scheme", "dfl")
+              data.set(android_ns + "scheme", callback_scheme)
               data.set(android_ns + "host", "callback")
 
           tree.write(
@@ -413,7 +490,9 @@ jobs:
           )
           PY
 
-          grep -q 'android:scheme="dfl"' \
+          CALLBACK_SCHEME=dfl
+          if [ "${NEXT_PUBLIC_APP_ENV}" = hml ]; then CALLBACK_SCHEME=dfl-hml; fi
+          grep -q "android:scheme=\"$CALLBACK_SCHEME\"" \
             android/app/src/main/AndroidManifest.xml
 
           grep -q 'android:host="callback"' \
@@ -466,6 +545,7 @@ jobs:
         run: node scripts/test-android-system-bars-v15.mjs
 
       - name: R464 Apply verified APK native bridge
+        if: env.NEXT_PUBLIC_APP_ENV != 'hml'
         run: |
           node scripts/apply-r464-native-updater.mjs
           node scripts/verify-r464-native-updater.mjs
@@ -640,7 +720,7 @@ jobs:
           # Keep each certificate, identity and version check fail-closed and
           # report the exact failed check; use modern aapt2 for package metadata.
           python3 - "$APK" <<'PYAPK'
-          import hashlib, json, os, pathlib, re, subprocess, sys
+          import hashlib, json, os, pathlib, re, subprocess, sys, zipfile
 
           def require(ok, message):
               if not ok:
@@ -760,17 +840,61 @@ jobs:
           package = attributes.get("name")
           code = attributes.get("versionCode")
           print(f"APK package={package}, versionCode={code}; expected versionCode={os.environ['GITHUB_RUN_NUMBER']}", flush=True)
-          require(package == "com.dflfinance.app", "Unexpected application identity")
+          expected_package = "com.dflfinance.app.hml" if os.environ.get("NEXT_PUBLIC_APP_ENV") == "hml" else "com.dflfinance.app"
+          require(package == expected_package, "Unexpected application identity")
+          if os.environ.get("NEXT_PUBLIC_APP_ENV") == "hml":
+              require(int(code or "0") > 1084, "HML build must exceed B1084")
+              require("DFL Finance HML" in badging, "HML launcher label missing")
+              # Inspect actual signed APK payload; do not trust just build env.
+              expected_origins = (b"https://lsjlbssmasghzrbfnlkl.supabase.co", b"https://dfl-finance-hml.vercel.app")
+              forbidden_origins = (b"bwggczkzsqcdeayyysmx.supabase.co", b"https://dfl-finance.vercel.app")
+              seen = set()
+              with zipfile.ZipFile(apk) as archive:
+                  for name in archive.namelist():
+                      if not name.startswith("assets/public/") or not name.endswith((".js", ".html", ".json")):
+                          continue
+                      data = archive.read(name)
+                      require(not any(origin in data for origin in forbidden_origins), "Production origin in HML APK payload")
+                      seen.update(origin for origin in expected_origins if origin in data)
+              require(seen == set(expected_origins), "HML origin absent in compiled APK payload")
+              print("HML signed APK payload isolation: PASS", flush=True)
+          else:
+              require("DFL Finance HML" not in badging, "HML launcher label found in production APK")
+              expected_prod = (b"https://bwggczkzsqcdeayyysmx.supabase.co", b"https://dfl-finance.vercel.app")
+              seen_prod = set()
+              with zipfile.ZipFile(apk) as archive:
+                  for name in archive.namelist():
+                      if not name.startswith("assets/public/") or not name.endswith((".js", ".html", ".json")):
+                          continue
+                      data = archive.read(name)
+                      require(b'"NEXT_PUBLIC_APP_ENV":"hml"' not in data and b'data-hml-badge' not in data, "HML runtime flag in production APK payload")
+                      seen_prod.update(origin for origin in expected_prod if origin in data)
+              require(seen_prod == set(expected_prod), "Production origin absent in compiled APK payload")
+              print("Production signed APK payload isolation: PASS", flush=True)
           require(code is not None and code.isdecimal() and code == os.environ["GITHUB_RUN_NUMBER"],
                   "VersionCode differs from CI run number")
+          resources = invoke("aapt2 compiled resource table", [
+              str(tools / "aapt2"), "dump", "resources", str(apk)
+          ]).decode("utf-8", errors="strict")
+          required_brand = (
+              "drawable/ic_stat_dfl_finance", "drawable/ic_dfl_finance_large",
+              "drawable/ic_launcher_monochrome", "mipmap/ic_launcher",
+              "mipmap/ic_launcher_round", "mipmap/ic_launcher_foreground",
+              "color/dfl_finance_launcher_background", "color/dfl_finance_splash_background",
+          )
+          for resource in required_brand:
+              require(resource in resources, f"Missing compiled Finance R06 resource: {resource}")
+          print("Finance R06 compiled Android resources: PASS", flush=True)
           proof = {
               "schema": 1,
               "commit": os.environ["GITHUB_SHA"],
               "runId": os.environ["GITHUB_RUN_ID"],
               "package": package,
+              "environment": os.environ.get("NEXT_PUBLIC_APP_ENV", "production"),
               "versionCode": int(code),
               "signerSha256": actual,
               "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "brandResources": list(required_brand),
           }
           pathlib.Path("apk-evidence").mkdir(exist_ok=True)
           pathlib.Path("apk-evidence/manifest.json").write_text(json.dumps(proof, indent=2) + "\n")
@@ -780,7 +904,7 @@ jobs:
       - name: Upload signed APK evidence
         uses: actions/upload-artifact@v4
         with:
-          name: DFL-Finance-APK-Evidence
+          name: ${{ env.NEXT_PUBLIC_APP_ENV == 'hml' && 'DFL-Finance-APK-Evidence-HML' || (github.ref == 'refs/heads/main' && 'DFL-Finance-APK-Evidence' || 'DFL-Finance-APK-Evidence-PROD-REAL') }}
           path: apk-evidence/manifest.json
           if-no-files-found: error
           retention-days: 14
@@ -788,7 +912,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DFL-Finance-App
+          name: ${{ env.NEXT_PUBLIC_APP_ENV == 'hml' && 'DFL-Finance-App-HML' || (github.ref == 'refs/heads/main' && 'DFL-Finance-App' || 'DFL-Finance-App-PROD-REAL') }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -796,7 +920,7 @@ jobs:
       - name: Upload mobile web bundle
         uses: actions/upload-artifact@v4
         with:
-          name: dfl-finance-mobile-web
+          name: ${{ env.NEXT_PUBLIC_APP_ENV == 'hml' && 'dfl-finance-mobile-web-hml' || 'dfl-finance-mobile-web' }}
           path: out/
           if-no-files-found: error
           retention-days: 1

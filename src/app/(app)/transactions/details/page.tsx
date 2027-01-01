@@ -1,6 +1,7 @@
 // src/app/(app)/transactions/details/page.tsx
 'use client'
 
+import { settlementAfterDateChange, getFinancialTransactionState } from '@/lib/financialMetrics'
 import { useEffect, useState, useCallback, Suspense, useMemo, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/lib/hooks/useAuth'
@@ -9,14 +10,16 @@ import {
   ChevronRight, ArrowRightLeft, Building, HandCoins, Plus, X, Camera, QrCode, Paperclip,
   Image as ImageIcon, CreditCard, ChevronUp, ChevronDown, Users, FileText, Clock,
 } from 'lucide-react'
+import dynamic from 'next/dynamic'
 import { format } from 'date-fns'
-import ReceiptModal from '@/components/ReceiptModal'
 import TransferMovementDetails from '@/components/TransferMovementDetails'
-import CameraCapture from '@/components/CameraCapture'
-import QRCodeScanner from '@/components/QRCodeScanner'
-import ModalFinancing from '@/components/ModalFinancing'
-import ModalEmprestimo from '@/components/ModalEmprestimo'
 import BankLogo from '@/components/BankLogo'
+
+const ReceiptModal = dynamic(() => import('@/components/ReceiptModal'), { ssr: false })
+const CameraCapture = dynamic(() => import('@/components/CameraCapture'), { ssr: false })
+const QRCodeScanner = dynamic(() => import('@/components/QRCodeScanner'), { ssr: false })
+const ModalFinancing = dynamic(() => import('@/components/ModalFinancing'), { ssr: false })
+const ModalEmprestimo = dynamic(() => import('@/components/ModalEmprestimo'), { ssr: false })
 import { useToast } from '@/contexts/ToastContext'
 import { useContext_ } from '@/components/ContextToggle'
 import { getDynamicIcon } from '@/lib/iconUtils'
@@ -41,6 +44,7 @@ import {
   findCompatibleCategory,
 } from '@/lib/transactionCategoryOperations'
 import { analyzeReceiptImage, removeReceiptFileQuiet, resolveReceiptUrl, uploadReceiptFile } from '@/lib/receiptOperations'
+import { downloadSettlementReceipt, isSettlementReceiptRecord } from '@/lib/settlementReceipt'
 import { getReceiptStoragePath } from '@/lib/receiptPresentation'
 
 const safeNum = (val: any): number => {
@@ -100,8 +104,7 @@ function EditTransactionContent() {
   const [isNew, setIsNew] = useState(false)
 
   const [accounts, setAccounts] = useState<any[]>([])
-  const [localCategories, setLocalCategories] = useState<any[]>([])
-  const [subcategories, setSubcategories] = useState<Record<string, any[]>>({})
+  const { data: localCategories } = useLocalData({table:'categories'})
   const [tags, setTags] = useState<any[]>([])
   const [creditCards, setCreditCards] = useState<any[]>([])
   const [contacts, setContacts] = useState<any[]>([])
@@ -154,7 +157,23 @@ function EditTransactionContent() {
   const [showLoanModal, setShowLoanModal] = useState(false)
 
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [linkedGoalName, setLinkedGoalName] = useState<string | null>(null)
   const [showEditScopeModal, setShowEditScopeModal] = useState(false)
+
+  const txGoalId = (tx as any)?.goal_id
+  useEffect(() => {
+    if (!txGoalId) {
+      setLinkedGoalName(null)
+      return
+    }
+    let active = true
+    db.goals.get(String(txGoalId)).then((g: any) => {
+      if (active) setLinkedGoalName(g?.name || null)
+    }).catch(() => {
+      if (active) setLinkedGoalName(null)
+    })
+    return () => { active = false }
+  }, [txGoalId])
 
   const [confirmRequest, setConfirmRequest] = useState<{
     title: string
@@ -187,24 +206,19 @@ function EditTransactionContent() {
   }, [])
 
   // useMemo (hook) também no topo
-  const categories = useMemo(
-    () =>
-      filterTransactionCategories(
-        localCategories || [],
-        txType,
-        tx?.context ||
-          effectiveContext
-      ).filter(
-        (category: any) =>
-          !category.parent_id
-      ),
-    [
-      localCategories,
-      txType,
-      tx?.context,
-      effectiveContext,
-    ]
+  const activeCategories = useMemo(
+    () => filterTransactionCategories(localCategories, txType, tx?.context || effectiveContext),
+    [localCategories, txType, tx?.context, effectiveContext]
   )
+  const categories = useMemo(() => activeCategories.filter(c=>!c.parent_id),[activeCategories])
+  const subcategories = useMemo(()=>{
+    const groups: Record<string, any[]> = {}
+    for(const category of activeCategories)if(category.parent_id)(groups[category.parent_id]??=[]).push(category)
+    return groups
+  },[activeCategories])
+  // Resolve the original historical category even if it was archived after the entry.
+  // New selections remain restricted to active compatible categories.
+  const selectableCategories = useMemo(()=>localCategories.filter(c=>!c.is_archived||c.id===tx?.category_id),[localCategories,tx?.category_id])
 
   // MOVIDOS PARA O TOPO (antes de qualquer return condicional)
   const toggleTag = useCallback((tagId: string) => {
@@ -226,6 +240,8 @@ function EditTransactionContent() {
       showToast('Transferências devem ser corrigidas como um movimento completo. As duas contas foram preservadas.', 'warning')
       return
     }
+    if (!isNew && tx && getFinancialTransactionState(tx).ambiguousCash) { showToast('Este lançamento pendente tem efeito de caixa histórico ambíguo. Preserve-o para revisão antes de editar ou baixar.','warning'); return }
+    if (!creditCardId && isPaid && date > format(new Date(),'yyyy-MM-dd')) { showToast('Uma data futura não pode ser registrada como liquidada. Revise a data ou mantenha pendente.','warning'); return }
     setSaving(true)
 
     const rawAmount = Math.round(parseFloat(amountInput.replace(/\./g, '').replace(',', '.')) * 100) / 100
@@ -250,12 +266,7 @@ function EditTransactionContent() {
 
     const selectedCat =
       findCompatibleCategory(
-        [
-          ...categories,
-          ...Object.values(
-            subcategories
-          ).flat(),
-        ] as any[],
+        selectableCategories,
         categoryId,
         txType,
         tx?.context ||
@@ -742,7 +753,7 @@ function EditTransactionContent() {
       if(mountedRef.current)setSaving(false)
       if(!mountedRef.current&&!committedFlight.current&&stagedReceiptUrlRef.current)void removeReceiptFileQuiet(stagedReceiptUrlRef.current)
     }
-  }, [user, amountInput, categoryId, subcategories, description, notes, isRefund, financingId, loanId, txType, creditCardId, isPaid, accountId, contactId, selectedTags, receiptUrl, isReimbursable, isNew, tx, effectiveContext, date, vibrate, showToast, router, safeAdd, safeUpdate, safeDelete, id, hapticError, categories])
+  }, [user, amountInput, categoryId, selectableCategories, description, notes, isRefund, financingId, loanId, txType, creditCardId, isPaid, accountId, contactId, selectedTags, receiptUrl, isReimbursable, isNew, tx, effectiveContext, date, vibrate, showToast, router, safeAdd, safeUpdate, safeDelete, id, hapticError])
 
   // CARREGA DADOS AUXILIARES (useEffect também deve estar antes dos returns)
   useEffect(() => {
@@ -750,9 +761,8 @@ function EditTransactionContent() {
 
     const loadAuxData = async () => {
       try {
-        const [accData, catData, tagData, cardsData, contactsData] = await Promise.all([
+        const [accData, tagData, cardsData, contactsData] = await Promise.all([
           db.table('accounts').where('user_id').equals(user.id).toArray(),
-          db.table('categories').where('user_id').equals(user.id).toArray(),
           db.table('tags').where('user_id').equals(user.id).toArray(),
           db.table('credit_cards').where('user_id').equals(user.id).toArray(),
           db.table('contacts').where('user_id').equals(user.id).toArray(),
@@ -765,38 +775,13 @@ function EditTransactionContent() {
         setContacts(contactsData.filter((c: any) => c.context === transactionContext))
         setTags(tagData.filter((t: any) => t.context === transactionContext))
 
-        const allCats =
-          filterTransactionCategories(
-            catData,
-            txType,
-            transactionContext
-          )
-
-        const mainCats =
-          allCats.filter(
-            (c: any) =>
-              !c.parent_id
-          )
-
-        const subCats =
-          allCats.filter(
-            (c: any) =>
-              c.parent_id
-          )
-        const subsMap: Record<string, any[]> = {}
-        subCats.forEach((sub: any) => {
-          if (!subsMap[sub.parent_id]) subsMap[sub.parent_id] = []
-          subsMap[sub.parent_id].push(sub)
-        })
-        setLocalCategories(mainCats)
-        setSubcategories(subsMap)
       } catch (err) {
         console.error('Erro ao carregar dados auxiliares:', err)
       }
     }
 
     loadAuxData()
-  }, [user, effectiveContext, txType, tx?.context])
+  }, [user, effectiveContext, tx?.context])
 
   // A new ID must not inherit the previous form or its financial revision.
   useEffect(() => { loadedTransaction.current = null; setInitialized(false); setSaved(false) }, [id])
@@ -862,7 +847,7 @@ function EditTransactionContent() {
   // TRATAMENTO DE LOADING
   if (id && id !== 'new' && loading) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#f6f7f8] dark:bg-slate-950 transition-colors">
+      <div className="min-h-screen flex flex-col bg-[#F7F6F2] dark:bg-[#0E151B] transition-colors">
         <div className="app-topbar">
           <div className="flex items-center justify-between">
             <div className="h-10 w-10 bg-gray-200 dark:bg-slate-700 rounded-full animate-pulse" />
@@ -878,7 +863,7 @@ function EditTransactionContent() {
   // TRATAMENTO DE NÃO ENCONTRADO
   if (id && id !== 'new' && notFound) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#f6f7f8] dark:bg-slate-950 px-4">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B] px-4">
         <div className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
           <Trash2 size={32} className="text-red-500" />
         </div>
@@ -899,7 +884,7 @@ function EditTransactionContent() {
   // SKELETON ENQUANTO NÃO INICIALIZADO
   if (!initialized) {
     return (
-      <div className="mx-auto min-h-full w-full max-w-2xl bg-gray-50 pb-28 transition-colors duration-300 dark:bg-slate-950">
+      <div className="mx-auto min-h-full w-full max-w-2xl bg-[#F7F6F2] pb-28 transition-colors duration-300 dark:bg-[#0E151B]">
         <div className="flex-1 px-4 pt-6">
           <Skeleton count={6} />
         </div>
@@ -913,11 +898,7 @@ function EditTransactionContent() {
 
   const handleDateChange = (newDateStr: string) => {
     setDate(newDateStr)
-    const selected = new Date(newDateStr + 'T12:00:00')
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    selected.setHours(0, 0, 0, 0)
-    setIsPaid(selected <= today)
+    setIsPaid(current => settlementAfterDateChange(current, newDateStr, format(new Date(), 'yyyy-MM-dd')))
   }
 
   const uploadFile = async (file: File) => {
@@ -1060,8 +1041,17 @@ function EditTransactionContent() {
           const txRecord: any = await db.transactions.get(txId)
           if (!txRecord) continue
           if (txRecord.user_id !== user.id) throw new Error('Transação não pertence ao usuário.')
+          if (getFinancialTransactionState(txRecord).ambiguousCash) throw new Error('Pendência com efeito de caixa histórico ambíguo. Preserve para revisão antes de excluir.')
           if (txRecord.type === 'transfer' || txRecord.transfer_group_id) {
             throw new Error('A exclusão de uma perna de transferência não é permitida. Preserve o movimento completo.')
+          }
+
+          if (txRecord.goal_id) {
+            const linkedGoal: any = await db.goals.get(txRecord.goal_id)
+            const goalLabel = linkedGoal?.name ? `"${linkedGoal.name}"` : 'vinculada'
+            throw new Error(
+              `Esta movimentação pertence à meta ${goalLabel}. Para manter o saldo reservado íntegro, faça o ajuste ou retirada pela tela da própria meta.`
+            )
           }
 
           const isManagedSettlement =
@@ -1213,12 +1203,7 @@ function EditTransactionContent() {
 
   const selectedCat =
     findCompatibleCategory(
-      [
-        ...categories,
-        ...Object.values(
-          subcategories
-        ).flat(),
-      ] as any[],
+      selectableCategories,
       categoryId,
       txType,
       tx?.context ||
@@ -1233,8 +1218,95 @@ function EditTransactionContent() {
 
   if (isTransfer && id && !isNew) return <TransferMovementDetails key={id} transactionId={id} />
 
+  if (tx && tx.goal_id && !isNew) {
+    const isContribution = tx.type === 'income'
+    const goalAmount = Number(tx.amount || 0).toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })
+    const formattedDate = tx.date
+      ? new Date(`${String(tx.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR', {
+          day: '2-digit',
+          month: 'long',
+          year: 'numeric',
+        })
+      : '—'
+    return (
+      <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] font-sans pb-28 px-4">
+        <div className="app-topbar -mx-4 px-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              aria-label="Voltar"
+              onClick={() => router.replace('/transactions')}
+              className="h-10 w-10 rounded-full flex items-center justify-center text-gray-800 dark:text-gray-200 active:scale-95 transition-transform"
+            >
+              <ChevronLeft size={22} />
+            </button>
+            <h1 className="text-[18px] font-bold text-gray-900 dark:text-white">
+              {isContribution ? 'Contribuição de meta' : 'Retirada de meta'}
+            </h1>
+            <div className="w-10" />
+          </div>
+        </div>
+
+        <section className="mt-4 rounded-3xl border border-[#0F766E]/20 bg-white p-6 shadow-sm dark:border-[#50C9A0]/25 dark:bg-[#131C24]">
+          <span className="inline-flex items-center rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] dark:bg-[#50C9A0]/15 dark:text-[#50C9A0]">
+            Reserva virtual · Sem movimentação de caixa
+          </span>
+          <p className="mt-4 text-3xl font-bold tabular-nums text-[#0F766E] dark:text-[#50C9A0]">
+            R$ {goalAmount}
+          </p>
+          <p className="mt-1 text-sm font-medium text-gray-700 dark:text-gray-200">
+            {tx.description || (isContribution ? 'Contribuição para meta' : 'Retirada de meta')}
+          </p>
+
+          <dl className="mt-5 space-y-3 border-t border-gray-100 pt-4 text-sm dark:border-white/10">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-gray-500 dark:text-gray-400">Meta vinculada</dt>
+              <dd className="text-right font-semibold text-gray-900 dark:text-white">
+                {linkedGoalName || 'Meta financeira'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-gray-500 dark:text-gray-400">Tipo</dt>
+              <dd className="font-semibold text-gray-900 dark:text-white">
+                {isContribution ? 'Contribuição' : 'Retirada'}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-gray-500 dark:text-gray-400">Data</dt>
+              <dd className="font-semibold text-gray-900 dark:text-white">{formattedDate}</dd>
+            </div>
+          </dl>
+
+          <p className="mt-5 rounded-2xl bg-[#F7F6F2] p-3.5 text-xs leading-5 text-gray-600 dark:bg-[#0E151B] dark:text-gray-300">
+            Esta movimentação não entra em receitas, despesas, saldo em caixa ou orçamento realizado. Para ajustar ou remover esta reserva mantendo o histórico consistente, gerencie diretamente pela meta.
+          </p>
+
+          <div className="mt-5 flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => router.push(`/goals/details?id=${encodeURIComponent(String(tx.goal_id))}`)}
+              className="w-full min-h-12 rounded-2xl bg-[#0F766E] px-4 text-sm font-semibold text-white active:scale-[0.98] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+            >
+              Gerenciar meta
+            </button>
+            <button
+              type="button"
+              onClick={() => router.replace('/transactions')}
+              className="w-full min-h-11 rounded-2xl border border-black/10 px-4 text-sm font-semibold text-gray-700 active:scale-[0.98] dark:border-white/15 dark:text-gray-200"
+            >
+              Voltar ao extrato
+            </button>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
   return (
-    <div className="max-w-md mx-auto min-h-screen bg-[#f6f7f8] dark:bg-slate-950 font-sans pb-36 relative transition-colors duration-300">
+    <div className="max-w-md mx-auto min-h-screen bg-[#F7F6F2] dark:bg-[#0E151B] font-sans pb-36 relative transition-colors duration-300">
       {/* HEADER */}
       <div className="app-topbar">
         <div className="flex items-center justify-between">
@@ -1268,11 +1340,11 @@ function EditTransactionContent() {
           <div className="w-10 flex justify-end">
             {!isNew && (
               <button
+                type="button"
+                aria-label="Excluir movimentação"
                 onClick={() => {
                   vibrate([10])
-                  hasSeries
-                    ? setShowDeleteModal(true)
-                    : confirmDelete('single')
+                  setShowDeleteModal(true)
                 }}
                 className="h-10 w-10 rounded-full flex items-center justify-center text-red-500 active:scale-95 transition-transform"
               >
@@ -1333,7 +1405,7 @@ function EditTransactionContent() {
               onChange={handleAmountChange}
               placeholder="0,00"
               autoFocus={isNew}
-              className={`bg-transparent outline-none text-center text-[44px] leading-none font-black tracking-tight w-full max-w-[220px] placeholder:text-gray-300 dark:placeholder:text-slate-700 ${colorClass}`}
+              className={`bg-transparent outline-none text-center text-[44px] leading-none font-bold tracking-tight w-full max-w-[220px] placeholder:text-gray-300 dark:placeholder:text-slate-700 ${colorClass}`}
             />
           </div>
         </section>
@@ -1403,6 +1475,7 @@ function EditTransactionContent() {
                   }
                   onClick={() => {
                     vibrate([5])
+                    if(!isPaid && date > format(new Date(),'yyyy-MM-dd')) { showToast('Data futura: mantenha como pendente até a baixa.','info'); return }
                     setIsPaid(!isPaid)
                   }}
                   className={`relative h-8 w-14 shrink-0 rounded-full shadow-inner transition-all duration-300 active:scale-95 ${toggleBgClass}`}
@@ -1682,6 +1755,21 @@ function EditTransactionContent() {
             </button>
           )}
         </section>
+
+        {isSettlementReceiptRecord(tx, user?.id, effectiveContext) && (
+          <section data-testid="settlement-receipt-card" className="rounded-2xl border border-[#0F766E]/15 bg-[#0F766E]/[0.04] p-4 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.06]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[#0F766E] dark:text-[#50C9A0]">Comprovante de baixa</p>
+                <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">Via informativa do lançamento salvo, disponível também na Central de Comprovantes.</p>
+              </div>
+              <button type="button" onClick={() => { void downloadSettlementReceipt(tx).then(message => showToast(message, 'success')).catch(() => showToast('Não foi possível disponibilizar o comprovante.', 'error')) }}
+                className="min-h-11 rounded-xl bg-[#0F766E] px-4 text-xs font-semibold text-white dark:bg-[#50C9A0] dark:text-[#0E151B]">
+                Exportar
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* AVANÇADO */}
         <section className="space-y-3">
@@ -2011,11 +2099,54 @@ function EditTransactionContent() {
           <div className="relative w-full max-w-lg bg-white dark:bg-slate-800 rounded-t-[24px] p-6 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] animate-in slide-in-from-bottom-8 duration-300" onClick={(e) => e.stopPropagation()}>
             <div className="app-sheet-handle" />
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-bold text-[20px] text-gray-800 dark:text-gray-100">Excluir transação</h3>
-              <button onClick={() => setShowDeleteModal(false)} className="text-gray-400 bg-gray-100 dark:bg-slate-700 p-2.5 rounded-full active:scale-95"><X size={20} /></button>
+              <h3 className="font-semibold text-[20px] text-gray-800 dark:text-gray-100">
+                {tx?.goal_id ? 'Movimentação vinculada' : hasSeries ? 'Excluir série' : 'Excluir movimentação'}
+              </h3>
+              <button type="button" aria-label="Fechar" onClick={() => setShowDeleteModal(false)} className="text-gray-400 bg-gray-100 dark:bg-slate-700 p-2.5 rounded-full active:scale-95"><X size={20} /></button>
             </div>
+            {tx?.goal_id ? (
+              <div className="space-y-4 pb-6">
+                <p className="text-[14px] font-medium text-gray-600 dark:text-gray-300 leading-relaxed">
+                  Esta movimentação faz parte de uma meta financeira e <strong>não pode ser excluída diretamente pelo extrato</strong>.
+                </p>
+                <div className="rounded-[18px] border border-[#0F766E]/20 bg-[#0F766E]/5 p-4 dark:border-[#50C9A0]/25 dark:bg-[#50C9A0]/10">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0F766E] dark:text-[#50C9A0]">Meta vinculada</p>
+                  <p className="mt-1 text-[15px] font-semibold text-gray-900 dark:text-gray-100">
+                    {linkedGoalName || 'Meta financeira'}
+                  </p>
+                  <p className="mt-0.5 text-[12px] font-medium text-gray-600 dark:text-gray-300">
+                    {tx?.type === 'income' ? 'Contribuição' : 'Retirada'} virtual de R$ {Number(tx?.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                </div>
+                <p className="text-[12px] leading-relaxed text-gray-500 dark:text-gray-400">
+                  Para ajustar esta reserva mantendo o histórico e os valores consistentes, acesse a própria meta.
+                </p>
+                <div className="flex flex-col gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDeleteModal(false)
+                      router.push(`/goals/details?id=${encodeURIComponent(String(tx.goal_id))}`)
+                    }}
+                    className="w-full min-h-12 px-4 rounded-[18px] bg-[#131C24] text-white font-semibold text-[15px] active:scale-[0.98] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+                  >
+                    Gerenciar meta
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteModal(false)}
+                    className="w-full min-h-11 px-4 rounded-[18px] bg-gray-100 text-gray-700 font-semibold text-[14px] active:scale-[0.98] dark:bg-slate-700 dark:text-gray-200"
+                  >
+                    Voltar à movimentação
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
             <p className="text-[14px] font-medium text-gray-500 dark:text-gray-400 mb-6 leading-relaxed">
-              {seriesKind === 'installments' ? (
+              {!hasSeries ? (
+                <>Excluir <strong>{tx?.description || 'esta movimentação'}</strong> (R$ {Number(tx?.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})? Esta ação é permanente; o saldo e os vínculos serão recalculados imediatamente.</>
+              ) : seriesKind === 'installments' ? (
                 <>
                   Esta transação faz parte de um parcelamento de <strong>{tx?.total_installments}</strong> parcelas. Como deseja prosseguir?
                 </>
@@ -2025,20 +2156,33 @@ function EditTransactionContent() {
                 </>
               )}
             </p>
-            <div className="space-y-3 pb-6">
-              <button onClick={() => { vibrate([10]); confirmDelete('single'); }} className="w-full p-4 bg-gray-50 dark:bg-slate-700/50 rounded-[20px] text-left hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors active:scale-[0.98]">
-                <p className="font-bold text-[15px] text-gray-800 dark:text-gray-200">Apenas esta ocorrência</p>
-                <p className="text-[12px] font-medium text-gray-500 mt-0.5">As demais ocorrências continuam existindo.</p>
-              </button>
-              <button onClick={() => { vibrate([10]); confirmDelete('future'); }} className="w-full p-4 bg-orange-50 dark:bg-orange-900/20 rounded-[20px] text-left hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-colors active:scale-[0.98]">
-                <p className="font-bold text-[15px] text-orange-600 dark:text-orange-400">Esta e as próximas</p>
-                <p className="text-[12px] font-medium text-orange-600/70 dark:text-orange-400/70 mt-0.5">Exclui esta ocorrência e as seguintes da série.</p>
-              </button>
-              <button onClick={() => { vibrate([10, 50]); confirmDelete('all'); }} className="w-full p-4 bg-red-50 dark:bg-red-900/20 rounded-[20px] text-left hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors active:scale-[0.98]">
-                <p className="font-bold text-[15px] text-red-600 dark:text-red-400">Toda a série</p>
-                <p className="text-[12px] font-medium text-red-600/70 dark:text-red-400/70 mt-0.5">Exclui todas as ocorrências desta série.</p>
-              </button>
-            </div>
+            {!hasSeries ? (
+              <div className="flex gap-3 pb-6">
+                <button type="button" onClick={() => setShowDeleteModal(false)} className="flex-1 min-h-12 px-4 bg-gray-100 dark:bg-slate-700 text-gray-700 dark:text-gray-200 rounded-[18px] font-semibold text-[15px] active:scale-[0.98]">
+                  Cancelar
+                </button>
+                <button type="button" onClick={() => { vibrate([10, 40]); confirmDelete('single'); }} className="flex-1 min-h-12 px-4 bg-red-600 text-white rounded-[18px] font-semibold text-[15px] active:scale-[0.98]">
+                  Confirmar exclusão
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3 pb-6">
+                <button type="button" onClick={() => { vibrate([10]); confirmDelete('single'); }} className="w-full p-4 bg-gray-50 dark:bg-slate-700/50 rounded-[20px] text-left hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors active:scale-[0.98]">
+                  <p className="font-bold text-[15px] text-gray-800 dark:text-gray-200">Apenas esta ocorrência</p>
+                  <p className="text-[12px] font-medium text-gray-500 mt-0.5">As demais ocorrências continuam existindo.</p>
+                </button>
+                <button type="button" onClick={() => { vibrate([10]); confirmDelete('future'); }} className="w-full p-4 bg-orange-50 dark:bg-orange-900/20 rounded-[20px] text-left hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-colors active:scale-[0.98]">
+                  <p className="font-bold text-[15px] text-orange-600 dark:text-orange-400">Esta e as próximas</p>
+                  <p className="text-[12px] font-medium text-orange-600/70 dark:text-orange-400/70 mt-0.5">Exclui esta ocorrência e as seguintes da série.</p>
+                </button>
+                <button type="button" onClick={() => { vibrate([10, 50]); confirmDelete('all'); }} className="w-full p-4 bg-red-50 dark:bg-red-900/20 rounded-[20px] text-left hover:bg-red-100 dark:hover:bg-red-900/30 transition-colors active:scale-[0.98]">
+                  <p className="font-bold text-[15px] text-red-600 dark:text-red-400">Toda a série</p>
+                  <p className="text-[12px] font-medium text-red-600/70 dark:text-red-400/70 mt-0.5">Exclui todas as ocorrências desta série.</p>
+                </button>
+              </div>
+            )}
+            </>
+            )}
           </div>
         </div>
       )}
@@ -2281,7 +2425,7 @@ function ScopedEditTransaction(){
 export default function EditTransactionPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-[#f6f7f8] dark:bg-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] dark:bg-[#0E151B]">
         <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
       </div>
     }>

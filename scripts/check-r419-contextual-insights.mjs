@@ -30,10 +30,10 @@ const dataset = [
 ]
 let tested=0
 function ok(condition,message){assert.ok(condition,message);tested++}
-const home=build('home','dfl',dataset,at)
-const trx=build('transactions','dfl',dataset,at)
-const analysis=build('analysis','dfl',dataset,at)
-const cards=build('cards','dfl',dataset,at)
+const home=build('home','dfl',dataset,at,new Set(['p1']))
+const trx=build('transactions','dfl',dataset,at,new Set(['p1']))
+const analysis=build('analysis','dfl',dataset,at,new Set(['p1']))
+const cards=build('cards','dfl',dataset,at,new Set(['p1']))
 ok(home[0]?.id==='pending-this-month','Home pending is prioritized')
 ok(analysis[0]?.id==='expense-comparison','Analysis compares equivalent day window')
 ok(cards[0]?.id==='card-activity','Cards prioritizes card-linked completed expenses')
@@ -47,10 +47,10 @@ ok(home.every(x=>!x.detail.includes('2000000')&&!x.detail.includes('999999')),'E
 ok(choose(home,home[0]?.id)?.id!==home[0]?.id,'Rotate if alternatives exist')
 ok(choose([home[0]],home[0]?.id)?.id===home[0]?.id,'Single safe fallback')
 ok(choose([],null)===null,'No evidence = no insight')
-ok(build('home','dfl',[],at).length===0,'Empty = quiet')
-ok(build('home','personal',dataset,at).length===0,'Cross context does not fall through')
-ok(build('home','dfl',[tx('t','2026-11-03','transfer','done',100000)],at).length===0,'Transfers alone no insight')
-ok(build('home','dfl',[tx('t','2026-11-03','expense','pending',100)],at)[0]?.basis==='pending','Pending appropriately worded')
+ok(build('home','dfl',[],at,new Set()).length===0,'Empty = quiet')
+ok(build('home','personal',dataset,at,new Set(['p1'])).length===0,'Cross context does not fall through')
+ok(build('home','dfl',[tx('t','2026-11-03','transfer','done',100000)],at,new Set()).length===0,'Transfers alone no insight')
+ok(build('home','dfl',[tx('t','2026-11-03','expense','pending',100)],at,new Set(['t']))[0]?.basis==='pending','Pending appropriately worded')
 ok(!src.includes('fetch(')&&!src.includes('supabase')&&!src.includes('.add('),'Pure deterministic engine')
 const component='src/components/ContextualInsightCard.tsx'
 const ui=fs.readFileSync(component,'utf8')
@@ -65,7 +65,7 @@ ok(ui.includes("where('[user_id+context+date]')"),'Indexed DB filtered by user/c
 ok(ui.includes('sessionStorage') && !ui.includes('localStorage'),'Only short-lived local rotation')
 ok(ui.includes('COOLDOWN_MS = 20 * 60 * 1000'),'Cooldown')
 ok(ui.includes('SHOW_COOLDOWN_MS = 3 * 60 * 1000'),'No repeated reentry animation')
-ok(ui.includes('Dispensar insight'),'Dismissable')
+ok(ui.includes('Dispensar orientação'),'Dismissable')
 ok(ui.includes('Baseado nos lançamentos locais'),'No AI hallucination')
 ok(ui.includes('prefers-reduced-motion')===false && ui.includes('motion-reduce:'),'Reduce motion supported via Tailwind')
 ok(!ui.includes('fetch(')&&!ui.includes('supabase')&&!ui.includes('.put(')&&!ui.includes('.add('),'No remote or financial write in insight UI')

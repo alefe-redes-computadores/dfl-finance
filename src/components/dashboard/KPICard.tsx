@@ -78,7 +78,7 @@ function KPICardComponent({
         </div>
       </div>
 
-      <p className="text-[22px] font-black text-gray-800 dark:text-gray-100 tracking-tight">
+      <p className="text-[22px] font-bold text-gray-800 dark:text-gray-100 tracking-tight">
         {prefix}{formatValue(safeValue)}{suffix}
       </p>
 

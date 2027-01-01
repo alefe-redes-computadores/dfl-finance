@@ -18,11 +18,11 @@ export default function FinancialResultGuide({ guidance, onRefine, onOpen }: Pro
       <div className="flex items-start gap-2.5">
         <Sparkles size={17} aria-hidden="true" className="mt-0.5 shrink-0 text-amber-500" />
         <div className="min-w-0 flex-1">
-          <p className="text-[12px] font-extrabold text-slate-900 dark:text-slate-100">{guidance.title}</p>
+          <p className="text-[12px] font-semibold text-slate-900 dark:text-slate-100">{guidance.title}</p>
           <p className="mt-1 text-[11px] leading-[1.5] text-slate-600 dark:text-slate-300">{guidance.detail}</p>
           <button type="button"
             onClick={() => guidance.kind === 'refine' ? onRefine(guidance.facet) : onOpen(guidance.item)}
-            className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-amber-400/25 bg-white/80 px-3 text-[11px] font-extrabold text-teal-700 transition active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-amber-400/15 dark:bg-slate-800 dark:text-teal-300">
+            className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-amber-400/25 bg-white/80 px-3 text-[11px] font-semibold text-teal-700 transition active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-amber-400/15 dark:bg-slate-800 dark:text-teal-300">
             {guidance.kind === 'refine' ? <ListFilter size={14} aria-hidden="true" /> : <ArrowUpRight size={14} aria-hidden="true" />}
             {guidance.actionLabel}
           </button>

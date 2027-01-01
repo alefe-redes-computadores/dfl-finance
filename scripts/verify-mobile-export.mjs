@@ -63,9 +63,17 @@ function walk(dir) {
   return result
 }
 
+const expectedOrigin = new URL(process.env.NEXT_PUBLIC_DFL_SERVER_ORIGIN || 'https://dfl-finance.vercel.app').origin
 const files = walk('out')
 
 let absoluteBoundaryFound = false
+const hml = process.env.NEXT_PUBLIC_APP_ENV === 'hml'
+const hmlSupabase = 'https://lsjlbssmasghzrbfnlkl.supabase.co'
+let isolatedSupabaseFound = false
+if (hml && (expectedOrigin !== 'https://dfl-finance-hml.vercel.app' ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL !== hmlSupabase)) {
+  throw new Error('HML mobile target is not isolated')
+}
 
 for (const file of files) {
   const text = readFileSync(
@@ -75,10 +83,17 @@ for (const file of files) {
 
   if (
     text.includes(
-      'https://dfl-finance.vercel.app',
+      expectedOrigin,
     )
   ) {
     absoluteBoundaryFound = true
+  }
+
+  if (hml) {
+    if (text.includes(hmlSupabase)) isolatedSupabaseFound = true
+    if (/bwggczkzsqcdeayyysmx\.supabase\.co|https:\/\/dfl-finance\.vercel\.app/.test(text)) {
+      throw new Error('Production origin in HML mobile export: ' + file)
+    }
   }
 
   for (const endpoint of forbidden) {
@@ -106,6 +121,8 @@ for (const file of files) {
     }
   }
 }
+
+if (hml && !isolatedSupabaseFound) throw new Error('HML Supabase origin missing in export')
 
 if (!absoluteBoundaryFound) {
   console.error(

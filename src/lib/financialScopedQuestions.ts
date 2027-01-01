@@ -6,6 +6,7 @@
 import {
   filterRealizedFinancialTransactions,
   getFinancialFlowSummary,
+  getFinancialStateBreakdown,
   type FinancialTransactionLike,
 } from '@/lib/financialMetrics'
 
@@ -29,16 +30,22 @@ export type ScopedTransaction = FinancialTransactionLike & {
   id?: string
   description?: string | null
 }
-export type ScopedRecord = { id: string; label: string; date: string; amount: number; href: string }
+export type ScopedRecord = { id: string; label: string; date: string; amount: number; href: string; status?: string }
 export type ScopedFinancialAnswer = {
   state: 'ready' | 'no-data' | 'missing-account' | 'missing-category' | 'ambiguous-account' | 'ambiguous-category'
   title: string
   detail: string
   count: number
   amount?: number
+  realizedAmount?: number
+  pendingAmount?: number
+  realizedCount?: number
+  pendingCount?: number
   account?: string
   category?: string
   records?: ScopedRecord[]
+  /** All contributing states, separately from the competence-only Search list. */
+  sourceRecords?: ScopedRecord[]
 }
 
 const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -72,6 +79,13 @@ function periodDays(start: Date, end: Date, label: string, type: 'days' | 'week'
 function removePeriod(input: string, reference: Date): { body: string; period: ScopedFinancialPeriod; explicit: boolean } | null {
   let body = input
   const now = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate(), 12)
+  const fullDate=body.match(/\s+(?:(?:em|no|do|de) )?(?:(\d{1,2})\/(\d{1,2})\/(20\d{2})|(20\d{2})-(\d{2})-(\d{2}))$/)
+  if(fullDate){
+    const y=Number(fullDate[3]||fullDate[4]),m=Number(fullDate[2]||fullDate[5]),d=Number(fullDate[1]||fullDate[6])
+    const date=new Date(y,m-1,d,12)
+    if(date.getFullYear()!==y||date.getMonth()!==m-1||date.getDate()!==d)return null
+    return {body:body.slice(0,fullDate.index).trim(),period:periodDays(date,date,date.toLocaleDateString('pt-BR'),'days'),explicit:true}
+  }
   const a = body.match(relative)
   if (a) {
     body = body.slice(0, a.index).trim()
@@ -169,6 +183,8 @@ export function answerScopedFinancialQuestion(
   categories: readonly ScopedCategory[],
   accounts: readonly ScopedAccount[],
   context: ScopedFinancialContext,
+  paidInvoiceIds?: Set<string>,
+  invoices?: NonNullable<Parameters<typeof getFinancialStateBreakdown>[1]>['invoices'],
 ): ScopedFinancialAnswer {
   const title = q.metric === 'expense' ? 'Despesas filtradas' : 'Receitas filtradas'
   const base = { title, count: 0 }
@@ -192,20 +208,33 @@ export function answerScopedFinancialQuestion(
     ...(category ? { categoryId: category.id } : {}),
     ...(account ? { accountId: account.id } : {}),
   }).filter(tx => q.metric === 'income' ? tx.type === 'income' : tx.type === 'expense' || tx.type === 'sangria') as ScopedTransaction[]
+  const states = getFinancialStateBreakdown(transactions.filter(tx =>
+    (!account || tx.account_id === account.id) && (q.metric === 'income' ? tx.type === 'income' : tx.type === 'expense' || tx.type === 'sangria')),
+    {context,start:q.period.start,end:q.period.end,categoryId:category?.id,paidInvoiceIds,invoices})
+  const stateAmounts = {
+    realizedAmount: q.metric === 'income' ? states.realized.income : states.realized.expense,
+    pendingAmount: q.metric === 'income' ? states.pending.income : states.pending.expense,
+    realizedCount: states.realized.count, pendingCount: states.pending.count,
+  }
+  const sourceRecords = states.rows.filter(tx => Boolean(tx.id)).map(tx => ({
+    id: tx.id!, label: (tx as ScopedTransaction).description || (q.metric === 'income' ? 'Receita' : 'Despesa'),
+    date: tx.date || '', amount: Number(tx.amount) || 0, status:states.realized.rows.includes(tx)?'done':'pending',
+    href: `/transactions/details?id=${encodeURIComponent(tx.id!)}`,
+  })).sort((a,b)=>b.date.localeCompare(a.date))
   if (!realized.length) return {
-    ...base, state: 'no-data', account: account?.name, category: category?.name,
-    detail: `Nenhum lançamento compatível disponível neste dispositivo em ${q.period.label}. Não confunda ausência local com total zero.`,
+    ...base, ...stateAmounts, sourceRecords, state: 'no-data', account: account?.name, category: category?.name,
+    detail: states.pending.count ? `Há lançamentos pendentes em ${q.period.label}, sem valor por competência reconhecido.` : `Nenhum lançamento compatível disponível neste dispositivo em ${q.period.label}. Não confunda ausência local com total zero.`,
   }
   const flow = getFinancialFlowSummary(realized)
   const amount = q.metric === 'income' ? flow.income : flow.expense
   const records = realized.filter(tx => Boolean(tx.id)).map(tx => ({
     id: tx.id!, label: tx.description || (q.metric === 'income' ? 'Receita' : 'Despesa'),
-    date: tx.date || '', amount: Number(tx.amount) || 0,
+    date: tx.date || '', amount: Number(tx.amount) || 0, status:states.realized.rows.includes(tx)?'done':'pending',
     href: `/transactions/details?id=${encodeURIComponent(tx.id!)}`,
   })).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
   return {
-    state: 'ready', title, count: realized.length, amount, records,
+    state: 'ready', title, count: realized.length, amount, records, sourceRecords, ...stateAmounts,
     category: category?.name, account: account?.name,
-    detail: `${q.period.label} · movimentações realizadas conforme as regras de Análises; não é saldo bancário.`,
+    detail: `${q.period.label} · competência e estados de pagamento do Extrato; não é saldo bancário.`,
   }
 }

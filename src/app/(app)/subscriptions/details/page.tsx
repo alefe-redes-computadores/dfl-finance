@@ -3,6 +3,7 @@
 
 import { Suspense, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import PageHeader from '@/components/PageHeader'
 import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
@@ -59,7 +60,7 @@ function SubscriptionDetailsContent() {
 
   if (loading) {
     return (
-      <div className="min-h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 px-4 pt-6">
+      <div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 px-4 pt-6">
         <Skeleton count={6} />
       </div>
     )
@@ -67,7 +68,7 @@ function SubscriptionDetailsContent() {
 
   if (!id || notFound || !subscription) {
     return (
-      <div className="min-h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 flex items-center justify-center px-5">
+      <div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950 flex items-center justify-center px-5">
         <div className="max-w-sm w-full rounded-[30px] bg-white dark:bg-slate-900 border border-black/5 dark:border-white/5 p-6 text-center">
           <div className="w-16 h-16 rounded-[22px] bg-gray-100 dark:bg-slate-800 flex items-center justify-center mx-auto mb-4">
             <Repeat size={28} className="text-gray-400" />
@@ -128,21 +129,23 @@ function SubscriptionDetailsContent() {
       : 'bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300'
 
   return (
-    <div className="max-w-md mx-auto min-h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950 pb-28 transition-colors">
-      <header className="sticky top-0 z-30 bg-[#f6f7f8]/90 dark:bg-slate-950/90 backdrop-blur-xl border-b border-black/5 dark:border-white/5 px-4 pt-5 pb-4">
-        <div className="flex items-center justify-between gap-3">
-          <button onClick={() => { vibrate([5]); router.replace('/subscriptions') }} className="h-10 w-10 rounded-[16px] bg-white dark:bg-slate-900 border border-black/5 dark:border-white/5 flex items-center justify-center active:scale-95 transition-transform">
-            <ArrowLeft size={20} />
-          </button>
-          <div className="text-center min-w-0">
-            <p className="text-[11px] uppercase tracking-[0.14em] font-bold text-gray-400">Assinatura</p>
-            <h1 className="text-[17px] font-bold text-gray-900 dark:text-white truncate">{subscription.name}</h1>
-          </div>
-          <button onClick={() => router.push(`/subscriptions/new?edit=${id}`)} className="h-10 w-10 rounded-[16px] bg-white dark:bg-slate-900 border border-black/5 dark:border-white/5 flex items-center justify-center text-teal-600 dark:text-teal-400 active:scale-95 transition-transform">
+    <div className="max-w-md mx-auto min-h-[100dvh] bg-[#F7F6F2] dark:bg-[#0E151B] pb-28 transition-colors">
+      <PageHeader
+        variant="internal"
+        title={subscription.name}
+        subtitle="Assinatura"
+        onBack={() => router.replace('/subscriptions')}
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => router.push(`/subscriptions/new?edit=${id}`)}
+            aria-label="Editar assinatura"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-teal-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-teal-400"
+          >
             <Edit3 size={18} />
           </button>
-        </div>
-      </header>
+        }
+      />
 
       <main className="px-4 pt-5 space-y-4">
         <section className="rounded-[32px] bg-gradient-to-br from-slate-900 via-slate-900 to-teal-950 dark:from-slate-800 dark:via-slate-900 dark:to-teal-950 text-white p-6 shadow-xl shadow-slate-900/10">
@@ -150,7 +153,7 @@ function SubscriptionDetailsContent() {
             <div>
               <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold ${statusTone}`}>{SUBSCRIPTION_STATUS_LABELS[status as keyof typeof SUBSCRIPTION_STATUS_LABELS] || status}</span>
               <p className="mt-5 text-[12px] font-medium text-white/60">Valor por cobrança</p>
-              <p className="mt-1 text-[34px] leading-none font-black tracking-tight">{formatCurrency(subscription.amount)}</p>
+              <p className="mt-1 text-[34px] leading-none font-bold tracking-tight">{formatCurrency(subscription.amount)}</p>
               <p className="mt-3 text-[13px] text-white/65">{subscriptionCycleLabel(subscription.billing_cycle)}</p>
             </div>
             <div className="w-14 h-14 rounded-[20px] bg-white/10 border border-white/10 flex items-center justify-center shrink-0">
@@ -238,7 +241,7 @@ function SubscriptionDetailsContent() {
             <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-500/10 flex items-center justify-center mx-auto mb-4">
               <Trash2 size={27} className="text-red-500" />
             </div>
-            <h2 className="text-[20px] font-black text-center text-gray-900 dark:text-white">Excluir assinatura?</h2>
+            <h2 className="text-[20px] font-bold text-center text-gray-900 dark:text-white">Excluir assinatura?</h2>
             <p className="mt-2 text-[14px] text-center text-gray-500 dark:text-gray-400">O histórico financeiro existente não será apagado por esta ação.</p>
             <div className="mt-6 flex gap-3">
               <button onClick={() => setShowDelete(false)} className="flex-1 h-12 rounded-[18px] bg-gray-100 dark:bg-slate-800 font-bold text-gray-700 dark:text-gray-300">Cancelar</button>
@@ -254,7 +257,7 @@ function SubscriptionDetailsContent() {
 
 export default function SubscriptionDetailsPage() {
   return (
-    <Suspense fallback={<div className="min-h-[100dvh] bg-[#f6f7f8] dark:bg-slate-950" />}>
+    <Suspense fallback={<div className="min-h-[100dvh] bg-[#F7F6F2] dark:bg-slate-950" />}>
       <SubscriptionDetailsContent />
     </Suspense>
   )

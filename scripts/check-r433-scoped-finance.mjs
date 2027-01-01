@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import ts from 'typescript'
+import { createRequire } from 'node:module'
+const nodeRequire = createRequire(import.meta.url)
 
 let count = 0
 const eq = (name, actual, expected) => { assert.deepEqual(actual, expected, name); count++ }
@@ -26,6 +28,22 @@ const metrics = {
     return { income, expense, balance: income - expense, count: rows.length }
   },
 }
+// R17: execute the production settlement authority rather than inventing a second mock.
+const realMetricsFile = 'src/lib/financialMetrics.ts'
+const realSettlementFile = 'src/lib/cardSettlementState.ts'
+const loadPure = (file, resolve) => {
+  const exports = {}
+  const compiled = ts.transpileModule(read(file), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText
+  new Function('exports','require',compiled)(exports,resolve)
+  return exports
+}
+const realSettlement = loadPure(realSettlementFile, name => { throw new Error(name) })
+const realMetrics = loadPure(realMetricsFile, name => {
+  if (name === './cardSettlementState') return realSettlement
+  if (name === 'date-fns' || name === 'date-fns/locale') return nodeRequire(name)
+  throw new Error(name)
+})
+metrics.getFinancialStateBreakdown = realMetrics.getFinancialStateBreakdown
 const exported = {}
 new Function('exports','require',t.outputText)(exported, name => {
   eq('Importa somente metricas oficiais', name, '@/lib/financialMetrics')
@@ -107,6 +125,7 @@ eq('Categoria certa',both.category,'Alimentação')
 eq('Conta certa',both.account,'Nubank')
 eq('Sem pagamento de fatura nem transferencia/pending',both.amount,175)
 eq('Registros contados',both.count,3)
+ok('Pendente e realizado separados sem omitir operação',both.pendingAmount >= 400 && both.realizedAmount < both.amount)
 eq('Nao mistura contexto pessoal',both.records?.some(x=>x.id==='personal'),false)
 eq('Links internos somente leitura',both.records?.every(x=>/^\/transactions\/details\?id=/.test(x.href)),true)
 const today=inc('quanto gastei hoje')
@@ -128,11 +147,11 @@ const ui=read('src/components/FinancialScopedAnswer.tsx')
 const ideas=read('src/lib/financialIntentExpansion.ts')
 const ci=read('.github/workflows/android-build.yml')
 for(const [title,value] of [
- ['R430 preservada',screen.includes('interpretFinancialReadOnlyQuestion(trimmedQuery)')],
+ ['R430 preservada',screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery, queryRef)') || screen.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)')],
  ['R431 preservada',screen.includes('resolveFinancialHelp(trimmedQuery)')],
- ['R432 preservada',screen.includes('interpretFinancialQuestion360(trimmedQuery)')],
- ['R433 integracao',screen.includes('interpretScopedFinancialQuestion(trimmedQuery)')],
- ['R432 mantem contrato de fallback',screen.includes('helpIntent || readOnlyIntent || question360 ? null')],
+ ['R432 preservada',screen.includes('interpretFinancialQuestion360(effectiveQuery, queryRef)') || screen.includes('interpretFinancialQuestion360(effectiveQuery)')],
+ ['R433 integracao',screen.includes('interpretScopedFinancialQuestion(effectiveQuery, queryRef)') || screen.includes('interpretScopedFinancialQuestion(effectiveQuery)')],
+ ['R432 mantem contrato de fallback',screen.includes('helpIntent || readOnlyIntent || question360 || localCompoundIntent ? null')],
  ['R433 mostra resposta propria',screen.includes('<FinancialScopedAnswer question={scopedIntent}')],
  ['R433 bloqueia varredura busca genérica',screen.includes('if (scopedIntent) {')],
  ['R433 preserva Gemini somente por toque',screen.includes('onTalk={continueWithGemini}')],

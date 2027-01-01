@@ -201,8 +201,11 @@ test('actual app upgrade from IndexedDB v6 preserves account and pending queue',
     record_id:from,created_at:originalVersion,data:{...account(from,80),sync_status:'pending'},attempts:0})
   legacy.close()
   await db.open()
-  expect(db.verno).toBe(7)
+  // Authorized additive DFLFinanceDB v8 evolution (syncDispositionLog, R15-F04):
+  // upgrades cleanly from v6 through v7 to v8 while preserving every account/queue record.
+  expect(db.verno).toBe(8)
   expect((await db.accounts.get(from))?.balance).toBe(80)
   expect(await db.syncQueue.count()).toBe(1)
   expect(await db.financialOutbox.count()).toBe(0)
+  expect(await db.syncDispositionLog.count()).toBe(0)
 })

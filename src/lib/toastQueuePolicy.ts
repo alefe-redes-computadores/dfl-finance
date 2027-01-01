@@ -19,6 +19,9 @@ export function normalizeToastMessage(value: string): string {
   return value.trim().replace(/\s+/g, ' ')
 }
 
+const isSyncStatusToast = (message: string) =>
+  /\b(?:sincroniza[cç][aã]o|sincronizados?|confirmados?|confirma[cç][aã]o remota|pendente(?:s)?|atualiza[cç][aã]o)\b/i.test(message)
+
 export function enqueueFinanceToast(
   current: FinanceToastItem[],
   incoming: FinanceToastItem
@@ -32,11 +35,13 @@ export function enqueueFinanceToast(
     message
   }
 
+  const incomingIsSync = isSyncStatusToast(candidate.message)
   const distinct = current.filter(
-    item => !(
-      item.message === candidate.message &&
-      item.type === candidate.type
-    )
+    item => {
+      if (item.message === candidate.message && item.type === candidate.type) return false
+      if (incomingIsSync && isSyncStatusToast(item.message)) return false
+      return true
+    }
   )
 
   const combined = [...distinct, candidate]

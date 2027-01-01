@@ -22,6 +22,7 @@ import {
   type LocalSyncQueue,
 } from '@/lib/db'
 import { supabase } from '@/lib/supabase'
+import { isConversationalReviewItem } from '@/lib/syncQueueDisposition'
 
 export const SYNC_TABLES = [
   'transactions',
@@ -38,6 +39,8 @@ export const SYNC_TABLES = [
   'goals',
   'credit_invoices',
   'notifications',
+  'chat_sessions',
+  'chat_history',
 ] as const
 
 export type SyncTableName = (typeof SYNC_TABLES)[number]
@@ -45,8 +48,11 @@ export type SyncStatus = 'idle' | 'syncing' | 'online' | 'offline'
 
 export type SyncCycleResult = {
   success: boolean
+  financialConfirmed?: boolean
   pushFailures: number
   pendingCount: number
+  actionablePendingCount?: number
+  reviewRequiredCount?: number
   pullSuccess: boolean
   pullFailedTables: SyncTableName[]
 }
@@ -74,6 +80,7 @@ type SyncSnapshot = {
   syncStatus: SyncStatus
   isOnline: boolean
   pendingCount: number
+  reviewRequiredCount: number
   hasFinancialOutbox: boolean
   isSyncing: boolean
   isBalanceReconciling: boolean
@@ -90,6 +97,7 @@ const SERVER_SNAPSHOT: SyncSnapshot = {
   syncStatus: 'idle',
   isOnline: true,
   pendingCount: 0,
+  reviewRequiredCount: 0,
   hasFinancialOutbox: false,
   isSyncing: false,
   isBalanceReconciling: false,
@@ -140,6 +148,7 @@ function setSnapshot(patch: Partial<SyncSnapshot>) {
     next.syncStatus === snapshot.syncStatus &&
     next.isOnline === snapshot.isOnline &&
     next.pendingCount === snapshot.pendingCount &&
+    next.reviewRequiredCount === snapshot.reviewRequiredCount &&
     next.isSyncing === snapshot.isSyncing &&
     next.isBalanceReconciling === snapshot.isBalanceReconciling &&
     next.balanceVerifiedAt === snapshot.balanceVerifiedAt &&
@@ -249,13 +258,10 @@ function watchPendingCount(userId: string | null) {
   }
 
   const epoch = sessionEpoch
-  pendingSubscription = liveQuery(async () => {
-    const [count, outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).count(), db.financialOutbox.get(userId)])
-    return { count, hasOutbox: Boolean(outbox) }
-  }).subscribe({
-    next: ({ count, hasOutbox }) => {
+  pendingSubscription = liveQuery(() => readQueueSnapshot(userId)).subscribe({
+    next: ({ count, hasOutbox, reviewRequiredCount }) => {
       if (scopeCurrent(userId, epoch)) {
-        setSnapshot({ pendingCount: count, hasFinancialOutbox: hasOutbox, pendingVerified: true })
+        setSnapshot({ pendingCount: count, hasFinancialOutbox: hasOutbox, reviewRequiredCount, pendingVerified: true })
       }
     },
     error: (error) => {
@@ -290,7 +296,7 @@ export function configureSyncEngine(userId: string | null) {
   queuedForceRequest = null
   queuedForcePromise = null
   setSnapshot({ ownerId:userId, sessionEpoch:epoch, pendingVerified:false, lastSyncAttemptAt:null,
-    lastSuccessfulSyncAt:null, lastSyncError:null, balanceVerifiedAt:null, pendingCount:0, hasFinancialOutbox:false,
+    lastSuccessfulSyncAt:null, lastSyncError:null, balanceVerifiedAt:null, pendingCount:0, hasFinancialOutbox:false, reviewRequiredCount:0,
     isSyncing:false, isBalanceReconciling:false, syncStatus:online?'online':'offline' })
   watchPendingCount(userId)
 
@@ -322,6 +328,13 @@ export function getServerSyncSnapshot() {
   return SERVER_SNAPSHOT
 }
 
+export async function readQueueSnapshot(userId: string) {
+  return db.transaction('r', db.syncQueue, db.financialOutbox, async () => {
+    const [items,outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).toArray(),db.financialOutbox.get(userId)])
+    return {items,count:items.length,hasOutbox:Boolean(outbox),outboxId:outbox?.id||null,reviewRequiredCount:items.filter(isConversationalReviewItem).length}
+  })
+}
+
 export async function refreshPendingCount(userId = currentUserId, epoch = sessionEpoch) {
   if (!userId) {
     if (!currentUserId) {
@@ -330,10 +343,10 @@ export async function refreshPendingCount(userId = currentUserId, epoch = sessio
     return 0
   }
 
-  const [count, outbox] = await Promise.all([db.syncQueue.where('user_id').equals(userId).count(),db.financialOutbox.get(userId)])
+  const {count,hasOutbox,reviewRequiredCount} = await readQueueSnapshot(userId)
 
   if (scopeCurrent(userId, epoch)) {
-    setSnapshot({ pendingCount: count, hasFinancialOutbox: Boolean(outbox), pendingVerified: true })
+    setSnapshot({ pendingCount: count, hasFinancialOutbox: hasOutbox, reviewRequiredCount, pendingVerified: true })
   }
 
   return count
@@ -730,10 +743,12 @@ async function pullRemoteChanges(
         const safeRows = remoteData.filter(item => !protectedNow.has(item.id))
         if (safeRows.length < remoteData.length) skippedProtectedRemoteRows = true
         if (safeRows.length) await db.table(tableName).bulkPut(safeRows.map(item => ({
-          ...item, _sync_base: remoteSyncBase(item),
+          ...item, ...(tableName === 'chat_history' && item.role === 'model' ? {role:'assistant'} : {}), _sync_base: remoteSyncBase(item),
           sync_status: 'synced', sync_attempts: 0, last_sync_error: null,
         })))
-        if (fullSnapshot) {
+        // Older builds did not pull conversation tables. Local history without a
+        // remote row is NOT evidence of deletion; preserve it rather than pruning.
+        if (fullSnapshot && tableName !== 'chat_history' && tableName !== 'chat_sessions') {
           const remoteIds = new Set(remoteData.map(item => item.id))
           const currentLocal = await db.table(tableName).where('user_id').equals(userId).toArray()
           const stale = currentLocal.filter(item => item.sync_status === 'synced' &&
@@ -844,29 +859,34 @@ async function runSyncCycle(
     }
 
     if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
-    const remainingPendingCount = await refreshPendingCount(userId,epoch)
-
-    const success =
-      pushFailures === 0 &&
-      remainingPendingCount === 0 &&
-      !(await db.financialOutbox.get(userId)) &&
-      pullResult.success
-
+    const {count:remainingPendingCount,hasOutbox,items:pending,reviewRequiredCount} = await readQueueSnapshot(userId)
     if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
-    if (scopeCurrent(userId,epoch)) {
-      const pending = await getPendingSyncItems(userId)
-      if (!scopeCurrent(userId,epoch)) return emptyScopeResult()
-      const firstError = pending.find(item => item.last_error)?.last_error
-      setSnapshot({
-        lastSyncAttemptAt: new Date().toISOString(),
-        ...(success ? { lastSuccessfulSyncAt: new Date().toISOString() } : {}),
-        lastSyncError: success ? null : firstError || (pullResult.success ? 'Confirmação remota pendente.' : 'Recebimento remoto incompleto.'),
-      })
-    }
+    setSnapshot({pendingCount:remainingPendingCount,hasFinancialOutbox:hasOutbox,reviewRequiredCount,pendingVerified:true})
+
+    const actionablePendingCount = Math.max(0, remainingPendingCount - reviewRequiredCount)
+    const actionablePushFailures = Math.max(0, pushFailures - reviewRequiredCount)
+    const financialConfirmed =
+      actionablePushFailures === 0 &&
+      actionablePendingCount === 0 &&
+      !hasOutbox
+    const success = financialConfirmed && pullResult.success
+
+    const firstError = pending.find(item => Boolean(item.last_error) && !isConversationalReviewItem(item))?.last_error
+    setSnapshot({
+      reviewRequiredCount,
+      lastSyncAttemptAt: new Date().toISOString(),
+      ...(success ? { lastSuccessfulSyncAt: new Date().toISOString() } : {}),
+      lastSyncError: success
+        ? null
+        : firstError || (pullResult.success ? 'Confirmação remota pendente.' : 'Recebimento remoto incompleto.'),
+    })
     return {
       success,
+      financialConfirmed,
       pushFailures,
       pendingCount: remainingPendingCount,
+      actionablePendingCount,
+      reviewRequiredCount,
       pullSuccess: pullResult.success,
       pullFailedTables: pullResult.failedTables,
     }

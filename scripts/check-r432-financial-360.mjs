@@ -126,13 +126,13 @@ const search=read('src/app/(app)/search/page.tsx')
 const ui=read('src/components/FinancialQuestion360Answer.tsx')
 const ci=read('.github/workflows/android-build.yml')
 for(const [label,condition] of [
- ['R430 mantido',search.includes('interpretFinancialReadOnlyQuestion(trimmedQuery)')],
+ ['R430 mantido',search.includes('interpretFinancialReadOnlyQuestion(effectiveQuery, queryRef)') || search.includes('interpretFinancialReadOnlyQuestion(effectiveQuery)')],
  ['R431 mantido',search.includes('resolveFinancialHelp(trimmedQuery)')],
  ['R429 mantido',search.includes('resolveExtendedFinancialCommands(trimmedQuery)')],
- ['R432 nova interpretacao',search.includes('interpretFinancialQuestion360(trimmedQuery)')],
+ ['R432 nova interpretacao',search.includes('interpretFinancialQuestion360(effectiveQuery, queryRef)') || search.includes('interpretFinancialQuestion360(effectiveQuery)')],
  ['R432 nova UI',search.includes('<FinancialQuestion360Answer question={question360}')],
  ['R432 sem varredura Busca para intent',search.includes('if (question360) {')],
- ['R432 nao mostra resultados vazios para resposta',search.includes('helpIntent || readOnlyIntent || question360 ? null')],
+ ['R432 nao mostra resultados vazios para resposta',search.includes('helpIntent || readOnlyIntent || question360 || localCompoundIntent ? null')],
  ['Gemini segue por gesto',search.includes('onTalk={continueWithGemini}')],
  ['Filtro usuario/contexto transacoes',ui.includes("where('[user_id+context+date]')")],
  ['Filtro user/context em faturas sem indice combinado',ui.includes("where('user_id').equals(userId).and(item => item.context === context)")],

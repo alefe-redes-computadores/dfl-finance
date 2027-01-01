@@ -15,8 +15,11 @@ import {
 
 export function useUserSettings() {
   const { user } = useAuth()
-  const [settings, setSettings] = useState<UserSettingsSnapshot | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [settings, setSettings] = useState<UserSettingsSnapshot | null>(() => user?.id ? getCachedUserSettings(user.id) : null)
+  const [loading, setLoading] = useState(() => !user?.id || !getCachedUserSettings(user.id).updated_at)
+  // The read failed and this device never held a confirmed copy: values that depend
+  // on a privacy choice stay hidden, but screens must not spin forever.
+  const [unverified, setUnverified] = useState(false)
   const scope = useRef({owner:user?.id,epoch:0})
   if(scope.current.owner!==user?.id)scope.current={owner:user?.id,epoch:scope.current.epoch+1}
   const epoch=scope.current.epoch
@@ -32,11 +35,12 @@ export function useUserSettings() {
 
     const cached = getCachedUserSettings(user.id)
     setSettings(cached)
-    setLoading(true)
+    setLoading(!cached.updated_at)
 
     const result = await loadUserSettings(user.id)
     if (current()) {
       setSettings(getCachedUserSettings(user.id))
+      setUnverified(!result.synced && !getCachedUserSettings(user.id).updated_at)
       setLoading(false)
     }
 
@@ -52,25 +56,29 @@ export function useUserSettings() {
 
     const cached = getCachedUserSettings(user.id)
     setSettings(cached)
-    setLoading(true)
+    setLoading(!cached.updated_at)
+    setUnverified(false)
 
     let active = true
 
-    loadUserSettings(user.id).then(() => {
+    loadUserSettings(user.id).then(result => {
       if (!active || !current()) return
       setSettings(getCachedUserSettings(user.id))
+      setUnverified(!result.synced && !getCachedUserSettings(user.id).updated_at)
       setLoading(false)
     })
 
     const unsubscribe = subscribeToUserSettings((nextSettings) => {
       if (!active || !current() || nextSettings.user_id !== user.id) return
       setSettings(nextSettings)
+      if (nextSettings.updated_at) { setLoading(false); setUnverified(false) }
     })
 
     const handleOnline = () => {
-      loadUserSettings(user.id).then(() => {
+      loadUserSettings(user.id).then(result => {
         if (!active || !current()) return
         setSettings(getCachedUserSettings(user.id))
+        setUnverified(!result.synced && !getCachedUserSettings(user.id).updated_at)
       })
     }
 
@@ -99,6 +107,7 @@ export function useUserSettings() {
   return {
     settings: user?.id && settings?.user_id === user.id ? settings : null,
     loading: loading || (!!user?.id && settings?.user_id !== user.id),
+    unverified: !!user?.id && unverified,
     refresh,
     updateSettings,
   }

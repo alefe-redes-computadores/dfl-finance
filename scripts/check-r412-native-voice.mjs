@@ -43,7 +43,7 @@ for(const token of [
  'setTranscript(value)',
 ]) assert.ok(speech.includes(token),`Speech: ${token}`)
 for(const token of [
- 'aria-label="Falar com DFL Finance"',
+ 'aria-label="Falar com Certim"',
  'aria-modal="true"',
  'Começar a falar',
  'Parar de ouvir',
@@ -60,7 +60,7 @@ assert.ok(!search.includes('recognitionRef'))
 assert.ok(nav.includes('<FinanceVoiceOrb pathname={pathname} />'))
 assert.ok(nav.includes("navigateSafely('/transactions/new')"),'Botao + tradicional preservado')
 assert.ok(settings.includes('setFinancialVoiceFabEnabled(event.target.checked)'))
-assert.ok(home.includes('aria-label="DFL Comando financeiro"'))
+assert.ok(home.includes('aria-label="Certim financeiro"'))
 assert.ok(form.includes("searchParams.get('intent') !== 'smart'"))
 assert.ok(form.includes('submitLockRef.current'))
 assert.ok(ci.includes('node scripts/check-r412-native-voice.mjs'))

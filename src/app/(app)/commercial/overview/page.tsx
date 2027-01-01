@@ -1,9 +1,10 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, Building2, Store, Layers3,
+  Building2, Store, Layers3,
   Download, RefreshCw, ShieldCheck,
   LockKeyhole, Search, AlertCircle
 } from 'lucide-react'
@@ -218,31 +219,25 @@ export default function CommercialOverviewPage() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl space-y-5 px-4 pb-28 pt-5 text-slate-900 dark:text-slate-100">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Voltar"
-          onClick={() => router.push('/commercial')}
-          className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"
-        >
-          <ArrowLeft size={19} />
-        </button>
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold">Central Comercial 360</h1>
-          <p className="text-xs text-slate-500">
-            Estrutura e segurança operacional
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-label="Atualizar dados"
-          onClick={() => void refresh()}
-          className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"
-        >
-          <RefreshCw size={19} />
-        </button>
-      </header>
+    <main className="mx-auto min-h-screen max-w-2xl space-y-5 px-4 pb-28 text-slate-900 dark:text-slate-100">
+      <PageHeader
+        variant="internal"
+        title="Central comercial"
+        subtitle="Estrutura e segurança operacional"
+        onBack={() => router.push('/commercial')}
+        certimHref="/search"
+        className="-mx-4"
+        rightSlot={
+          <button
+            type="button"
+            aria-label="Atualizar dados"
+            onClick={() => void refresh()}
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+          >
+            <RefreshCw size={18} />
+          </button>
+        }
+      />
 
       <section className="grid grid-cols-3 gap-2">
         {[

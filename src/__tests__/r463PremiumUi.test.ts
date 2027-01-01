@@ -13,7 +13,7 @@ describe('R463 — acabamento visual sem mudança financeira', () => {
 
   test('Saldo continua acessível, privado e capaz de abrir as transações', () => {
     const code=read('src/app/(app)/home/page.tsx')
-    for (const anchor of ['data-r463-balance="compact"','void toggleOverviewPrivacy()','hide_overview_values:!hideBalance','preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values','aria-pressed={hideBalance}','Saldo salvo no dispositivo','Saldo atualizado','formatCurrency(totalAccountsBalance)',"router.push('/transactions')"]) expect(code).toContain(anchor)
+    for (const anchor of ['data-r463-balance="compact"','void toggleOverviewPrivacy()','hide_overview_values:!hideBalance','preferencesLoading || !notificationSettings || notificationSettings.preferences.hide_overview_values','aria-pressed={hideBalance}','Saldo salvo no dispositivo','Saldo confirmado','formatCurrency(totalAccountsBalance)',"router.push('/transactions')"]) expect(code).toContain(anchor)
   })
 
   test('Ocultação persiste e não exibe valores de compromissos antes de hidratar preferências',()=>{

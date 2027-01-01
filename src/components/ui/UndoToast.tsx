@@ -50,7 +50,7 @@ export function UndoToast({ message, onUndo, onDismiss, duration = 3000 }: UndoT
         <div className="flex items-center gap-3">
           <button
             onClick={handleUndo}
-            className="text-[13px] font-black text-teal-400 hover:text-teal-300 active:scale-95 transition-transform uppercase tracking-wide"
+            className="text-[13px] font-bold text-teal-400 hover:text-teal-300 active:scale-95 transition-transform uppercase tracking-wide"
           >
             Desfazer
           </button>

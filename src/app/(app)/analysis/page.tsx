@@ -47,14 +47,17 @@ import {
   AreaChart,
   Area,
 } from 'recharts'
+import dynamic from 'next/dynamic'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
-import DetailedProjectionChart from '@/components/DetailedProjectionChart'
 import { useLocalData } from '@/hooks/useLocalData'
 import { useDashboardMetrics } from '@/hooks/useDashboardMetrics'
 import KPICard from '@/components/dashboard/KPICard'
-import ComparisonChart from '@/components/dashboard/ComparisonChart'
-import ProjectionChart from '@/components/dashboard/ProjectionChart'
-import CategoryPie from '@/components/dashboard/CategoryPie'
+
+const DetailedProjectionChart = dynamic(() => import('@/components/DetailedProjectionChart'), { ssr: false })
+const ComparisonChart = dynamic(() => import('@/components/dashboard/ComparisonChart'), { ssr: false })
+const ProjectionChart = dynamic(() => import('@/components/dashboard/ProjectionChart'), { ssr: false })
+const CategoryPie = dynamic(() => import('@/components/dashboard/CategoryPie'), { ssr: false })
+const FinancialHealthCenter = dynamic(() => import('@/components/financial/FinancialHealthCenter'), { ssr: false })
 
 import { useToast } from '@/contexts/ToastContext'
 
@@ -63,6 +66,9 @@ import {
   filterRealizedFinancialTransactions,
   getFinancialFlowForRange,
   getFinancialFlowSummary,
+  getFinancialStateBreakdown,
+  getAccountBalanceEvidence,
+  getFinancialTransactionState,
   isExpenseTransaction,
 } from '@/lib/financialMetrics'
 import {
@@ -71,11 +77,10 @@ import {
   type FinancialInsight,
 } from '@/lib/financial-intelligence'
 import { createPortal } from 'react-dom' // IMPORT ADICIONADO
-import FinancialHealthCenter from '@/components/financial/FinancialHealthCenter'
 
 // SKELETON ATUALIZADO
 const AnalysisSkeleton = () => (
-  <div className="mx-auto min-h-full max-w-2xl space-y-5 animate-pulse bg-gray-50 px-4 pb-8 pt-2 dark:bg-slate-950">
+  <div className="mx-auto min-h-full max-w-2xl space-y-5 animate-pulse bg-[#F7F6F2] px-4 pb-8 pt-2 dark:bg-[#0E151B]">
     <div className="grid grid-cols-2 gap-3">
       {[1, 2, 3, 4].map((i) => (
         <div
@@ -131,7 +136,7 @@ function ExportFeedbackOverlay({ status, onClose }: { status: 'idle' | 'exportin
             <div className="w-20 h-20 bg-emerald-50 dark:bg-emerald-900/30 rounded-full flex items-center justify-center mb-5 shadow-lg shadow-emerald-500/20">
               <CheckCircle size={40} className="text-emerald-500 animate-bounce" />
             </div>
-            <h3 className="font-black text-xl text-gray-800 dark:text-gray-100 mb-2 text-center">Relatório Gerado!</h3>
+            <h3 className="font-bold text-xl text-gray-800 dark:text-gray-100 mb-2 text-center">Relatório Gerado!</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 text-center max-w-[250px] mb-6 font-medium">
               O download foi iniciado. Acesse a <strong className="text-emerald-600 dark:text-emerald-400">pasta de downloads</strong> do seu dispositivo para abrir o arquivo.
             </p>
@@ -162,6 +167,10 @@ function AnalysisContent() {
   const [loadingPulse, setLoadingPulse] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [activeTab, setActiveTab] = useState<'month' | 'new' | 'dashboard'>('dashboard')
+  const [comparisonScope, setComparisonScope] = useState<string | null>(null)
+  const comparisonKey = `${user?.id}:${effectiveContext}:${format(currentDate, 'yyyy-MM')}`
+  const compareContexts = comparisonScope === comparisonKey
+  useEffect(() => setComparisonScope(null), [comparisonKey])
   const [showFilterDrawer, setShowFilterDrawer] = useState(false)
   const [showExportMenu, setShowExportMenu] = useState(false)
   const [expandedInsightId, setExpandedInsightId] = useState<string | null>(null)
@@ -235,6 +244,11 @@ function AnalysisContent() {
     filters: { context: effectiveContext },
   })
 
+  const financialStates = useMemo(() => getFinancialStateBreakdown(
+    (localTransactions || []).filter((tx: any) => (!filterAccount || tx.account_id === filterAccount) && (!filterCategory || tx.category_id === filterCategory)),
+    { context: effectiveContext, start: format(startOfMonth(currentDate), 'yyyy-MM-dd'), end: format(endOfMonth(currentDate), 'yyyy-MM-dd'), invoices:localCreditInvoices||[], paidInvoiceIds: new Set((localCreditInvoices || []).filter((invoice: any) => invoice.status === 'paid').map((invoice: any) => String(invoice.id))) },
+  ), [localTransactions, localCreditInvoices, effectiveContext, currentDate, filterAccount, filterCategory])
+  const balanceEvidence=useMemo(()=>getAccountBalanceEvidence(localAccounts||[],localTransactions||[],effectiveContext),[localAccounts,localTransactions,effectiveContext])
   const { metrics, loading: metricsLoading, reload: reloadMetrics } = useDashboardMetrics(currentDate, effectiveContext)
 
   const financialIntelligence = useMemo(
@@ -307,25 +321,31 @@ function AnalysisContent() {
        * custo quando o histórico cresce.
        */
       const categoryById = new Map(
-        (localCategories || []).map(
-          (category: any) => [
-            category.id,
-            category,
-          ]
-        )
+        (localCategories || [])
+          .filter((category: any) => category?.context === effectiveContext)
+          .map(
+            (category: any) => [
+              category.id,
+              category,
+            ]
+          )
       )
 
       const accountById = new Map(
-        (localAccounts || []).map(
-          (account: any) => [
-            account.id,
-            account,
-          ]
-        )
+        (localAccounts || [])
+          .filter((account: any) => account?.context === effectiveContext)
+          .map(
+            (account: any) => [
+              account.id,
+              account,
+            ]
+          )
       )
 
       const transactionsWithJoin =
-        (localTransactions || []).map(
+        (localTransactions || [])
+          .filter((tx: any) => tx?.context === effectiveContext)
+          .map(
           (tx: any) => {
             const category =
               categoryById.get(
@@ -469,7 +489,7 @@ function AnalysisContent() {
          * trilha precisa participar da reconstrução histórica quando
          * uma conta específica está sendo analisada.
          */
-        if (t.status !== 'done' || !t.account_id) return 0
+        if (!getFinancialTransactionState(t).cashEffect || !t.account_id) return 0
 
         const amount = Number(t.amount || 0)
 
@@ -526,6 +546,7 @@ function AnalysisContent() {
          * reconstrução para impedir dupla aplicação de saldo.
          */
         if (t.affects_balance === false) return 0
+        if (t.goal_id) return 0
 
         if (t.type === 'income') return amount
         if (t.type === 'expense' || t.type === 'sangria') return -amount
@@ -698,18 +719,18 @@ function AnalysisContent() {
     return (
       <div data-r463-analysis="compact" className="space-y-3 animate-in fade-in duration-300">
         <div className="grid grid-cols-2 gap-3">
-          <KPICard title="Burn Rate" value={metrics.kpis.burnRate} icon="fire" prefix="R$ " color="red" />
-          <KPICard title="Runway" value={metrics.kpis.runway} icon="gauge" suffix=" meses" color="teal" />
+          <KPICard title="Gasto mensal médio" subtitle="Por competência" value={metrics.kpis.burnRate} icon="fire" prefix="R$ " color="red" />
+          <KPICard title="Cobertura estimada" subtitle="Saldo registrado ÷ gasto por competência" value={metrics.kpis.runway} icon="gauge" formatter={value => metrics.kpis.burnRate > 0 && metrics.projectionAccountCount > 0 ? value.toLocaleString('pt-BR') + ' meses' : 'Não estimável'} color="teal" />
           <KPICard title="Taxa de Economia" value={metrics.kpis.savingsRate} icon="percent" suffix="%" color="emerald" />
           <KPICard title="Gasto Médio Diário" value={metrics.kpis.averageDailyExpense} icon="clock" prefix="R$ " color="orange" />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-white dark:bg-slate-800 rounded-[18px] p-4 shadow-sm border border-gray-200/70 dark:border-slate-700">
-            <p className="text-[12px] text-gray-400 dark:text-gray-500 mb-1">Saldo total</p>
+            <p className="text-[12px] text-gray-400 dark:text-gray-500 mb-1">Saldo total registrado</p>
             <p className="text-[22px] font-semibold text-gray-900 dark:text-gray-100">
               {formatCurrency(metrics.consolidated.totalBalance)}
-            </p>
+            </p>{!balanceEvidence.reconciled && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Revisão de caixa necessária: {balanceEvidence.ambiguous.length} pendência(s) ambígua(s).</p>}
           </div>
 
           <div className="bg-white dark:bg-slate-800 rounded-[18px] p-4 shadow-sm border border-gray-200/70 dark:border-slate-700">
@@ -727,27 +748,28 @@ function AnalysisContent() {
           </div>
         </div>
 
+        <button type="button" aria-expanded={compareContexts} onClick={() => setComparisonScope(compareContexts ? null : comparisonKey)} className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-medium text-teal-700 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-300">
+          {compareContexts ? 'Ocultar comparativo PF e PJ' : 'Comparar pessoal e empresa'}
+        </button>
+        {compareContexts && <ComparisonChart data={metrics.comparisonChart} />}
+
         <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <ComparisonChart data={metrics.comparisonChart} />
+          <ProjectionChart data={metrics.projections} accountCount={metrics.projectionAccountCount} />
         </div>
 
         <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <ProjectionChart data={metrics.projections} />
-        </div>
-
-        <div className="bg-white dark:bg-slate-800 rounded-[18px] border border-gray-200/70 dark:border-slate-700 shadow-sm overflow-hidden">
-          <CategoryPie pfData={metrics.categoryPie.pf} pjData={metrics.categoryPie.pj} />
+          <CategoryPie title="Distribuição de gastos por competência" pfData={metrics.categoryPie.pf} pjData={metrics.categoryPie.pj} scope={compareContexts ? undefined : effectiveContext} />
         </div>
       </div>
     )
-  }, [metrics, metricsLoading])
+  }, [metrics, metricsLoading, compareContexts, comparisonKey, effectiveContext, balanceEvidence.reconciled, balanceEvidence.ambiguous.length])
 
   if (loading) return <AnalysisSkeleton />
 
   return (
     <div
       ref={containerRef}
-      className="mx-auto min-h-full max-w-2xl bg-gray-50 px-4 pb-8 pt-2 font-sans dark:bg-slate-950"
+      className="mx-auto min-h-full max-w-2xl bg-[#F7F6F2] px-4 pb-32 pt-2 font-sans dark:bg-[#0E151B]"
     >
       {loadingPulse && (
         <div className="fixed top-6 right-5 z-50">
@@ -761,15 +783,15 @@ function AnalysisContent() {
       />
 
       {/* HEADER UNIFICADO COM STICKY */}
-      <div className="-mx-4 mb-3 border-b border-black/5 bg-gray-50 px-4 pb-3 pt-1 dark:border-white/10 dark:bg-slate-950">
+      <div className="-mx-4 mb-3 border-b border-black/5 bg-[#F7F6F2] px-4 pb-3 pt-1 dark:border-white/10 dark:bg-[#0E151B]">
         <div className="mx-auto w-full max-w-2xl">
           <div className="flex items-start justify-between gap-3 mb-2">
             <div className="min-w-0">
               <h1 className="app-page-title">
                 Análises
               </h1>
-              <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                Visão consolidada do período
+              <p className="text-[12px] text-gray-500 dark:text-gray-400 mt-0.5">
+                Competência do período · compras no cartão incluídas; baixas de fatura, transferências e reservas excluídas.
               </p>
             </div>
 
@@ -867,7 +889,7 @@ function AnalysisContent() {
                   : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
               }`}
             >
-              Dashboard
+              Visão geral
             </button>
             <button
               type="button"
@@ -896,6 +918,22 @@ function AnalysisContent() {
       </div>
 
       {/* R409: planejamento completo acessivel sem alongar o resumo */}
+      <section aria-label="Estados financeiros do período" className="mb-3 rounded-2xl border border-gray-200/70 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+        <h2 className="mb-2 text-sm font-semibold">Realizado e pendente · {format(currentDate, 'MMMM yyyy', { locale: ptBR })}</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {([['Realizado', financialStates.realized], ['Pendente', financialStates.pending]] as const).map(([label,state]) =>
+            <div key={label} className="rounded-xl bg-gray-50 p-3 dark:bg-slate-900/50">
+              <p className="text-xs font-semibold">{label} · {state.count} lançamentos</p>
+              <dl className="mt-2 space-y-1 text-xs">
+                <div className="flex flex-wrap justify-between gap-1"><dt>Entradas</dt><dd className="font-semibold break-all">{formatCurrency(state.income)}</dd></div>
+                <div className="flex flex-wrap justify-between gap-1"><dt>Despesas</dt><dd className="font-semibold break-all">{formatCurrency(state.expense)}</dd></div>
+              </dl>
+            </div>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">Pendências vencidas: {financialStates.overdue.count} · a pagar {formatCurrency(financialStates.overdue.expense)} · a receber {formatCurrency(financialStates.overdue.income)}. Vencimento não liquida.</p>
+        <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">O gráfico por categoria usa competência, que inclui compras no cartão pendentes; não representa apenas valores quitados.</p>
+      </section>
       <details className="group mb-4 rounded-[18px] border border-gray-200/70 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 [&::-webkit-details-marker]:hidden">
           <div className="min-w-0">
@@ -935,6 +973,7 @@ function AnalysisContent() {
                 <h2 className="mt-0.5 text-[15px] font-semibold text-gray-900 dark:text-gray-100">
                   Sinais do contexto atual
                 </h2>
+                <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">Sinais do mês atual até hoje; independentes do filtro de período desta tela.</p>
               </div>
             </div>
           </div>
@@ -1029,7 +1068,7 @@ function AnalysisContent() {
                             Confiança
                           </p>
                           <p className="mt-1 text-[12px] font-semibold text-gray-800 dark:text-gray-200">
-                            {insight.confidence}
+                            {insight.confidence === 'high' ? 'Alta' : insight.confidence === 'medium' ? 'Média' : 'Baixa'}
                           </p>
                         </div>
 
@@ -1301,7 +1340,7 @@ function AnalysisContent() {
                             <IconComp size={18} />
                           </div>
                           <div className="min-w-0">
-                            <p className="font-semibold text-[14px] text-gray-900 dark:text-gray-100 truncate">
+                            <p className="font-semibold text-[14px] text-gray-900 dark:text-gray-100 break-words">
                               {c.name}
                             </p>
                             <p className="text-[12px] text-gray-400 dark:text-gray-500">
@@ -1441,7 +1480,7 @@ function AnalysisContent() {
               </div>
               <div className="text-right">
                 <p className="text-[12px] text-gray-400 dark:text-gray-500 mb-1">Maior peso</p>
-                <p className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 truncate">
+                <p className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 break-words">
                   {newGastosSummary.maiorPeso.name}
                 </p>
                 <span className="text-[12px] text-red-500 font-semibold">
@@ -1500,7 +1539,7 @@ function AnalysisContent() {
                             >
                               <IconComp size={18} />
                             </div>
-                            <span className="font-semibold text-[13px] text-gray-900 dark:text-gray-100 truncate">
+                            <span className="font-semibold text-[13px] text-gray-900 dark:text-gray-100 break-words">
                               {c.name}
                             </span>
                           </div>
@@ -1605,7 +1644,7 @@ export default function AnalysisPage() {
   const [isClient, setIsClient] = useState(false)
   useEffect(() => setIsClient(true), [])
 
-  if (!isClient) return <div className="min-h-full bg-gray-50 dark:bg-slate-950" aria-busy="true" />
+  if (!isClient) return <div className="min-h-full bg-[#F7F6F2] dark:bg-[#0E151B]" aria-busy="true" />
 
   return (
     <AnalysisContent />

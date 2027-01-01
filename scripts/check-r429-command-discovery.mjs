@@ -109,7 +109,7 @@ for(const [label, pass] of [
   ['Busca alterna exemplos por sessao',search.includes('dfl.finance.command.starters.r429:')],
   ['Busca mantém guia R427',search.includes('buildFinancialResultGuidance(items, resultFacets')],
   ['Barra alterna exemplos a cada reabertura',bar.includes('dfl.finance.command.examples.r429:')],
-  ['Barra oferece troca manual',bar.includes('Mostrar outro exemplo do DFL Comando')],
+  ['Barra oferece troca manual',bar.includes('Mostrar outro exemplo do Certim')],
   ['Barra respeita reducao de movimento',bar.includes("prefers-reduced-motion: reduce")],
   ['Barra respeita page visibility',bar.includes('pageActive')],
   ['Exemplos por area: pool de 12',config.includes('Novo cartão') && config.includes('Novo financiamento')],

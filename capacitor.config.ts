@@ -33,4 +33,10 @@ const config: CapacitorConfig = {
   },
 }
 
+// Separate sandbox: never replace the installed production package/session.
+if (process.env.NEXT_PUBLIC_APP_ENV === 'hml') {
+  config.appId = 'com.dflfinance.app.hml'
+  config.appName = 'DFL Finance HML'
+}
+
 export default config

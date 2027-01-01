@@ -104,13 +104,13 @@ export default function CashFlow({ filters }: CashFlowProps) {
           <div className="grid grid-cols-2 gap-3 mb-2">
             <div className="bg-white dark:bg-slate-800 border border-gray-50 dark:border-slate-700/50 p-4 rounded-[24px] shadow-sm text-center">
               <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1">Total Receitas</p>
-              <p className="text-[18px] font-black text-emerald-600">
+              <p className="text-[18px] font-bold text-emerald-600">
                 + R$ {totalIncome.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </p>
             </div>
             <div className="bg-white dark:bg-slate-800 border border-gray-50 dark:border-slate-700/50 p-4 rounded-[24px] shadow-sm text-center">
               <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1">Total Despesas</p>
-              <p className="text-[18px] font-black text-red-500">
+              <p className="text-[18px] font-bold text-red-500">
                 - R$ {totalExpense.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
               </p>
             </div>

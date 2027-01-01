@@ -92,6 +92,6 @@ check('Bot mantém assinaturas fora do somatório de obrigações',segment.inclu
 check('Bot suporta 7, 15, 30 e 90 dias',segment.includes('\\b(7|15|30|90)\\s*dias?\\b'))
 check('Bot respeita 60 linhas por tipo e sinaliza parcial',segment.includes('.limit(60)')&&segment.includes('partial:limited'))
 check('V168 e V169 preservadas',bot.includes('V168_FINANCIAL_DATE_HELPERS_START')&&bot.includes('V169_FINANCIAL_RADAR_START'))
-check('V167 formulários completos preservados',read('src/components/BottomNav.tsx').includes('Nova transação completa'))
+check('V167 formulários completos preservados',read('src/components/BottomNav.tsx').includes('Adicionar movimentação'))
 check('Workflow exige os testes novos',wf.includes('node scripts/check-v170-finance-agenda.mjs'))
 console.log(`\nV170: ${count} contratos aprovados (sem banco ou WhatsApp reais).`)

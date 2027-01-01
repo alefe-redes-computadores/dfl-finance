@@ -1,6 +1,8 @@
 // src/app/(app)/assistant/chat/page.tsx
 'use client'
 
+import PageHeader from '@/components/PageHeader'
+
 import {
   Suspense,
   useEffect,
@@ -40,6 +42,7 @@ import { useLocalData } from '@/hooks/useLocalData'
 import { useUserSettings } from '@/hooks/useUserSettings'
 import { addToSyncQueue, db } from '@/lib/db'
 import { useAuth } from '@/lib/hooks/useAuth'
+import { resolveApiUrl } from '@/lib/runtime/apiUrl'
 import { consumeAssistantQuestionHandoff } from '@/lib/assistantChatHandoff'
 import {
   buildFinancialIntelligence,
@@ -52,6 +55,14 @@ import {
   type AssistantErrorCode,
   type FinancialAssistantContext,
 } from '@/lib/services/chatService'
+import {
+  answerFinancialReadOnlyQuestion,
+  interpretFinancialReadOnlyQuestion,
+  solveCertimLocalFallback,
+  replayCertimContinuation,
+  detectLocalFinancialIntentGuard,
+  resolveCertimSemanticTurn,
+} from '@/lib/financialReadOnlyQuestions'
 
 interface Message {
   id: string
@@ -59,6 +70,7 @@ interface Message {
   content: string
   created_at: string
   type?: 'text' | 'insight' | 'suggestion'
+  sync_status?: 'pending' | 'failed' | 'synced'
 }
 function AssistantChatContent() {
   const router = useRouter()
@@ -81,16 +93,30 @@ function AssistantChatContent() {
 
   const {
     settings: assistantSettings,
-    loading: assistantSettingsLoading,
   } = useUserSettings()
 
-  const aiEnabled =
-    assistantSettings?.preferences.ai_enabled ?? true
+  const [providerAvailable, setProviderAvailable] = useState(false)
+  useEffect(() => {
+    if (!assistantSettings?.preferences.ai_enabled) { setProviderAvailable(false); return }
+    const controller = new AbortController()
+    setProviderAvailable(false)
+    Promise.resolve().then(() => fetch(resolveApiUrl('/api/assistant/chat'), {
+      signal: controller.signal, cache: 'no-store',
+    })).then(async response => response.ok && (await response.json()).available === true)
+      .then(available => { if (!controller.signal.aborted) setProviderAvailable(available) })
+      .catch(() => { if (!controller.signal.aborted) setProviderAvailable(false) })
+    return () => controller.abort()
+  }, [assistantSettings?.preferences.ai_enabled])
+  const aiEnabled = Boolean(assistantSettings?.preferences.ai_enabled && providerAvailable)
 
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(true)
   const [isSending, setIsSending] = useState(false)
+  const sendFlight = useRef(false)
+  const [sendNotice, setSendNotice] = useState<string | null>(null)
+  const activeScope = useRef('')
+  activeScope.current = `${user?.id || ''}:${effectiveContext}`
   const [streamingContent, setStreamingContent] = useState('')
   const [processingStage, setProcessingStage] = useState<
     'idle' | 'preparing' | 'connecting' | 'generating' | 'streaming' | 'finalizing'
@@ -260,53 +286,44 @@ function AssistantChatContent() {
   )
 
   useEffect(() => {
-    if (!user?.id) return
-
     setMessages([])
     setSessionId(null)
     setFailedRequest(false)
     setRequestError(null)
     setStreamingContent('')
     setProcessingStage('idle')
-
-    const sessions =
-      (localSessions as any[])
-        .filter(
-          (session) =>
-            session.user_id === user.id &&
-            session.status === 'active' &&
-            session.title === sessionTitle
-        )
-        .sort((a, b) =>
-          String(b.created_at || '').localeCompare(
-            String(a.created_at || '')
-          )
-        )
-
-    setSessionId(
-      sessions[0]?.id || null
-    )
-
-    setLoading(false)
-  }, [
-    user?.id,
-    localSessions,
-    sessionTitle,
-  ])
+    setSendNotice(null)
+  }, [user?.id, sessionTitle])
 
   useEffect(() => {
+    if (!user?.id) return
+    const sessions = (localSessions as any[])
+      .filter(session => session.user_id === user.id && session.status === 'active' && session.title === sessionTitle)
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    if (sessions[0]?.id) setSessionId(sessions[0].id)
+    setLoading(false)
+  }, [user?.id, localSessions, sessionTitle])
+
+  useEffect(() => {
+    if (!sessionId) {
+      setMessages([])
+      return
+    }
     const sorted =
-      [...(localMessages as any[])].sort(
-        (a, b) =>
-          String(a.created_at || '').localeCompare(
-            String(b.created_at || '')
-          )
-      )
+      (localMessages as any[])
+        .filter((msg) => msg && msg.session_id === sessionId && msg.user_id === user?.id)
+        .map(msg => ({...msg, role:msg.role === 'model' ? 'assistant' : msg.role}))
+        .sort(
+          (a, b) =>
+            String(a.created_at || '').localeCompare(
+              String(b.created_at || '')
+            )
+        )
 
     setMessages(
       sorted as Message[]
     )
-  }, [localMessages])
+  }, [localMessages, sessionId, user?.id])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -346,7 +363,7 @@ function AssistantChatContent() {
   }, [user?.id, effectiveContext, searchParams])
 
   const persistMessage = async (
-    payload: Record<string, any>
+    ...payloads: Record<string, any>[]
   ) => {
     if (!user?.id) {
       throw new Error(
@@ -359,17 +376,11 @@ function AssistantChatContent() {
       db.table('chat_history'),
       db.syncQueue,
       async () => {
-        await db
-          .table('chat_history')
-          .add(payload)
-
-        await addToSyncQueue(
-          user.id,
-          'chat_history',
-          'create',
-          payload.id,
-          payload
-        )
+        for (const payload of payloads) {
+          if (payload.user_id !== user.id) throw new Error('Conta da conversa alterada.')
+          await db.table('chat_history').add(payload)
+          await addToSyncQueue(user.id, 'chat_history', 'create', payload.id, payload)
+        }
       }
     )
   }
@@ -382,9 +393,16 @@ function AssistantChatContent() {
     }
 
     if (sessionId) {
-      return sessionId
+      const existing = await db.chat_sessions.get(sessionId)
+      if (existing && existing.user_id === user.id && existing.title === sessionTitle && existing.status === 'active') return sessionId
     }
 
+    const existing = await db.chat_sessions.where('user_id').equals(user.id).filter(row => row.title === sessionTitle && row.status === 'active').toArray()
+    if (existing.length) {
+      const latest = existing.sort((a,b)=>b.created_at.localeCompare(a.created_at))[0]
+      setSessionId(latest.id)
+      return latest.id
+    }
     const id = crypto.randomUUID()
     const now = new Date().toISOString()
 
@@ -436,6 +454,7 @@ function AssistantChatContent() {
     setStreamingContent('')
     setProcessingStage('preparing')
 
+    const requestScope = activeScope.current
     try {
       const response =
         await streamChatMessage(
@@ -447,6 +466,7 @@ function AssistantChatContent() {
           ),
           financialContext,
           (fullText) => {
+            if(activeScope.current!==requestScope)return
             const now = Date.now()
             if (now - lastStreamPaint >= 85 || fullText.length <= 50) {
               lastStreamPaint = now
@@ -464,6 +484,7 @@ function AssistantChatContent() {
         id: crypto.randomUUID(),
         user_id: user!.id,
         session_id: currentSessionId,
+        context: effectiveContext,
         role: 'assistant' as const,
         content: response,
         type: 'text',
@@ -476,6 +497,7 @@ function AssistantChatContent() {
         assistantPayload
       )
 
+      if(activeScope.current!==requestScope)return
       setStreamingContent('')
 
       setMessages(
@@ -543,15 +565,17 @@ function AssistantChatContent() {
         },
       }
 
-      const copy = errorCopy[typed.code] || errorCopy.unknown
+      const unavailable = /não configurado|not configured/i.test(typed.message)
+      if (unavailable) setProviderAvailable(false)
+      const copy = unavailable ? {title: 'Certim local disponível', message: 'Consultas locais continuam disponíveis sem IA externa.'} : errorCopy[typed.code] || errorCopy.unknown
 
       setStreamingContent('')
       setFailedRequest(true)
       setRequestError({
         code: typed.code,
         title: copy.title,
-        message: typed.message || copy.message,
-        retryable: typed.retryable,
+        message: unavailable ? copy.message : typed.message || copy.message,
+        retryable: unavailable ? false : typed.retryable,
         partialText: typed.partialText,
       })
 
@@ -567,40 +591,53 @@ function AssistantChatContent() {
   const handleSend = async () => {
     if (
       !input.trim() ||
-      isSending ||
-      assistantSettingsLoading ||
+      sendFlight.current ||
       !user?.id
     ) {
       return
     }
 
-    if (!aiEnabled) {
-      errorHaptic()
-
-      showToast(
-        'Ative o Chat inteligente nas configurações para conversar.',
-        'warning'
-      )
-
+    // Local answers must not mistake a still-hydrating scope for zero records.
+    if (tx.loading || categories.loading || accounts.loading || creditCards.loading || creditInvoices.loading || debts.loading || loans.loading || financings.loading || subscriptions.loading) {
+      setSendNotice('Os dados deste contexto ainda estão carregando. Sua pergunta não foi enviada; tente novamente em instantes.')
       return
     }
 
     const userMessage = input.trim()
-
-    setInput('')
-    setFailedRequest(false)
-    setRequestError(null)
-
-    vibrate([8])
-
+    const sendScope = activeScope.current
+    sendFlight.current = true
+    setSendNotice(null)
+    setIsSending(true)
     try {
-      const currentSessionId =
-        await ensureSession()
+      const currentSessionId = await ensureSession()
+      if (activeScope.current !== sendScope) return
+      const priorRows = await db.chat_history.where('[user_id+session_id]').equals([user.id,currentSessionId]).toArray()
+      const priorTurns = priorRows.filter(message => message.role === 'user' && message.user_id === user.id && message.context === effectiveContext).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map(message => message.content)
+      const queryRef = new Date()
+      const { expandedQuery: query, localQuestion, localFallback } = resolveCertimSemanticTurn(
+        userMessage,
+        priorTurns,
+        {
+          context: effectiveContext as 'dfl' | 'personal',
+          transactions: (tx.data || []) as any[],
+          categories: (categories.data || []) as any[],
+          accounts: (accounts.data || []) as any[],
+          creditCards: (creditCards.data || []) as any[],
+          creditInvoices: (creditInvoices.data || []) as any[],
+          commitments: {debts: debts.data as any[], loans: loans.data as any[], financings: financings.data as any[], subscriptions: subscriptions.data as any[]},
+          reference: queryRef,
+        }
+      )
+
+      setFailedRequest(false)
+      setRequestError(null)
+      vibrate([8])
 
       const userPayload = {
         id: crypto.randomUUID(),
         user_id: user.id,
         session_id: currentSessionId,
+        context: effectiveContext,
         role: 'user' as const,
         content: userMessage,
         created_at: new Date().toISOString(),
@@ -608,35 +645,124 @@ function AssistantChatContent() {
         sync_attempts: 0,
       }
 
-      await persistMessage(
-        userPayload
-      )
-
       const history = [
-        ...messages,
+        ...priorRows.filter(row => row.user_id === user.id && row.session_id === currentSessionId).sort((a,b) => String(a.created_at).localeCompare(String(b.created_at))).map(row=>({...row,role:String(row.role)==='model'?'assistant':row.role})),
         userPayload,
       ] as Message[]
 
-      setMessages(history)
+      if (localQuestion || localFallback || !aiEnabled) {
+        const brl = (v: number) =>
+          `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        let lines: string[] = []
+        if (localQuestion && !localFallback) {
+          const answer = answerFinancialReadOnlyQuestion(
+            localQuestion,
+            (tx.data || []) as any[],
+            (categories.data || []) as any[],
+            effectiveContext as 'dfl' | 'personal'
+          )
+          lines = [`**${answer.title}** (${effectiveContext === 'dfl' ? 'Empresa' : 'Pessoal'})`, answer.detail]
+          if (answer.state === 'ready') {
+            if (answer.breakdown && answer.breakdown.length > 0) {
+              lines.push('')
+              lines.push(`Total de despesas ${answer.pendingCardCount ? 'por competência' : 'realizadas'}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+              for (const item of answer.breakdown) {
+                lines.push(`- ${item.name}: **${brl(item.amount)}** (${item.count})`)
+              }
+            } else if (localQuestion.kind === 'projection') {
+              lines.push('')
+              lines.push(`- Despesas projetadas (estimativa): **${brl(answer.expense)}**`)
+              lines.push(`- Receitas projetadas (estimativa): **${brl(answer.income)}**`)
+              lines.push(`- Resultado líquido projetado (estimativa): **${brl(answer.net)}**`)
+              lines.push(`- Base: ${answer.count} lançamento${answer.count === 1 ? '' : 's'} realizado${answer.count === 1 ? '' : 's'} local${answer.count === 1 ? '' : 'is'}.`)
+            } else if (localQuestion.kind === 'income') {
+              lines.push('')
+              lines.push(`Total de receitas: **${brl(answer.income)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+            } else if (localQuestion.kind === 'flow') {
+              lines.push('')
+              lines.push(`- Receitas: **${brl(answer.income)}**`)
+              lines.push(`- Despesas: **${brl(answer.expense)}**`)
+              lines.push(`- Resultado líquido do período: **${brl(answer.net)}**`)
+            } else {
+              lines.push('')
+              lines.push(`Total${answer.category ? ` em ${answer.category}` : ''}: **${brl(answer.expense)}** (${answer.count} lançamento${answer.count === 1 ? '' : 's'}).`)
+            }
+            if (answer.items && answer.items.length > 0) {
+              lines.push('')
+              lines.push('Origem dos valores (até 5 registros):')
+              for (const src of answer.items.slice(0, 5)) {
+                const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
+                lines.push(`- ${dt} · ${src.description || 'Lançamento'}${src.status ? ` · ${src.status === 'pending' ? 'Pendente' : 'Realizado'}` : ''}: **${brl(src.amount)}**`)
+              }
+            }
+          }
+        } else if (localFallback) {
+          lines = [`**${localFallback.title}**`, ...localFallback.lines]
+          if (localFallback.sourceItems && localFallback.sourceItems.length > 0) {
+            lines.push('')
+            // Preserve each operand's provenance instead of concatenating a pooled
+            // sample that can attribute an expense to an income query.
+            const groups = new Map<string, typeof localFallback.sourceItems>()
+            for (const src of localFallback.sourceItems) {
+              const txRow = src.id ? tx.data?.find(row => row.id === src.id) : undefined
+              const metric = src.metric || (txRow?.type === 'income' ? 'income' : txRow?.type === 'expense' || txRow?.type === 'sangria' ? 'expense' : undefined)
+              const accountName = src.account || accounts.data?.find(a => a.id === txRow?.account_id && a.context === effectiveContext)?.name
+              const group = src.scope || (metric === 'income' ? 'Receitas' : metric === 'expense' ? 'Despesas' : 'Registros')
+              const existing = groups.get(group) || []
+              existing.push({...src, account:accountName,metric})
+              groups.set(group,existing)
+            }
+            for (const [label, items] of Array.from(groups.entries())) {
+              lines.push('Origem dos valores · '+label+' (até 5 registros):')
+              const unique = items.filter((src,i)=>!src.id||items.findIndex(other=>other.id===src.id)===i)
+              const examples = [unique.find(src => src.status === 'done'), unique.find(src => src.status === 'pending')].filter((src): src is typeof unique[number] => Boolean(src))
+              const sample = [...examples, ...unique.filter(src => !examples.includes(src))].slice(0, 5)
+              for (const src of sample) {
+                const dt = src.date ? new Date(`${String(src.date).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '—'
+                lines.push(`- ${dt} · ${src.description || 'Lançamento'}${src.account ? ' · '+src.account : ''}${src.status ? ` · ${src.status === 'pending' ? 'Pendente' : 'Realizado'}` : ''}: **${brl(src.amount)}**`)
+              }
+            }
+          }
+        }
+        if (!lines.length) lines = ['**Consulta ainda não identificada**', 'Não consegui identificar uma consulta financeira segura nessa pergunta. Posso consultar saldo registrado, receitas, despesas, faturas, categorias, valores a receber e projeções. Indique o período ou a conta se necessário. Nenhum valor foi presumido.']
+        lines.push('')
+        lines.push('_Resposta calculada localmente pelo Certim (sem envio ao Gemini)._')
 
-      await requestAssistant(
-        history,
-        currentSessionId
-      )
+        const assistantPayload = {
+          id: crypto.randomUUID(),
+          user_id: user.id,
+          session_id: currentSessionId,
+          context: effectiveContext,
+          role: 'assistant' as const,
+          content: lines.join('\n'),
+          created_at: new Date(Math.max(Date.now(),Date.parse(userPayload.created_at)+1)).toISOString(),
+          sync_status: 'pending',
+          sync_attempts: 0,
+        }
+        await persistMessage(userPayload, assistantPayload)
+        if (activeScope.current !== sendScope) return
+        setInput('')
+        setMessages([...history, assistantPayload] as Message[])
+        success()
+        return
+      }
+
+      await persistMessage(userPayload)
+      if (activeScope.current !== sendScope) return
+      setInput('')
+      setMessages(history)
+      await requestAssistant(history, currentSessionId)
     } catch (error: any) {
       errorHaptic()
 
-      showToast(
-        error?.message ||
-          'Erro ao preparar a conversa.',
-        'error'
-      )
-    }
+      if (activeScope.current === sendScope) setSendNotice(error?.message || 'Não foi possível salvar a conversa. Confira sua pergunta e tente novamente.')
+    } finally { sendFlight.current = false; setIsSending(false) }
   }
 
   const handleRetry = async () => {
     if (
       isSending ||
+      !aiEnabled ||
       !sessionId ||
       messages.length === 0
     ) {
@@ -667,12 +793,15 @@ function AssistantChatContent() {
           (message) => message.id
         )
 
+      const now = new Date().toISOString()
+
       await db.transaction(
         'rw',
         db.table('chat_history'),
         db.syncQueue,
         async () => {
           for (const id of ids) {
+            const existing = await db.table('chat_history').get(id)
             await db
               .table('chat_history')
               .delete(id)
@@ -682,7 +811,12 @@ function AssistantChatContent() {
               'chat_history',
               'delete',
               id,
-              { id }
+              {
+                ...(existing || {}),
+                id,
+                user_id: existing?.user_id || user.id,
+                deleted_at: now,
+              }
             )
           }
         }
@@ -762,68 +896,48 @@ function AssistantChatContent() {
 
   if (loading) {
     return (
-      <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] p-5 dark:bg-slate-950">
+      <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] p-5 dark:bg-[#0E151B]">
         <div className="h-32 animate-pulse rounded-[28px] bg-white dark:bg-slate-900" />
       </div>
     )
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] px-4 pb-36 pt-4 font-sans dark:bg-slate-950">
-      <div className="sticky top-0 z-30 pb-3">
-        <div className="rounded-[24px] border border-gray-200/70 bg-white/95 px-4 py-4 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/95">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => router.back()}
-              className="flex h-10 w-10 items-center justify-center rounded-[15px] bg-gray-50 text-gray-500 active:scale-95 dark:bg-slate-800 dark:text-gray-300"
-            >
-              <ChevronLeft size={20} />
-            </button>
+    <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-[#F7F6F2] font-sans dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Certim"
+        subtitle="Assistente financeiro no contexto atual"
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => {
+              vibrate([4])
+              setShowClearSheet(true)
+            }}
+            disabled={messages.length === 0}
+            aria-label="Limpar conversa"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-400 active:scale-95 disabled:opacity-30 dark:border-white/10 dark:bg-[#131C24]"
+          >
+            <Trash2 size={17} />
+          </button>
+        }
+      />
 
-            <div className="min-w-0 flex-1 text-center">
-              <div className="flex items-center justify-center gap-2">
-                <Sparkles
-                  size={17}
-                  className="text-teal-600"
-                />
-
-                <h1 className="text-[18px] font-bold text-gray-900 dark:text-white">
-                  Assistente financeiro
-                </h1>
-              </div>
-
-              <p className="mt-0.5 text-[11px] text-gray-400">
-                Inteligência do contexto atual
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                vibrate([4])
-                setShowClearSheet(true)
-              }}
-              disabled={messages.length === 0}
-              className="flex h-10 w-10 items-center justify-center rounded-[15px] bg-gray-50 text-gray-400 active:scale-95 disabled:opacity-30 dark:bg-slate-800"
-            >
-              <Trash2 size={17} />
-            </button>
-          </div>
-
+      <div className="flex-1 px-4 pb-3 pt-3">
+        <div className="mb-3 space-y-2.5">
           <ContextToggle />
 
-          <div className="mt-3 flex items-start gap-2 rounded-[16px] bg-gray-50 px-3 py-2.5 dark:bg-slate-800/70">
+          <div className="flex items-start gap-2 rounded-[16px] border border-emerald-500/15 bg-emerald-500/[0.06] px-3 py-2.5 dark:border-[#50C9A0]/20 dark:bg-[#50C9A0]/[0.08]">
             <Info
               size={14}
-              className="mt-0.5 shrink-0 text-teal-600 dark:text-teal-400"
+              className="mt-0.5 shrink-0 text-[#0F766E] dark:text-[#50C9A0]"
             />
-            <p className="text-[10px] leading-4 text-gray-500 dark:text-gray-400">
-              Respostas geradas com Gemini usando o contexto financeiro estruturado pelo DFL Finance. Os cálculos e sinais vêm do aplicativo.
+            <p className="text-[11px] leading-4 text-slate-600 dark:text-slate-300">
+              {aiEnabled ? 'Certim calcula consultas locais e usa Gemini para perguntas abertas.' : 'Certim consulta seus dados financeiros neste dispositivo, sem enviar informações ao Gemini.'}
             </p>
           </div>
         </div>
-      </div>
 
       <div className="space-y-3">
         {messages.length === 0 &&
@@ -877,6 +991,7 @@ function AssistantChatContent() {
               (message) => (
                 <div
                   key={message.id}
+                  data-message-role={message.role}
                   className={`flex ${
                     message.role === 'user'
                       ? 'justify-end'
@@ -884,13 +999,13 @@ function AssistantChatContent() {
                   }`}
                 >
                   <div
-                    className={`max-w-[88%] rounded-[24px] border px-4 py-3 shadow-sm ${
+                    className={`min-w-0 max-w-[88%] break-words [overflow-wrap:anywhere] rounded-[24px] border px-4 py-3 shadow-sm ${
                       message.role === 'user'
                         ? 'border-teal-600 bg-teal-600 text-white'
                         : 'border-gray-200/70 bg-white dark:border-slate-800 dark:bg-slate-900'
                     }`}
                   >
-                    <div className="mb-2 flex items-center gap-2">
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
                       <div
                         className={`flex h-6 w-6 items-center justify-center rounded-full ${
                           message.role === 'user'
@@ -919,7 +1034,9 @@ function AssistantChatContent() {
                         }`}
                       >
                         {message.role === 'assistant'
-                          ? 'Assistente · Gemini'
+                          ? (String(message.content || '').includes('calculada localmente pelo Certim')
+                              ? 'Certim · Local'
+                              : 'Assistente · Gemini')
                           : 'Você'}
                       </span>
 
@@ -933,6 +1050,9 @@ function AssistantChatContent() {
                         {formatTime(
                           message.created_at
                         )}
+                      </span>
+                      <span className="text-[10px] font-medium opacity-80" title={message.id}>
+                        {message.sync_status === 'synced' ? 'Confirmado no servidor' : message.sync_status === 'failed' ? 'Salvo · confirmação falhou' : 'Salvo neste aparelho'}
                       </span>
                     </div>
 
@@ -953,7 +1073,7 @@ function AssistantChatContent() {
             {isSending && (
               <div className="flex justify-start">
                 <div className="max-w-[88%] rounded-[24px] border border-gray-200/70 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                  <div className="mb-2 flex items-center gap-2">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
                     <div className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-50 dark:bg-teal-500/10">
                       <Bot
                         size={13}
@@ -962,7 +1082,7 @@ function AssistantChatContent() {
                     </div>
 
                     <span className="text-[10px] font-semibold text-gray-400">
-                      Assistente · Gemini
+                      {aiEnabled ? 'Assistente · Gemini' : 'Certim · Local'}
                     </span>
                   </div>
 
@@ -1082,7 +1202,8 @@ function AssistantChatContent() {
         )}
       </div>
 
-      <div className="fixed bottom-24 left-0 right-0 z-40 mx-auto max-w-md px-4">
+      <div className="sticky bottom-0 z-40 mx-auto w-full max-w-md bg-[#F7F6F2] px-4 pt-2 pb-[calc(12px+var(--safe-area-bottom))] dark:bg-[#0E151B]">
+        {sendNotice && <p role="status" className="mb-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{sendNotice}</p>}
         <div className="mb-2 flex items-center justify-between rounded-[14px] border border-gray-200/70 bg-white/95 px-3 py-2 text-[10px] font-medium text-gray-600 shadow-sm backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/95 dark:text-gray-300">
           <span className="flex min-w-0 items-center gap-2">
             <span
@@ -1092,8 +1213,8 @@ function AssistantChatContent() {
                   : 'bg-emerald-500'
               }`}
             />
-            <span className="truncate">
-              Gemini + inteligência financeira do DFL
+            <span className="break-words">
+              {aiEnabled ? 'Certim local + Gemini disponível' : 'Certim · consultas locais'}
             </span>
           </span>
 
@@ -1104,7 +1225,7 @@ function AssistantChatContent() {
                 : 'text-gray-500 dark:text-gray-400'
             }`}
           >
-            {isSending ? 'Analisando…' : 'Pronto'}
+            {isSending ? 'Analisando…' : ''}
           </span>
         </div>
 
@@ -1127,14 +1248,12 @@ function AssistantChatContent() {
               }
             }}
             disabled={
-              isSending ||
-              !aiEnabled ||
-              assistantSettingsLoading
+              isSending
             }
             placeholder={
               aiEnabled
                 ? 'Pergunte sobre suas finanças...'
-                : 'Chat inteligente desativado'
+                : 'Pergunte ao Certim local (saldo, faturas, categorias)...'
             }
             className="min-w-0 flex-1 rounded-[17px] bg-gray-50 px-4 py-3 text-[14px] text-gray-900 outline-none placeholder:text-gray-400 dark:bg-slate-800 dark:text-white"
           />
@@ -1142,11 +1261,10 @@ function AssistantChatContent() {
           <button
             type="button"
             onClick={handleSend}
+            aria-label="Enviar pergunta"
             disabled={
               !input.trim() ||
-              isSending ||
-              !aiEnabled ||
-              assistantSettingsLoading
+              isSending
             }
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[17px] bg-teal-600 text-white shadow-lg shadow-teal-600/20 active:scale-95 disabled:opacity-40"
           >
@@ -1219,6 +1337,7 @@ function AssistantChatContent() {
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }
@@ -1227,7 +1346,7 @@ export default function AssistantChatPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto min-h-screen max-w-md bg-[#f7f8fa] p-5 dark:bg-slate-950">
+        <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] p-5 dark:bg-[#0E151B]">
           <div className="h-32 animate-pulse rounded-[28px] bg-white dark:bg-slate-900" />
         </div>
       }

@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useFinanceActionDock } from './FinanceActionDock'
 import { useRouter } from 'next/navigation'
 import { AudioLines, Mic, MicOff, Sparkles, X, Search } from 'lucide-react'
 import { useFinancialSpeech } from '@/hooks/useFinancialSpeech'
@@ -9,6 +11,7 @@ import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 
 export default function FinanceVoiceOrb({ pathname }: { pathname: string }) {
   const router = useRouter()
+  const dock = useFinanceActionDock(pathname)
   const { vibrate } = useHapticFeedback()
   const [enabled, setEnabled] = useState(false)
   const [open, setOpen] = useState(false)
@@ -57,21 +60,21 @@ export default function FinanceVoiceOrb({ pathname }: { pathname: string }) {
   if (!eligible || !enabled) return null
   return (
     <>
-      {!open && !editing && (
+      {!open && !editing && dock && createPortal((
         <button type="button" onClick={() => { vibrate(12); setOpen(true) }}
-          aria-label="Falar com DFL Finance" title="Comando de voz"
-          className="fixed bottom-[calc(157px+var(--safe-area-bottom))] right-4 z-[57] flex h-[52px] w-[52px] items-center justify-center rounded-full border border-teal-400/35 bg-gradient-to-br from-teal-500 via-teal-600 to-cyan-800 text-white shadow-[0_8px_26px_rgba(13,148,136,.40)] outline-none transition-all hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+          aria-label="Falar com Certim" title="Certim por voz"
+          className="relative flex min-h-11 items-center gap-2 rounded-xl border border-[#0F766E]/15 bg-white px-3 text-xs font-semibold text-[#0F766E] transition active:scale-95 dark:border-[#50C9A0]/20 dark:bg-[#131C24] dark:text-[#50C9A0] motion-reduce:transition-none"
         >
-          <span aria-hidden="true" className="absolute inset-[-4px] rounded-full border border-teal-500/20 motion-safe:animate-pulse" />
-          <AudioLines size={24} aria-hidden="true" />
+          <AudioLines size={18} aria-hidden="true" />
+          Falar com Certim
         </button>
-      )}
+      ), dock)}
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/70 p-3 pb-[calc(98px+var(--safe-area-bottom))] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="DFL Comando de voz">
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/70 p-3 pb-[calc(98px+var(--safe-area-bottom))] backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Certim por voz">
           <button type="button" className="absolute inset-0 cursor-default" aria-label="Fechar comando de voz" onClick={() => { cancel(); setOpen(false) }} />
-          <section className="relative max-h-[80dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-[26px] border border-teal-500/20 bg-slate-900 p-5 text-white shadow-2xl">
+          <section className="relative max-h-[80dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-[26px] border border-[#50C9A0]/25 bg-[#131C24] p-5 text-white shadow-2xl">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-[14px] font-bold"><Sparkles size={18} className="text-teal-300" /> DFL Comando</div>
+              <div className="flex items-center gap-2 text-[14px] font-semibold"><Sparkles size={18} className="text-[#50C9A0]" /> Certim</div>
               <button type="button" aria-label="Fechar voz" className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10" onClick={() => { cancel(); setOpen(false) }}><X size={18} /></button>
             </div>
             <div className="flex flex-col items-center py-5">

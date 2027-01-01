@@ -1,3 +1,4 @@
+import { checksLedgerMovementView } from './check-ledger-view-contract.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -41,7 +42,7 @@ test('Pendencias memoizadas',s.includes('const pendingSummaryTxs = useMemo('))
 test('Totais protegidos',s.includes('const pendingTotals = useMemo('))
 test('Cards memoizados',s.includes('React.memo(TransactionItem)'))
 test('Datas memoizadas',s.includes('const dateLabels = useMemo('))
-test('Transferencias preservadas',s.includes('transfer_group_id'))
+test('Transferencias preservadas',checksLedgerMovementView(s))
 test('Busca em observacoes preservada',s.includes('advFilters.searchNotes'))
 test('Filtros por valor preservados',s.includes('advFilters.minAmount')&&s.includes('advFilters.maxAmount'))
 test('Filtros por conta preservados',s.includes('advFilters.accountId'))

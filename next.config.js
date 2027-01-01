@@ -7,6 +7,10 @@ const withPWA = require('next-pwa')({
     process.env.NODE_ENV === 'development',
 
   register: true,
+  // Next App Router emits this build-only manifest, but Next start/Vercel do
+  // not serve /_next/app-build-manifest.json. Workbox rejects the whole
+  // precache installation on that 404. Keep only browser-fetchable assets.
+  buildExcludes: [/^app-build-manifest\.json$/],
   skipWaiting: true,
 
   /*
@@ -150,7 +154,7 @@ const withPWA = require('next-pwa')({
       handler: 'NetworkFirst',
       options: {
         cacheName: 'others',
-        networkTimeoutSeconds: 3,
+        networkTimeoutSeconds: 8,
         cacheableResponse: { statuses: [200] },
         expiration: { maxEntries: 48, maxAgeSeconds: 60 * 60 * 24 * 30 },
       },
@@ -164,6 +168,23 @@ const isMobileBuild =
 
 const nextConfig = {
   reactStrictMode: true,
+  // A preview trusts precisely its own Vercel-generated URL, only for the
+  // isolated HML backend. No wildcard hosts or custom aliases.
+  env: {
+    NEXT_PUBLIC_DFL_HML_PREVIEW_ORIGIN:
+      process.env.VERCEL_ENV === 'preview' &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://lsjlbssmasghzrbfnlkl.supabase.co' &&
+      /^[a-z0-9-]+\.vercel\.app$/.test(process.env.VERCEL_URL || '')
+        ? `https://${process.env.VERCEL_URL}` : '',
+    // OAuth is opt-in only for the temporary R19 custom environment, never
+    // a generic preview. The unique generated URL must also be allowed in HML Auth.
+    NEXT_PUBLIC_DFL_HML_CERT_ORIGIN:
+      process.env.VERCEL_ENV === 'preview' &&
+      process.env.VERCEL_TARGET_ENV === 'certificacao-r19' &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://lsjlbssmasghzrbfnlkl.supabase.co' &&
+      /^[a-z0-9-]+\.vercel\.app$/.test(process.env.VERCEL_URL || '')
+        ? `https://${process.env.VERCEL_URL}` : '',
+  },
   ...(isMobileBuild ? {} : {
     async headers() {
       return [{
@@ -205,6 +226,14 @@ const nextConfig = {
     ignoreDuringBuilds: false,
   },
 
+  env: {
+    NEXT_PUBLIC_COMMIT_SHA:
+      process.env.NEXT_PUBLIC_COMMIT_SHA ||
+      process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+      process.env.VERCEL_GIT_COMMIT_SHA ||
+      '',
+  },
+
   images: {
     remotePatterns: [
       {
@@ -225,6 +254,21 @@ const nextConfig = {
     }
   ) => {
     if (!isServer) {
+      // next-pwa 5 injects its register.js into entries['main.js'] only.
+      // Next 15 App Router loads main-app, so the actual Web shell otherwise
+      // generates sw.js but never registers it. Reuse the plugin's own runtime,
+      // including its navigation cache policy, rather than creating another SW.
+      // The Capacitor binary keeps its existing native/offline lifecycle.
+      if (process.env.NODE_ENV !== 'development' && !isMobileBuild) {
+        const originalEntry = config.entry
+        const registerJs = require.resolve('next-pwa/register.js')
+        config.entry = async () => {
+          const entries = await originalEntry()
+          const main = entries['main-app']
+          if (Array.isArray(main) && !main.includes(registerJs)) main.unshift(registerJs)
+          return entries
+        }
+      }
       config.resolve.fallback = {
         ...config.resolve.fallback,
         fs: false,

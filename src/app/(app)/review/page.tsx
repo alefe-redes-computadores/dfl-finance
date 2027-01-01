@@ -1,8 +1,9 @@
 // V169 — Central de Revisao Financeira, leitura local, sem RPCs ou mutacoes.
 'use client'
+import PageHeader from '@/components/PageHeader'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, ArrowLeft, ArrowRight, CalendarDays, CheckCheck, CircleHelp, ClipboardCheck, EyeOff, RefreshCw, Repeat2, Search, ShieldCheck, TrendingUp } from 'lucide-react'
+import { AlertCircle, ArrowRight, CalendarDays, CheckCheck, CircleHelp, ClipboardCheck, EyeOff, RefreshCw, Repeat2, Search, TrendingUp } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useLocalData } from '@/hooks/useLocalData'
@@ -47,12 +48,16 @@ export default function ReviewPage(){
   }
   const restore=()=>{setHiddenIds([]);try{localStorage.removeItem(storageKey)}catch{}}
   const open=(item:ReviewItem)=>router.push(item.href)
-  return <main className="mx-auto min-h-[100dvh] max-w-2xl space-y-4 bg-gray-50 px-4 pb-32 pt-4 dark:bg-slate-950">
-    <header className="sticky top-0 z-30 -mx-4 flex items-center gap-3 border-b border-black/5 bg-gray-50/95 px-4 py-3 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/95">
-      <button type="button" onClick={()=>router.push('/more')} aria-label="Voltar para Mais" className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-white text-gray-600 dark:bg-slate-800 dark:text-gray-200"><ArrowLeft size={19}/></button>
-      <div className="min-w-0 flex-1"><p className="text-[11px] font-medium text-gray-400">Inteligência sem mexer no dinheiro</p><h1 className="text-[18px] font-bold text-gray-950 dark:text-white">Central de Revisão</h1></div>
-      <ShieldCheck size={19} className="text-teal-600" />
-    </header>
+  return <main className="mx-auto min-h-[100dvh] max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+    <PageHeader
+      variant="internal"
+      title="Central de revisão"
+      subtitle="Conferência sem mexer no seu saldo"
+      onBack={() => router.push('/more')}
+      backLabel="Voltar para Mais"
+      certimHref="/search"
+      className="-mx-4"
+    />
     <ContextToggle />
     <section className="rounded-[24px] border border-teal-100 bg-white p-4 shadow-sm dark:border-teal-900/40 dark:bg-slate-900">
       <div className="mb-3 flex items-center gap-2"><CalendarDays size={16} className="text-teal-600"/><p className="text-[12px] font-semibold text-gray-600 dark:text-gray-300">Realizado neste mês · até {report.end.split('-').reverse().join('/')}</p></div>

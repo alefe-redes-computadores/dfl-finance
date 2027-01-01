@@ -9,7 +9,7 @@ export default function GlobalError({
 }) {
   return (
     <html lang="pt-BR">
-      <body style={{ margin: 0, background: '#0f172a', color: '#f1f5f9', fontFamily: 'system-ui, sans-serif' }}>
+      <body style={{ margin: 0, background: '#0E151B', color: '#f1f5f9', fontFamily: 'system-ui, sans-serif' }}>
         <main style={{ minHeight: '100dvh', boxSizing: 'border-box', display: 'grid', placeItems: 'center', padding: 'max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom))' }}>
           <section role="alert" style={{ width: '100%', maxWidth: 420, overflowWrap: 'anywhere' }}>
             <h1 style={{ fontSize: 24 }}>Não foi possível abrir o Finance</h1>

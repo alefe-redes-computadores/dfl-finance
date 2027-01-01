@@ -1,3 +1,4 @@
+import { checksLedgerMovementView } from './check-ledger-view-contract.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import ts from 'typescript'
@@ -88,7 +89,7 @@ test('Busca V188 preservada', () => {
 })
 
 test('Transferências preservadas', () => {
-  assert.ok(source.includes('transfer_group_id'))
+  assert.ok(checksLedgerMovementView(source))
 })
 
 test('Exportação CSV preservada', () => {

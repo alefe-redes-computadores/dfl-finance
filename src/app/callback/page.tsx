@@ -84,7 +84,7 @@ function CallbackContent() {
           <Settings size={20} className="text-gray-400 absolute -bottom-2 -right-2 animate-spin" />
         </div>
       </div>
-      <h1 className="text-2xl font-black text-gray-900 dark:text-white mb-2">Conectando...</h1>
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Conectando...</h1>
       <p className="text-sm font-medium text-gray-500 dark:text-gray-400 animate-in fade-in duration-500">
         {frasesEngracadas[mensagemIndex]}
       </p>

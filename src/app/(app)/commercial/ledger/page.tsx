@@ -1,8 +1,9 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ShieldCheck, RefreshCw, Plus, ArrowRightLeft, RotateCcw } from 'lucide-react'
+import { ShieldCheck, RefreshCw, Plus, ArrowRightLeft, RotateCcw, Check } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useToast } from '@/contexts/ToastContext'
@@ -242,8 +243,21 @@ export default function CommercialLedgerPage() {
     }catch(e){setError(e instanceof Error?e.message:'Falha na reversão');haptic.error()}
     finally{setBusy(false)}
   }
-  return <main className="mx-auto min-h-screen max-w-2xl space-y-4 px-4 pb-28 pt-5 text-slate-900 dark:text-slate-100">
-    <header className="flex items-center gap-3"><button type="button" onClick={()=>router.push('/commercial')} aria-label="Voltar" className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"><ArrowLeft size={18}/></button><div className="flex-1"><h1 className="text-xl font-bold">Ledger comercial</h1><p className="text-xs text-slate-500">Persistência supervisionada · sem lançamentos financeiros</p></div><button type="button" aria-label="Atualizar" onClick={()=>void refresh()} disabled={busy||loading}><RefreshCw size={19}/></button></header>
+  return <main className="mx-auto min-h-screen max-w-2xl space-y-4 px-4 pb-28 text-slate-900 dark:text-slate-100">
+    <PageHeader
+      variant="internal"
+      title="Ledger comercial"
+      subtitle="Persistência supervisionada · isolado do caixa"
+      onBack={() => router.push('/commercial')}
+      certimHref="/search"
+      className="-mx-4"
+      rightSlot={
+        <button type="button" aria-label="Atualizar" onClick={() => void refresh()} disabled={busy || loading}
+          className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 disabled:opacity-50 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300">
+          <RefreshCw size={18} />
+        </button>
+      }
+    />
     <section className="flex gap-3 rounded-3xl border border-teal-500/30 bg-teal-500/5 p-4 text-sm"><ShieldCheck className="shrink-0 text-teal-500"/><p>Operação comercial supervisionada e isolada das contas financeiras. Importações são atômicas e divergências bloqueiam o lote. Homologação visual no APK/PWA ainda pendente.</p></section>
     {authLoading||!user?<p className={card}>Autenticação necessária.</p>:<>
     {pendingIntent&&<section role="alert" className="space-y-2 rounded-2xl border border-amber-400/50 bg-amber-500/10 p-4 text-sm">
@@ -278,7 +292,7 @@ export default function CommercialLedgerPage() {
     </section>
     <section className={card}><h2 className="flex items-center gap-2 font-bold"><ArrowRightLeft size={18}/> Conciliação parcial</h2><p className="text-xs text-slate-500">Selecione uma venda e um repasse. É possível conciliar em várias parcelas; o banco bloqueia excesso e duplicação por referência.</p><SelectField title="Selecionar venda" placeholder="Selecionar venda" value={saleId} options={scopeSales.filter(s=>remainingSale(s)>0).map(s=>({value:s.id,label:`${s.reference} · disponível ${formatCents(remainingSale(s))}`}))} onChange={setSaleId} /><SelectField title="Selecionar repasse" placeholder="Selecionar repasse" value={receiptId} options={scopeReceipts.filter(r=>remainingReceipt(r)>0).map(r=>({value:r.id,label:`${r.reference} · disponível ${formatCents(remainingReceipt(r))}`}))} onChange={setReceiptId} /><input className={input} aria-label="Valor a alocar" inputMode="decimal" placeholder="Valor a conciliar (R$)" value={amount} onChange={e=>setAmount(e.target.value)}/><button type="button" disabled={busy||csvBusy||loading||Boolean(pendingIntent)||!saleId||!receiptId} onClick={()=>void allocate()} className="w-full rounded-2xl bg-teal-600 p-3 font-bold text-white disabled:opacity-50">Registrar alocação</button></section>
     <section className={card} aria-label="Consulta de registros comerciais">
-      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">Consultar registros</h2><button type="button" className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold dark:bg-slate-800" onClick={()=>setOnlyPending(v=>!v)} aria-pressed={onlyPending}>{onlyPending?'Somente pendentes ✓':'Filtrar pendentes'}</button></div>
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold">Consultar registros</h2><button type="button" className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold dark:bg-slate-800" onClick={()=>setOnlyPending(v=>!v)} aria-pressed={onlyPending}>{onlyPending?<><Check size={14} aria-hidden="true" /> Somente pendentes</>:'Filtrar pendentes'}</button></div>
       <input className={input} aria-label="Buscar referência comercial" placeholder="Buscar referência de venda ou repasse" value={search} onChange={e=>setSearch(e.target.value)}/>
       <div className="grid grid-cols-2 gap-3"><div><p className="mb-2 text-xs font-semibold text-slate-500">Vendas ({matchingSales.length})</p>{matchingSales.slice(0,12).map(s=><div key={s.id} className="mb-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-950"><p className="truncate text-xs font-semibold">{s.reference}</p><p className="text-sm font-bold tabular-nums">{formatCents(s.payable_cents)}</p><p className="text-xs text-teal-600 dark:text-teal-300">Saldo {formatCents(remainingSale(s))}</p></div>)}{!matchingSales.length&&<p className="text-xs text-slate-500">Nenhuma venda encontrada</p>}</div><div><p className="mb-2 text-xs font-semibold text-slate-500">Repasses ({matchingReceipts.length})</p>{matchingReceipts.slice(0,12).map(r=><div key={r.id} className="mb-2 rounded-2xl bg-slate-50 p-3 dark:bg-slate-950"><p className="truncate text-xs font-semibold">{r.reference}</p><p className="text-sm font-bold tabular-nums">{formatCents(r.amount_cents)}</p><p className="text-xs text-teal-600 dark:text-teal-300">Saldo {formatCents(remainingReceipt(r))}</p></div>)}{!matchingReceipts.length&&<p className="text-xs text-slate-500">Nenhum repasse encontrado</p>}</div></div>
       {(matchingSales.length>12||matchingReceipts.length>12)&&<p className="text-xs text-slate-500">Exibindo até 12 resultados por tipo. Refine a busca para localizar outros registros.</p>}

@@ -1,8 +1,9 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Activity, AlertCircle, ArrowLeft, ArrowRight, CalendarDays, ChevronRight, CircleDollarSign, Info, Landmark, PiggyBank, ShieldCheck, SlidersHorizontal } from 'lucide-react'
+import { AlertCircle, ArrowRight, CalendarDays, ChevronRight, CircleDollarSign, Info, Landmark, PiggyBank, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import ContextToggle, { useContext_ } from '@/components/ContextToggle'
 import { useLocalData } from '@/hooks/useLocalData'
 import { useUserSettings } from '@/hooks/useUserSettings'
@@ -74,12 +75,15 @@ export default function CashPressurePage() {
     [pressure.endConservative,pressure.endSimulated,parsedExtra,loading,invalidScenario]
   )
   const selected=pressure.timeline.filter(d=>showAll || d.eventCount>0 || d.subscriptionPlanning>0 || d.date===pressure.firstNegativeDate || d.date===pressure.firstBelowCushionDate || d.date===today)
-  return <main className="mx-auto min-h-[100dvh] max-w-2xl space-y-4 bg-[#f7f8fa] px-4 pb-32 pt-3 dark:bg-slate-950">
-    <header className="flex items-center gap-3">
-      <button type="button" onClick={()=>router.push('/planning')} aria-label="Voltar" className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-600 dark:bg-slate-900 dark:text-white"><ArrowLeft size={19}/></button>
-      <div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-widest text-teal-600 dark:text-teal-400">V174 · Inteligência explicável</p><h1 className="text-[20px] font-black text-slate-900 dark:text-white">Radar de Fôlego</h1></div>
-      <Activity size={22} className="text-teal-600"/>
-    </header>
+  return <main className="mx-auto min-h-[100dvh] max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+    <PageHeader
+      variant="internal"
+      title="Radar de fôlego"
+      subtitle="Previsão de aperto nos compromissos"
+      onBack={() => router.push('/planning')}
+      certimHref="/search"
+      className="-mx-4"
+    />
     <ContextToggle />
     {loading&&<div role="status" className="rounded-xl bg-amber-50 p-3 text-[11px] text-amber-700 dark:bg-amber-900/20 dark:text-amber-200">Sincronizando dados locais. Os cenários podem mudar até o carregamento terminar.</div>}
     <section className={card}>

@@ -924,6 +924,14 @@ export function OPTIONS(request: NextRequest): Response {
   return assistantNativePreflight(request)
 }
 
+/** Only exposes provider availability; never the credential or user data. */
+export function GET(request: NextRequest): Response {
+  return withAssistantNativeCors(request, NextResponse.json(
+    { available: Boolean(process.env.GEMINI_API_KEY?.trim()) },
+    { headers: { 'Cache-Control': 'no-store' } },
+  ))
+}
+
 export async function POST(
   request: NextRequest
 ): Promise<Response> {

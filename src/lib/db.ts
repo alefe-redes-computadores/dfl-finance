@@ -338,6 +338,7 @@ export interface LocalChatMessage {
   id: string
   user_id: string
   session_id: string
+  context?: 'dfl' | 'personal'
   role: 'user' | 'assistant'
   content: string
   type?: string
@@ -388,6 +389,19 @@ export interface LocalSyncQueue {
 // ============================================================
 // BANCO DE DADOS ATUALIZADO (v5)
 // ============================================================
+export interface SyncDispositionReceipt {
+  id: string
+  user_id: string
+  queue_id: string
+  table: LocalSyncQueue['table']
+  operation: LocalSyncQueue['operation']
+  record_id: string
+  decision: 'human_dismiss_invalid_conversational'
+  reason: string
+  original_snapshot: LocalSyncQueue
+  decided_at: string
+}
+
 class DFLDatabase extends Dexie {
   transactions!: Table<LocalTransaction, string>
   accounts!: Table<LocalAccount, string>
@@ -407,6 +421,7 @@ class DFLDatabase extends Dexie {
   chat_sessions!: Table<LocalChatSession, string>
   syncQueue!: Table<LocalSyncQueue, string>
   financialOutbox!: Table<FinancialOutbox, string>
+  syncDispositionLog!: Table<SyncDispositionReceipt, string>
 
   constructor() {
     super('DFLFinanceDB')
@@ -448,6 +463,9 @@ class DFLDatabase extends Dexie {
         'id, user_id, table, operation, record_id, created_at, [user_id+table], [user_id+created_at], [user_id+table+record_id]',
     })
     this.version(7).stores({ financialOutbox: 'user_id, id, created_at' })
+    // Authorized additive v8 store for native ACID syncQueue + disposition receipts (R15-F04).
+    // Preserves v6/v7 stores, indexes, and records untouched. Not synced remotely.
+    this.version(8).stores({ syncDispositionLog: 'id, user_id, queue_id, table, decided_at, [user_id+queue_id]' })
   }
 }
 
@@ -455,7 +473,7 @@ export const db = new DFLDatabase()
 
 // Capture the last observed server version before any local path changes it.
 // Hook metadata is unindexed: no Dexie schema migration or data rewrite.
-for (const table of db.tables.filter(table => table.name !== 'syncQueue' && table.name !== 'financialOutbox')) {
+for (const table of db.tables.filter(table => table.name !== 'syncQueue' && table.name !== 'financialOutbox' && table.name !== 'syncDispositionLog')) {
   table.hook('creating', (_key, row) => {
     if (row.sync_status === 'pending' && !row._sync_base) row._sync_base = { updated_at: null }
   })

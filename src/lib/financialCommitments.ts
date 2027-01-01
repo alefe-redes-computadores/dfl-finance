@@ -1,5 +1,7 @@
+import { isCardExpenseSettled } from '@/lib/cardSettlementState'
 import { resolveCardBillingCycle } from '@/lib/cardOperations'
 import { civilDate, civilISO, centsMoney } from '@/lib/financialForecast'
+import { classifyTemporalStatus, type TemporalObligationStatus } from '@/lib/financialMetrics'
 import type { BuildFinancialIntelligenceInput, IntelligenceTransactionLike } from '@/lib/financial-intelligence/types'
 
 export interface KnownCashCommitment {
@@ -10,6 +12,7 @@ export interface KnownCashCommitment {
   direction: 'income' | 'expense'
   economic: boolean
   overdue: boolean
+  temporalStatus?: TemporalObligationStatus
 }
 export type CommitmentSources = Pick<BuildFinancialIntelligenceInput,'creditCards'|'creditInvoices'|'debts'|'loans'|'financings'|'subscriptions'>
 export interface KnownCommitmentSet { entries: KnownCashCommitment[]; warnings: string[] }
@@ -25,7 +28,8 @@ export function resolveKnownCommitments(context:string, transactions:Intelligenc
     const date=civilDate(due)
     if(!date){if(amount>0)warnings.add('Há compromisso sem data válida; ele não entrou na linha do tempo.');return}
     if(amount<=0||seen.has(id))return
-    seen.add(id);entries.push({id,source,date,amount:centsMoney(amount),direction,economic,overdue:date<today})
+    const temporalStatus = classifyTemporalStatus({ dueDate: date, settled: false, pending: true, today })
+    seen.add(id);entries.push({id,source,date,amount:centsMoney(amount),direction,economic,overdue:temporalStatus==='overdue',temporalStatus})
   }
   for(const [txIndex,tx] of Array.from(scoped.entries())){
     if(tx.status!=='pending'||tx.type==='transfer'||tx.transfer_group_id||tx.goal_id||tx.credit_card_id)continue
@@ -59,27 +63,39 @@ export function resolveKnownCommitments(context:string, transactions:Intelligenc
 
   const cards=owned(sources.creditCards).filter(c=>!c.is_archived)
   const invoices=owned(sources.creditInvoices)
-  const cycles=new Map<string,{date:string;gross:number;unpaid:number;invoiceIds:Set<string>}>()
+  type CardBucket = {date:string;gross:number;unpaid:number}
+  const cycles=new Map<string,CardBucket>()
+  const linked=new Map<string,CardBucket>()
+  const cardsById=new Map(cards.map(c=>[c.id,c]))
+  const invoicesById=new Map(invoices.map(i=>[i.id,i]))
+  const seenPurchases=new Set<string>()
   for(const tx of scoped){
     if(!tx.credit_card_id||tx.transfer_group_id||!['expense','income'].includes(String(tx.type))||!['done','pending'].includes(String(tx.status)))continue
-    const card=cards.find(c=>c.id===tx.credit_card_id);if(!card||!civilDate(tx.date))continue
+    const card=cardsById.get(tx.credit_card_id);if(!card||!civilDate(tx.date))continue
+    if(tx.id&&seenPurchases.has(tx.id))continue
+    if(tx.id)seenPurchases.add(tx.id)
+    const invoice=tx.invoice_id?invoicesById.get(tx.invoice_id):undefined
+    const explicit=invoice&&invoice.credit_card_id===card.id
     const cycle=resolveCardBillingCycle(card,tx.date!)
-    const key=`${card.id}/${cycle.closingDate}`
-    const current=cycles.get(key)||{date:cycle.dueDate,gross:0,unpaid:0,invoiceIds:new Set<string>()}
+    // Explicit ownership wins over inferred billing cycle. Never put a purchase in both.
+    const buckets=explicit?linked:cycles
+    const key=explicit?String(invoice.id):`${card.id}/${cycle.closingDate}`
+    const current=buckets.get(key)||{date:explicit?(civilDate(invoice.due_date)||cycle.dueDate):cycle.dueDate,gross:0,unpaid:0}
     const amount=value(tx.amount)*(tx.type==='income'?-1:1)
     current.gross+=amount
-    if(tx.affects_balance!==true)current.unpaid+=amount
-    if(tx.invoice_id)current.invoiceIds.add(tx.invoice_id)
-    cycles.set(key,current)
+    if(!isCardExpenseSettled(tx))current.unpaid+=amount
+    buckets.set(key,current)
   }
   const consumed=new Set<string>()
   for(const invoice of invoices){
     const key=`${invoice.credit_card_id}/${civilDate(invoice.closing_date)}`
-    const cycle=cycles.get(key)||Array.from(cycles.values()).find(c=>!!invoice.id&&c.invoiceIds.has(invoice.id))
-    if(cycle){const exact=Array.from(cycles.entries()).find(([,c])=>c===cycle);if(exact)consumed.add(exact[0])}
+    const inferred=consumed.has(key)?undefined:cycles.get(key)
+    const explicit=linked.get(String(invoice.id))
+    if(inferred)consumed.add(key)
     if(invoice.status==='cancelled')continue
-    const outstanding=Math.max(0,Math.max(value(invoice.total_amount),cycle?.gross||0)-value(invoice.paid_amount))
-    add(`invoice:${invoice.id}`,'invoice',invoice.due_date||cycle?.date,outstanding,'expense',false)
+    const gross=(explicit?.gross||0)+(inferred?.gross||0)
+    const outstanding=Math.max(0,Math.max(value(invoice.total_amount),gross)-value(invoice.paid_amount))
+    add(`invoice:${invoice.id}`,'invoice',invoice.due_date||explicit?.date||inferred?.date,outstanding,'expense',false)
   }
   for(const [key,cycle] of Array.from(cycles))if(!consumed.has(key))add(`cycle:${key}`,'invoice',cycle.date,Math.max(0,cycle.unpaid),'expense',false)
   if(owned(sources.subscriptions).some(s=>s.status==='active'))warnings.add('Assinaturas sem vínculo explícito com lançamentos ficam como planejamento; não são somadas novamente ao caixa.')

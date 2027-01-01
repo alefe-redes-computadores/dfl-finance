@@ -2,6 +2,8 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useFinanceActionDock } from './FinanceActionDock'
 import { useRouter, usePathname } from 'next/navigation'
 import {
   Home,
@@ -17,19 +19,21 @@ import {
 } from 'lucide-react'
 import TransferModal from './TransferModal'
 import FAB from './FAB'
+import { useFinancialPrivacy } from './FinancialPrivacy'
 import FinanceVoiceOrb from './FinanceVoiceOrb'
 import { useHapticFeedback } from '@/hooks/useHapticFeedback'
 import { useBottomNavVisible } from '@/hooks/useBottomNavVisible'
 
 const tabs = [
   { href: '/home', icon: Home, label: 'Início' },
-  { href: '/transactions', icon: ArrowLeftRight, label: 'Transações' },
-  { href: '/analysis', icon: BarChart2, label: 'Análise' },
+  { href: '/transactions', icon: ArrowLeftRight, label: 'Extrato' },
+  { href: '/analysis', icon: BarChart2, label: 'Análises' },
   { href: '/more', icon: MoreHorizontal, label: 'Mais' },
 ]
 
 export default function BottomNav() {
   const pathname = usePathname() || ''
+  const dock = useFinanceActionDock(pathname)
   const router = useRouter()
   const { vibrate } = useHapticFeedback()
   const [isOpen, setIsOpen] = useState(false)
@@ -37,13 +41,17 @@ export default function BottomNav() {
   const [quickActionOpen, setQuickActionOpen] = useState(false)
   const [quickActionType, setQuickActionType] = useState<'expense' | 'income'>('expense')
 
-  const isHome = pathname === '/home'
+  const {hidden:privacyHidden} = useFinancialPrivacy()
+  const isHome = pathname === '/home' && !privacyHidden
 
   // V167: atalhos e FAB não persistem entre telas.
   useEffect(() => {
     setIsOpen(false)
     setQuickActionOpen(false)
   }, [pathname])
+  useEffect(() => {
+    if(privacyHidden){setIsOpen(false);setQuickActionOpen(false);setIsTransferModalOpen(false)}
+  }, [privacyHidden])
 
   // V184: Escape fecha atalhos sem navegar ou alterar lancamentos.
   useEffect(() => {
@@ -113,19 +121,19 @@ export default function BottomNav() {
     <>
       {isHome && (
         <>
-          {!isOpen && !quickActionOpen && (
+          {!isOpen && !quickActionOpen && dock && createPortal((
             <button
               type="button"
               onClick={toggleMenu}
               aria-label="Abrir atalhos da Home"
               aria-expanded={isOpen}
               aria-controls="dfl-home-quick-actions"
-              className="fixed bottom-[calc(92px+var(--safe-area-bottom))] left-4 z-[60] flex min-h-11 items-center gap-1.5 rounded-full border border-teal-600/20 bg-slate-900 px-3.5 text-[11px] font-semibold text-white shadow-lg shadow-slate-900/20 transition active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 motion-reduce:transition-none dark:border-slate-600 dark:bg-slate-700"
+              className="flex min-h-11 items-center gap-2 rounded-xl border border-black/5 bg-white px-3 text-xs font-semibold text-slate-700 transition active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 motion-reduce:transition-none dark:border-white/10 dark:bg-[#131C24] dark:text-slate-200"
             >
               <Zap size={15} aria-hidden="true" />
               Atalhos
             </button>
-          )}
+          ), dock)}
       <div
         className={`fixed inset-0 z-[50] bg-black/60 dark:bg-[#121414]/80 backdrop-blur-sm transition-opacity duration-300 ${
           isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
@@ -335,8 +343,8 @@ export default function BottomNav() {
                     size={20}
                     className={
                       active
-                        ? 'text-teal-700 dark:text-teal-400'
-                        : 'text-gray-400 dark:text-gray-500'
+                        ? 'text-emerald-700 dark:text-[#50C9A0]'
+                        : 'text-gray-400 dark:text-[#9DB4CA]/70'
                     }
                   />
                 </div>
@@ -344,8 +352,8 @@ export default function BottomNav() {
                 <span
                   className={
                     active
-                      ? 'text-[9.5px] font-semibold text-teal-700 dark:text-teal-400'
-                      : 'text-[9.5px] font-medium text-gray-400 dark:text-gray-500'
+                      ? 'text-[10px] font-semibold text-emerald-700 dark:text-[#50C9A0]'
+                      : 'text-[10px] font-medium text-gray-500 dark:text-[#9DB4CA]/80'
                   }
                 >
                   {tab.label}
@@ -354,13 +362,13 @@ export default function BottomNav() {
             )
           })}
 
-          <div className="pointer-events-none absolute left-1/2 top-0 z-[45] -translate-x-1/2 -translate-y-[38%]">
-            <div className="pointer-events-auto rounded-full border border-gray-200/70 bg-gray-50 p-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-[45] -translate-x-1/2 -translate-y-1/2">
+            <div className="pointer-events-auto rounded-full border border-black/5 bg-[#F7F6F2] p-1 shadow-sm dark:border-white/10 dark:bg-[#0E151B]">
               <button
                 type="button"
                 onClick={handleCentralAction}
-                className="relative flex h-[56px] w-[56px] items-center justify-center rounded-full bg-teal-700 text-white shadow-[0_7px_22px_rgba(15,118,110,0.30)] transition-all duration-200 active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 motion-reduce:transition-none dark:bg-teal-600"
-                aria-label="Nova transação completa"
+                className="relative flex h-[56px] w-[56px] items-center justify-center rounded-full bg-[#0F766E] text-white shadow-[0_7px_22px_rgba(15,118,110,0.28)] transition-all duration-200 active:scale-[0.92] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 motion-reduce:transition-none dark:bg-[#50C9A0] dark:text-[#0E151B]"
+                aria-label="Adicionar movimentação"
                 aria-expanded={false}
               >
                 <Plus size={27} />
@@ -379,7 +387,7 @@ export default function BottomNav() {
       )}
 
       <TransferModal
-        isOpen={isTransferModalOpen}
+        isOpen={isTransferModalOpen && !privacyHidden}
         onClose={() => setIsTransferModalOpen(false)}
         onComplete={() => {
           setIsTransferModalOpen(false)

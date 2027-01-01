@@ -1,10 +1,11 @@
 // src/app/(app)/tags/page.tsx
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import {
-  Search, Plus, X, RefreshCw, Trash2, Tag, Pencil, Save, Hash, ChevronLeft
+  Search, Plus, X, RefreshCw, Trash2, Tag, Pencil, Save, Hash
 } from "lucide-react"
 import { useToast } from "@/contexts/ToastContext"
 import { useHapticFeedback } from "@/hooks/useHapticFeedback"
@@ -176,51 +177,42 @@ export default function TagsPage() {
   }, [tags, search])
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#f8f9fa] dark:bg-slate-900 transition-colors duration-300">
+    <div className="flex flex-col h-[100dvh] bg-[#F7F6F2] dark:bg-slate-900 transition-colors duration-300">
       {loading && (
         <div className="fixed top-20 right-4 z-50">
           <div className="w-3 h-3 bg-teal-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(20,184,166,0.8)]" />
         </div>
       )}
 
-      {/* HEADER UNIFICADO */}
-      <div className="sticky top-0 z-30 bg-[#f8f9fa]/92 dark:bg-slate-900/92 backdrop-blur-xl px-4 pt-4 pb-3 border-b border-gray-200/60 dark:border-slate-800">
-        <div className="rounded-[24px] border border-gray-200/70 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 shadow-sm px-4 py-4">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <button
-                onClick={() => { vibrate([5]); router.push('/more'); }}
-                className="h-10 w-10 rounded-[16px] border border-gray-200/70 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 flex items-center justify-center text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700/50 transition-colors active:scale-[0.98] shrink-0"
-              >
-                <ChevronLeft size={20} />
-              </button>
+      <PageHeader
+        variant="internal"
+        title="Tags"
+        subtitle={`${tags.length} tag${tags.length === 1 ? '' : 's'} para organizar transações`}
+        onBack={() => { vibrate([5]); router.push('/more') }}
+        certimHref="/search"
+        rightSlot={
+          <>
+            <button
+              type="button"
+              aria-label="Buscar tag"
+              onClick={() => { vibrate([5]); setShowSearch(!showSearch) }}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-[0.98] dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+            >
+              {showSearch ? <X size={18} /> : <Search size={18} />}
+            </button>
+            <button
+              type="button"
+              aria-label="Nova tag"
+              onClick={handleNew}
+              className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0F766E] text-white transition active:scale-[0.98] dark:bg-[#50C9A0] dark:text-[#0E151B]"
+            >
+              <Plus size={19} />
+            </button>
+          </>
+        }
+      />
 
-              <div className="min-w-0">
-                <h1 className="text-[24px] font-semibold text-gray-900 dark:text-gray-100 tracking-tight">
-                  Tags
-                </h1>
-                <p className="text-[12px] text-gray-400 dark:text-gray-500 mt-0.5">
-                  {tags.length} tag{tags.length === 1 ? '' : 's'} para organizar transações
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => { vibrate([5]); setShowSearch(!showSearch); }}
-                className="h-11 w-11 rounded-[18px] border border-gray-200/70 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-900/40 flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors active:scale-[0.98]"
-              >
-                {showSearch ? <X size={18} /> : <Search size={18} />}
-              </button>
-
-              <button
-                onClick={handleNew}
-                className="h-11 w-11 rounded-[18px] bg-teal-600 hover:bg-teal-700 text-white flex items-center justify-center shadow-lg shadow-teal-600/20 transition-all active:scale-[0.98]"
-              >
-                <Plus size={20} />
-              </button>
-            </div>
-          </div>
+      <div className="px-4 pt-3">
 
           {showSearch && (
             <div className="animate-in slide-in-from-top-2 duration-200">
@@ -246,7 +238,6 @@ export default function TagsPage() {
             </div>
           )}
         </div>
-      </div>
 
       <div className="flex-1 overflow-y-auto px-4 pt-3 pb-28 custom-scrollbar">
         {loading ? (
@@ -404,7 +395,7 @@ export default function TagsPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-1.5 bg-gray-200 dark:bg-slate-700 rounded-full mx-auto mb-6" />
-            <h3 className="text-[20px] font-black text-gray-800 dark:text-gray-100 mb-2 text-center">
+            <h3 className="text-[20px] font-bold text-gray-800 dark:text-gray-100 mb-2 text-center">
               Excluir Tag
             </h3>
             <p className="text-[14px] text-gray-500 dark:text-gray-400 mb-8 text-center px-4 font-medium">

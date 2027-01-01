@@ -5,20 +5,30 @@ import { db } from './db'
 type TableName = 'transactions' | 'accounts' | 'categories' | 'debts' | 'loans' | 'financings' | 'subscriptions' | 'tags' | 'contacts' | 'budgets' | 'goals' | 'credit_cards' | 'credit_invoices' | 'notifications' | 'chat_history' | 'chat_sessions'
 
 /**
- * 🔥 VALIDA SE O REGISTRO EXISTE
+ * VALIDA SE O REGISTRO EXISTE.
+ * Falha fechado em erro de leitura (propaga erro) para que uma falha
+ * transitória de banco nunca seja interpretada como ausência segura.
  */
 export async function recordExists(table: TableName, id: string): Promise<boolean> {
+  const record = await db.table(table).get(id)
+  return !!record
+}
+
+/**
+ * Consulta segura de existência sem lançar exceção:
+ * retorna `null` quando não foi possível verificar.
+ */
+export async function checkRecordExistsSafe(table: TableName, id: string): Promise<boolean | null> {
   try {
-    const record = await db.table(table).get(id)
-    return !!record
+    return await recordExists(table, id)
   } catch (error) {
     console.error(`Erro ao verificar existência em ${table}:`, error)
-    return false
+    return null
   }
 }
 
 /**
- * 🔥 VALIDA SE O ID É VÁLIDO (UUID ou string com tamanho mínimo)
+ * VALIDA SE O ID É VÁLIDO (UUID ou string com tamanho mínimo)
  */
 export function isValidId(id: string | undefined | null): boolean {
   if (!id) return false
@@ -28,7 +38,9 @@ export function isValidId(id: string | undefined | null): boolean {
 }
 
 /**
- * 🔥 VALIDA SE O REGISTRO TEM DEPENDÊNCIAS
+ * VALIDA SE O REGISTRO TEM DEPENDÊNCIAS.
+ * Política de segurança (FIN-C149): falha fechado (`true`) em qualquer
+ * erro de leitura para impedir exclusão quando vínculos são desconhecidos.
  */
 export async function hasDependencies(table: TableName, id: string): Promise<boolean> {
   try {
@@ -43,8 +55,8 @@ export async function hasDependencies(table: TableName, id: string): Promise<boo
     }
     return false
   } catch (error) {
-    console.error(`Erro ao verificar dependências em ${table}:`, error)
-    return false
+    console.error(`Erro ao verificar dependências em ${table} (falhando fechado):`, error)
+    return true
   }
 }
 

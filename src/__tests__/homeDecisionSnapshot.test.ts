@@ -15,7 +15,7 @@ describe('R453 Home decisional: read-only, confidence and last visit', () => {
     const first = createHomeVisitSignature(base)
     expect(describeHomeChanges(null, first)).toMatch(/Primeira visita/)
     expect(describeHomeChanges(first, first)).toMatch(/Nenhuma alteração/)
-    expect(describeHomeChanges(first, createHomeVisitSignature([{ ...base[0], amount: 12 }]))).toMatch(/alterados/)
+    expect(describeHomeChanges(first, createHomeVisitSignature([{ ...base[0], amount: 12 }]))).toMatch(/alterado/)
     const more = createHomeVisitSignature([...base, { id: 'b' }])
     expect(describeHomeChanges(first, more)).toMatch(/a mais/)
     expect(describeHomeChanges(more, first)).toMatch(/a menos/)
@@ -42,4 +42,21 @@ describe('R453 Home decisional: read-only, confidence and last visit', () => {
     }
     expect(homeTrustSignal(verified).tone).toBe('safe')
   })
+})
+
+it('R17 summaries identify concurrent creation, edition and settlement without exposing amounts', () => {
+  const before = [{id:'a',status:'pending',amount:10},{id:'b',status:'done',amount:99}]
+  const after = [{...before[0],status:'done'},{...before[1],amount:9},{id:'c',amount:100}]
+  const summary = describeHomeChanges(createHomeVisitSignature(before),createHomeVisitSignature(after))
+  expect(summary).toContain('1 baixa')
+  expect(summary).toContain('1 lançamento alterado')
+  expect(summary).toContain('1 lançamento a mais')
+})
+
+it('counts a card settlement through its invoice once even while the purchase row remains pending',()=>{
+  const pending={id:'card-payment',type:'expense',status:'pending',credit_card_id:'card',invoice_id:'invoice'}
+  const before=createHomeVisitSignature([pending])
+  const paid=createHomeVisitSignature([{...pending,settledByInvoice:true}])
+  expect(describeHomeChanges(before,paid)).toBe('1 baixa.')
+  expect(describeHomeChanges(paid,paid)).toMatch(/Nenhuma alteração/)
 })

@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, Building2, Store, Layers3, Plus,
+  Building2, Store, Layers3, Plus,
   RefreshCw, ShieldCheck, Save,
   ImageIcon, BarChart3, Calculator, BookOpen, FlaskConical, ChevronRight, Pencil, X, Landmark, BellRing
 } from 'lucide-react'
+import PageHeader from '@/components/PageHeader'
+import CertimContextualCard from '@/components/CertimContextualCard'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { useToast } from '@/contexts/ToastContext'
@@ -41,13 +43,13 @@ type CommercialPlatform = {
 }
 
 const inputClass =
-  'w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white'
+  'w-full rounded-2xl border border-black/[0.08] bg-[#F7F6F2] px-4 py-3 text-sm text-slate-900 outline-none focus:border-emerald-500/60 dark:border-white/[0.08] dark:bg-[#0E151B]/70 dark:text-[#F3F5F7]'
 
 const buttonClass =
   'flex w-full items-center justify-center gap-2 rounded-2xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white transition active:scale-[.98] disabled:opacity-50'
 
 const panelClass =
-  'space-y-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900'
+  'space-y-4 rounded-3xl border border-black/[0.06] bg-white p-4 shadow-sm dark:border-white/[0.07] dark:bg-[#131C24]'
 
 function getAcronym(name: string): string {
   const normalized = name.trim().toLocaleLowerCase('pt-BR')
@@ -83,7 +85,7 @@ function StoreIdentity({ store }: { store: CommercialStore }) {
   const [failed, setFailed] = useState(false)
 
   return (
-    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-teal-500/10 text-xs font-black text-teal-600 dark:text-teal-300">
+    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-teal-500/10 text-xs font-bold text-teal-600 dark:text-teal-300">
       {store.logo_url && validLogo(store.logo_url) && !failed ? (
                 <img
           src={store.logo_url}
@@ -445,34 +447,54 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl space-y-5 px-4 pb-28 pt-5 text-slate-900 dark:text-slate-100">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Voltar"
-          onClick={() => router.push('/more')}
-          className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"
-        >
-          <ArrowLeft size={20} />
-        </button>
+      <PageHeader
+        variant="internal"
+        title="Gestão comercial"
+        subtitle="Organizações, lojas e taxas"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        rightSlot={
+          <button
+            type="button"
+            aria-label="Atualizar"
+            onClick={() => void refresh()}
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-slate-600 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-slate-300"
+          >
+            <RefreshCw size={18} />
+          </button>
+        }
+      />
 
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold">Gestão comercial</h1>
-          <p className="text-xs text-slate-500">
-            Organizações, lojas e plataformas
-          </p>
-        </div>
+      <CertimContextualCard
+        form={loadError ? 'priority' : !loading && stores.length === 0 ? 'contextual' : 'silent'}
+        title={loadError ? 'Não foi possível carregar os dados comerciais' : 'Nenhuma loja cadastrada ainda'}
+        evidence={loadError ? 'A edição foi protegida até a leitura ser restabelecida. Tente atualizar.' : 'Cadastre sua empresa e loja para organizar canais, operação e obrigações MEI.'}
+        actionLabel={loadError ? 'Tentar novamente' : undefined}
+        onAction={loadError ? () => void refresh() : undefined}
+      />
 
-        <button
-          type="button"
-          aria-label="Atualizar"
-          onClick={() => void refresh()}
-          className="rounded-2xl bg-slate-100 p-3 dark:bg-slate-800"
-        >
-          <RefreshCw size={19} />
-        </button>
-      </header>
+      {/* AV05: Síntese real da estrutura comercial antes da grade de ferramentas */}
+      <section aria-label="Resumo da estrutura comercial" className="grid grid-cols-3 gap-2.5">
+        {[
+          { label: 'Organizações', value: hasSnapshot && !loadError ? String(organizations.length) : '—' },
+          { label: 'Lojas ativas', value: hasSnapshot && !loadError ? String(stores.filter(s => s.active).length) : '—' },
+          { label: 'Plataformas', value: hasSnapshot && !loadError ? String(platforms.length) : '—' },
+        ].map(stat => (
+          <div
+            key={stat.label}
+            className="rounded-[20px] border border-black/[0.06] bg-white px-3 py-3 text-center shadow-sm dark:border-white/[0.07] dark:bg-[#131C24]"
+          >
+            <p className="text-[20px] font-semibold tabular-nums leading-tight text-slate-900 dark:text-[#F3F5F7]">
+              {stat.value}
+            </p>
+            <p className="mt-0.5 truncate text-[10px] font-medium text-slate-500 dark:text-[#9DB4CA]">
+              {stat.label}
+            </p>
+          </div>
+        ))}
+      </section>
 
-      <section aria-label="Ferramentas comerciais" className="grid grid-cols-2 gap-2.5">
+      <section aria-label="Ferramentas comerciais" className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {[
           { label: 'Central 360', hint: 'Indicadores e filtros', href: '/commercial/overview', icon: BarChart3 },
           { label: 'Simular repasses', hint: 'Taxas e cenários', href: '/commercial/simulation', icon: Calculator },
@@ -482,15 +504,15 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
           { label: 'Lembretes', hint: 'Financeiros e fiscais', href: '/notification-center', icon: BellRing },
         ].map(item => (
           <button key={item.href} type="button" onClick={() => { haptic.light(); router.push(item.href) }}
-            className="group min-h-28 rounded-[22px] border border-teal-500/15 bg-white p-3.5 text-left shadow-sm transition active:scale-[0.98] dark:border-slate-700 dark:bg-slate-800/90">
+            className="group min-h-28 rounded-[22px] border border-black/[0.06] bg-white p-3.5 text-left shadow-sm transition active:scale-[0.98] dark:border-white/[0.07] dark:bg-[#131C24]">
             <div className="mb-2.5 flex items-center justify-between">
-              <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-teal-500/10 text-teal-600 dark:text-teal-400">
+              <span className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-emerald-500/10 text-emerald-700 dark:bg-[#50C9A0]/[0.12] dark:text-[#50C9A0]">
                 <item.icon size={18} aria-hidden="true" />
               </span>
               <ChevronRight size={15} className="text-slate-400 transition-transform group-hover:translate-x-0.5" />
             </div>
-            <span className="block text-[12px] font-bold text-slate-900 dark:text-white">{item.label}</span>
-            <span className="mt-0.5 block text-[10px] leading-4 text-slate-500 dark:text-slate-400">{item.hint}</span>
+            <span className="block text-[12px] font-semibold text-slate-900 dark:text-[#F3F5F7]">{item.label}</span>
+            <span className="mt-0.5 block text-[10px] leading-4 text-slate-500 dark:text-[#9DB4CA]">{item.hint}</span>
           </button>
         ))}
       </section>
@@ -790,7 +812,7 @@ function CommercialPageContent({ auth }: { auth: ReturnType<typeof useAuth> }) {
           {platforms.map(platform => (
             <article key={platform.id} className="space-y-2 rounded-[20px] border border-slate-200/70 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-950">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/10 font-black text-teal-600 dark:text-teal-400">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/10 font-bold text-teal-600 dark:text-teal-400">
                   {platform.provider_key === 'ifood' ? 'iF' : platform.provider_key === '99food' ? '99' : <Layers3 size={18} />}
                 </div>
                 <div className="min-w-0 flex-1">

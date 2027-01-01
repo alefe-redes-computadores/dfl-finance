@@ -2,7 +2,7 @@ import {act,render,screen} from '@testing-library/react'
 import {ToastProvider,useToast} from '@/contexts/ToastContext'
 let mockOwner='a'
 jest.mock('@/lib/hooks/useAuth',()=>({useAuth:()=>({user:{id:mockOwner}})}))
-jest.mock('@/components/Toast',()=>function MockToast(props:any){return <div>{props.message}</div>})
+jest.mock('@/components/Toast',()=>function MockToast(props:any){return jest.requireActual('react').createElement('div',null,props.message)})
 let emit:ReturnType<typeof useToast>['showToast']
 function Probe(){emit=useToast().showToast;return null}
 test('toasts and late callbacks cannot leak across account switches, including return to same account',()=>{

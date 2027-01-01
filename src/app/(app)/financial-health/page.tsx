@@ -1,9 +1,10 @@
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, ArrowRight, Activity, ShieldCheck,
+  ArrowRight, Activity, ShieldCheck,
   AlertCircle, CheckCircle2, CircleHelp,
   ClipboardCheck, CalendarDays
 } from 'lucide-react'
@@ -79,26 +80,15 @@ export default function FinancialHealthPage() {
   ).length
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-slate-50 px-4 pb-32 pt-4 dark:bg-slate-950">
-      <header className="flex items-center gap-3">
-        <button
-          type="button"
-          aria-label="Voltar"
-          onClick={() => router.push('/more')}
-          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-700 dark:bg-slate-900 dark:text-white"
-        >
-          <ArrowLeft size={19}/>
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
-            Inteligência financeira · V176
-          </p>
-          <h1 className="text-[19px] font-black text-slate-950 dark:text-white">
-            Saúde Financeira
-          </h1>
-        </div>
-        <Activity className="text-teal-600" size={22}/>
-      </header>
+    <main className="mx-auto min-h-screen max-w-2xl space-y-4 bg-[#F7F6F2] px-4 pb-32 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Saúde financeira"
+        subtitle="Leitura clara da sua situação atual"
+        onBack={() => router.push('/more')}
+        certimHref="/search"
+        className="-mx-4"
+      />
 
       <ContextToggle/>
 
@@ -185,7 +175,7 @@ export default function FinancialHealthPage() {
                       <h3 className="mt-0.5 text-[13px] font-bold text-slate-900 dark:text-white">
                         {signal.title}
                       </h3>
-                      <p className="mt-1 break-words text-[21px] font-black tabular-nums text-slate-900 dark:text-white">
+                      <p className="mt-1 break-words text-[21px] font-bold tabular-nums text-slate-900 dark:text-white">
                         {signal.value}
                       </p>
                       <p className="mt-2 text-[11px] leading-5 text-slate-600 dark:text-slate-300">

@@ -3,6 +3,7 @@
 
 import { useState, Suspense, useMemo, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+import PageHeader from '@/components/PageHeader'
 import { createPortal } from "react-dom"
 import {
   ArrowLeft,
@@ -104,7 +105,7 @@ function SectionCard({
 }) {
   return (
     <section
-      className={`bg-white/92 dark:bg-slate-800/92 border border-gray-100/80 dark:border-slate-700/70 rounded-[28px] p-4 ${className}`}
+      className={`bg-white/95 dark:bg-slate-800/92 border border-gray-100/80 dark:border-slate-700/70 rounded-[28px] p-4 ${className}`}
     >
       {children}
     </section>
@@ -126,7 +127,7 @@ function StatMiniCard({
         {icon}
         <span className="text-[11px] font-semibold">{label}</span>
       </div>
-      <div className="text-gray-800 dark:text-gray-100 font-black">
+      <div className="text-gray-800 dark:text-gray-100 font-bold">
         {value}
       </div>
     </div>
@@ -149,41 +150,34 @@ function FinancingHeader({
   getStatusBadge: (status: string) => React.ReactNode
 }) {
   return (
-    <div className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-b border-gray-100 dark:border-slate-800 shadow-sm px-4 pt-6 pb-4">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+    <PageHeader
+      variant="internal"
+      title={title}
+      subtitle="Detalhes do financiamento"
+      onBack={onBack}
+      rightSlot={
+        <div className="flex items-center gap-1.5 shrink-0">
+          {getStatusBadge(status)}
           <button
-            onClick={onBack}
-            className="p-2 -ml-2 rounded-full text-gray-800 dark:text-gray-200 active:scale-95 transition-transform shrink-0"
-          >
-            <ArrowLeft size={24} />
-          </button>
-
-          <div className="min-w-0">
-            <h1 className="text-[18px] font-bold text-gray-800 dark:text-gray-100 truncate">
-              {title}
-            </h1>
-            <div className="mt-1">{getStatusBadge(status)}</div>
-          </div>
-        </div>
-
-        <div className="flex gap-1 shrink-0">
-          <button
+            type="button"
             onClick={onEdit}
-            className="p-2.5 rounded-full bg-gray-50 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-900/30 text-teal-700 dark:text-teal-400 active:scale-95 transition-all"
+            aria-label="Editar financiamento"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] border border-black/5 bg-white text-teal-700 transition active:scale-95 dark:border-white/10 dark:bg-[#131C24] dark:text-teal-400"
           >
             <Pencil size={18} />
           </button>
 
           <button
+            type="button"
             onClick={onDelete}
-            className="p-2.5 rounded-full bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 text-red-500 active:scale-95 transition-all"
+            aria-label="Excluir financiamento"
+            className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-red-50 text-red-500 transition active:scale-95 dark:bg-red-500/10"
           >
             <Trash2 size={18} />
           </button>
         </div>
-      </div>
-    </div>
+      }
+    />
   )
 }
 
@@ -207,7 +201,7 @@ function FinancingHeroCard({
           <p className="text-[12px] font-semibold text-teal-50/90">
             Valor restante
           </p>
-          <p className="text-[36px] font-black tracking-tight leading-none mt-1">
+          <p className="text-[36px] font-bold tracking-tight leading-none mt-1">
             {formatCurrency(Math.max(0, remaining))}
           </p>
         </div>
@@ -299,7 +293,7 @@ function InstallmentItem({
 
         <div className="flex flex-col items-end gap-1.5 shrink-0">
           <span
-            className={`font-black text-[14px] ${
+            className={`font-bold text-[14px] ${
               isPaid
                 ? "text-teal-700 dark:text-teal-300"
                 : "text-gray-700 dark:text-gray-200"
@@ -516,7 +510,7 @@ function FinancingDetailContent() {
           >
             <ArrowLeft size={20} />
           </button>
-          <h1 className="text-lg font-black mt-4 text-gray-900 dark:text-gray-100">
+          <h1 className="text-lg font-bold mt-4 text-gray-900 dark:text-gray-100">
             Financiamento não encontrado
           </h1>
         </div>

@@ -44,7 +44,7 @@ export function ConciSummary({
       </div>
 
       <div>
-        <h2 className="text-[22px] font-black text-gray-900 dark:text-white tracking-tight mb-1">
+        <h2 className="text-[22px] font-bold text-gray-900 dark:text-white tracking-tight mb-1">
           Revisão concluída
         </h2>
         <p className="text-gray-500 dark:text-gray-400 text-[14px] font-medium">
@@ -54,15 +54,15 @@ export function ConciSummary({
 
       <div className="grid grid-cols-3 gap-3 py-2">
         <div className="bg-gray-50 dark:bg-slate-700/40 border border-gray-100 dark:border-slate-700/50 rounded-[20px] p-4 flex flex-col items-center justify-center transition-transform hover:scale-105">
-          <p className="text-[24px] font-black text-gray-900 dark:text-white">{total}</p>
+          <p className="text-[24px] font-bold text-gray-900 dark:text-white">{total}</p>
           <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest mt-1">Total</p>
         </div>
         <div className="bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 rounded-[20px] p-4 flex flex-col items-center justify-center transition-transform hover:scale-105">
-          <p className="text-[24px] font-black text-emerald-600 dark:text-emerald-400">{approved}</p>
+          <p className="text-[24px] font-bold text-emerald-600 dark:text-emerald-400">{approved}</p>
           <p className="text-[11px] font-bold text-emerald-600/70 dark:text-emerald-400/70 uppercase tracking-widest mt-1">Conciliadas</p>
         </div>
         <div className="bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/20 rounded-[20px] p-4 flex flex-col items-center justify-center transition-transform hover:scale-105">
-          <p className="text-[24px] font-black text-red-500">{rejected}</p>
+          <p className="text-[24px] font-bold text-red-500">{rejected}</p>
           <p className="text-[11px] font-bold text-red-500/70 dark:text-red-400/70 uppercase tracking-widest mt-1">Adiadas</p>
         </div>
       </div>

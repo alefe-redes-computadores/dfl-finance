@@ -164,7 +164,7 @@ export default function WeekdayExpenses({
                     <span className="text-[12px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       {day.name}
                     </span>
-                    <span className="font-black text-[14px] text-gray-800 dark:text-gray-200">
+                    <span className="font-bold text-[14px] text-gray-800 dark:text-gray-200">
                       R$ {day.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       {day.count > 0 && (
                         <span className="text-[11px] font-bold text-gray-400 ml-1">

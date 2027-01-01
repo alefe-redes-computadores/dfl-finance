@@ -13,6 +13,12 @@ interface MoneyInputProps {
   allowNegative?: boolean
   ariaLabel?: string
   selectOnFocus?: boolean
+  id?: string
+  required?: boolean
+  invalid?: boolean
+  error?: string
+  describedBy?: string
+  shake?: boolean
 }
 
 function formatMoney(value: number) {
@@ -32,8 +38,17 @@ export default function MoneyInput({
   allowNegative = false,
   ariaLabel = 'Valor em reais',
   selectOnFocus = false,
+  id,
+  required = false,
+  invalid = false,
+  error,
+  describedBy,
+  shake = false,
 }: MoneyInputProps) {
   const [displayValue, setDisplayValue] = useState(formatMoney(value))
+  const isInvalid = Boolean(invalid || error)
+  const errorId = id && error ? `${id}-error` : undefined
+  const ariaDescribedBy = [describedBy, errorId].filter(Boolean).join(' ') || undefined
 
   useEffect(() => {
     const safeValue = Number.isFinite(value) ? value : 0
@@ -84,23 +99,36 @@ export default function MoneyInput({
   )
 
   return (
-    <input
-      type="text"
-      inputMode={allowNegative ? 'text' : 'numeric'}
-      enterKeyHint="done"
-      autoComplete="off"
-      spellCheck={false}
-      value={displayValue}
-      onChange={handleChange}
-      data-premium-input="true"
-      className={`border-0 outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ${className}`}
-      placeholder={placeholder}
-      disabled={disabled}
-      autoFocus={autoFocus}
-      aria-label={ariaLabel}
-      onFocus={(event) => {
-        if (selectOnFocus) event.currentTarget.select()
-      }}
-    />
+    <>
+      <input
+        id={id}
+        type="text"
+        inputMode={allowNegative ? 'text' : 'numeric'}
+        enterKeyHint="done"
+        autoComplete="off"
+        spellCheck={false}
+        value={displayValue}
+        onChange={handleChange}
+        data-premium-input="true"
+        data-invalid={isInvalid ? 'true' : undefined}
+        className={`border-0 outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ${shake ? 'dfl-field-shake' : ''} ${className}`}
+        placeholder={placeholder}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        required={required}
+        aria-required={required || undefined}
+        aria-invalid={isInvalid || undefined}
+        aria-describedby={ariaDescribedBy}
+        aria-label={ariaLabel}
+        onFocus={(event) => {
+          if (selectOnFocus) event.currentTarget.select()
+        }}
+      />
+      {error && (
+        <p id={errorId} role="alert" className="app-field-error">
+          {error}
+        </p>
+      )}
+    </>
   )
 }

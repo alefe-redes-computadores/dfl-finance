@@ -1,5 +1,6 @@
 // src/app/(app)/import-csv/page.tsx
 'use client'
+import PageHeader from '@/components/PageHeader'
 
 import SelectField from '@/components/SelectField'
 
@@ -8,7 +9,6 @@ import { useRouter } from 'next/navigation'
 import {
   AlertTriangle,
   Check,
-  ChevronLeft,
   Download,
   FileText,
   Loader2,
@@ -435,38 +435,21 @@ export default function ImportCSVPage() {
   }
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-[#f8f9fa] pb-28 font-sans transition-colors duration-300 dark:bg-slate-900">
-      <div className="sticky top-0 z-40 border-b border-gray-200/60 bg-[#f8f9fa]/92 px-4 pb-3 pt-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/92">
-        <div className="rounded-[24px] border border-gray-200/70 bg-white/90 px-4 py-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/90">
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => router.back()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] border border-gray-200/70 bg-gray-50 text-gray-500 transition-colors active:scale-[0.98] dark:border-slate-700 dark:bg-slate-900/40 dark:text-gray-300"
-              >
-                <ChevronLeft size={20} />
-              </button>
-
-              <div className="min-w-0">
-                <h1 className="text-[24px] font-semibold tracking-tight text-gray-900 dark:text-gray-100">
-                  Importar CSV
-                </h1>
-                <p className="mt-0.5 text-[12px] text-gray-400 dark:text-gray-500">
-                  Adicione receitas e despesas em lote
-                </p>
-              </div>
-            </div>
-
-            <div
-              className={`shrink-0 rounded-[16px] px-3 py-2 text-[11px] font-semibold ${getStatusColor(status)}`}
-            >
-              {getStatusLabel(status)}
-            </div>
+    <div className="mx-auto min-h-screen max-w-md bg-[#F7F6F2] pb-28 font-sans transition-colors duration-200 dark:bg-[#0E151B]">
+      <PageHeader
+        variant="internal"
+        title="Importar CSV"
+        subtitle="Adicione receitas e despesas em lote"
+        onBack={() => router.back()}
+        certimHref="/search"
+        rightSlot={
+          <div className={`shrink-0 rounded-[14px] px-3 py-2 text-[11px] font-semibold ${getStatusColor(status)}`}>
+            {getStatusLabel(status)}
           </div>
-
-          <ContextToggle />
-        </div>
+        }
+      />
+      <div className="px-4 pt-3">
+        <ContextToggle />
       </div>
 
       <div className="space-y-4 px-4 pt-3">

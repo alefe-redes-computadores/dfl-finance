@@ -26,7 +26,7 @@ const net = read(paths[4])
 const insight = read(paths[5])
 
 ok('Mais: no nested viewport or duplicate bottom nav padding',
-  more.includes('min-h-0 bg-[#f8f9fa]') && !more.includes('min-h-screen bg-[#f8f9fa] dark:bg-slate-900 pb-28'))
+  more.includes('min-h-0 bg-[#F7F6F2]') && !more.includes('min-h-screen bg-[#F7F6F2] dark:bg-slate-900 pb-28'))
 ok('Mais: profile, contexts and four groups preserved',
   more.includes('setShowProfileModal(true)') && more.includes('Pessoal + Empresa') &&
   (more.match(/<details open=\{moreGroups\./g) || []).length === 4)

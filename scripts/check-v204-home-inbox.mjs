@@ -55,7 +55,8 @@ check('Matriz de mil cenarios sem duplicacao',()=>{
   }
 })
 check('Home integra politica unica',()=>{
-  assert.ok(home.includes('homeInboxSummary(pendings.actionableCount, pendings.reviewCount)'))
+  const compact=home.replace(/\s+/g,' ')
+  assert.ok(compact.includes("homeInboxSummary( pendings.actionableCount, pendings.reviewCount, typeof pendingCount === 'number' ? pendingCount : 0, { overdueCount: canonicalOverdueCount"))
   assert.ok(home.includes('aria-label={inboxSummary.accessible}'))
   assert.ok(home.includes('{inboxSummary.title}'))
   assert.ok(home.includes('{inboxSummary.detail}'))
