@@ -152,8 +152,9 @@ test('InfinitePay precision suppresses fuzzy alternatives; money has no substrin
   expect(money.filter(row => row.kind === 'transaction').map(row => row.title)).toEqual(['Venda exata'])
 })
 test('date search uses ledger dates, not account modification timestamps, and groups transfers once', async () => {
-  await start(); await db.transactions.add(tx({ date: '2025-10-09' }))
-  const results = await searchFinancialData(uid, 'dfl', '2026 completo')
+  const currentYear = new Date().getFullYear()
+  await start(); await db.transactions.add(tx({ date: `${currentYear - 1}-10-09` }))
+  const results = await searchFinancialData(uid, 'dfl', `${currentYear} completo`)
   expect(results).toHaveLength(1); expect(results[0].transactionType).toBe('transfer')
   expect(results[0].title).toBe('Transferência')
 })
