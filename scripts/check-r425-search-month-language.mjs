@@ -11,10 +11,11 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES5, module: ts.ModuleKind.CommonJS }
 })
 const user = '12345678-1234-1234-1234-123456789abc'
+const currentYear = new Date().getFullYear()
 const dataset = {
   transactions: [
-    { id: 't-1', user_id: user, context: 'dfl', type: 'expense', date: '2026-11-02', amount: 48, description: 'Gasolina', account_id: 'a-1' },
-    { id: 't-2', user_id: user, context: 'personal', type: 'expense', date: '2026-11-02', amount: 72, description: 'Mercado', account_id: 'a-2' }
+    { id: 't-1', user_id: user, context: 'dfl', type: 'expense', date: `${currentYear}-11-02`, amount: 48, description: 'Gasolina', account_id: 'a-1' },
+    { id: 't-2', user_id: user, context: 'personal', type: 'expense', date: `${currentYear}-11-02`, amount: 72, description: 'Mercado', account_id: 'a-2' }
   ],
   accounts: [
     { id: 'a-1', user_id: user, context: 'dfl', name: 'Nubank' },

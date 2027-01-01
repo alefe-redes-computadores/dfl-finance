@@ -17,19 +17,20 @@ ok('R435: busca por tipo explicitamente separada da guarda vazia',text.includes(
 const uid='11111111-2222-4333-8444-555555555555'
 const dfl={user_id:uid,context:'dfl'}
 const pf={user_id:uid,context:'personal'}
+const currentYear = new Date().getFullYear()
 const data={
   transactions:[
-    {...dfl,id:'tx1',description:'Abastecimento',type:'expense',status:'done',date:'2026-11-03',amount:124,category_id:'cat1',account_id:'a1',tag_ids:['tag1'],receipt_url:'storage/receipt1'},
-    {...dfl,id:'tx2',description:'Pagamento cartão',type:'expense',status:'done',date:'2026-11-03',amount:200,account_id:'a1',invoice_id:'inv1'},
-    {...pf,id:'tx-private',description:'Abastecimento',type:'expense',date:'2026-11-03',amount:9999},
+    {...dfl,id:'tx1',description:'Abastecimento',type:'expense',status:'done',date:`${currentYear}-11-03`,amount:124,category_id:'cat1',account_id:'a1',tag_ids:['tag1'],receipt_url:'storage/receipt1'},
+    {...dfl,id:'tx2',description:'Pagamento cartão',type:'expense',status:'done',date:`${currentYear}-11-03`,amount:200,account_id:'a1',invoice_id:'inv1'},
+    {...pf,id:'tx-private',description:'Abastecimento',type:'expense',date:`${currentYear}-11-03`,amount:9999},
   ],
   accounts:[{...dfl,id:'a1',name:'Nubank',bank:'Nu Pagamentos',balance:500},{...pf,id:'apf',name:'Inter',balance:9999}],
   credit_cards:[{...dfl,id:'card1',name:'Nubank Platinum',institution:'Nubank',last_four:'1234'},{...pf,id:'cpf',name:'Inter'}],
   debts:[{...dfl,id:'debt1',person_name:'Maria',description:'Serviço',total_amount:350,status:'pending'}],
   loans:[{...dfl,id:'loan1',description:'Empréstimo Pedro',lender:'Banco Alpha',amount:1000}],
-  financings:[{...dfl,id:'fin1',name:'Moto',asset:'XRE 300',bank:'Itaú',total_amount:30000,next_due_date:'2026-11-15'}],
-  subscriptions:[{...dfl,id:'sub1',name:'Netflix',amount:35,next_due_date:'2026-11-10'}],
-  goals:[{...dfl,id:'goal1',name:'Viagem',description:'Férias',target_amount:5000,deadline:'2026-11-25'}, {...dfl,id:'goal2',name:'Janeiro',description:'Reserva',target_amount:1000}],
+  financings:[{...dfl,id:'fin1',name:'Moto',asset:'XRE 300',bank:'Itaú',total_amount:30000,next_due_date:`${currentYear}-11-15`}],
+  subscriptions:[{...dfl,id:'sub1',name:'Netflix',amount:35,next_due_date:`${currentYear}-11-10`}],
+  goals:[{...dfl,id:'goal1',name:'Viagem',description:'Férias',target_amount:5000,deadline:`${currentYear}-11-25`}, {...dfl,id:'goal2',name:'Janeiro',description:'Reserva',target_amount:1000}],
   categories:[{...dfl,id:'cat1',name:'Alimentação',icon:'utensils',color:'#aaa'}],
   contacts:[{...dfl,id:'contact1',name:'João Gomes',company:'Empresa Delta',phone:'34999999999',type:'customer'}, {...pf,id:'pfcontact',name:'João Pessoal'}],
   tags:[{...dfl,id:'tag1',name:'Manutenção',color:'#3ff'}, {...pf,id:'pf-tag',name:'Segredo'}],
@@ -99,7 +100,7 @@ eq('Financiamento abre detalhe existente',finance.find(x=>x.kind==='financing')?
 const legacy=await find('abrir cartões do Nubank')
 eq('R425: cartao antes da conta',legacy[0]?.id,'card1')
 ok('R425: conta ainda aparece como resultado relacionado',legacy.some(x=>x.id==='a1'))
-ok('Busca por periodo encontra transacao', (await find('novembro de 2026')).some(x=>x.id==='tx1'))
+ok('Busca por periodo encontra transacao', (await find(`novembro de ${currentYear}`)).some(x=>x.id==='tx1'))
 const noRead=reads
 for(const q of ['abrir','buscar','abrir?'])eq(`Sem varredura para comando vazio ${q}`,(await find(q)).length,0)
 eq('Comandos vazios nao consultam IndexedDB',reads,noRead)
